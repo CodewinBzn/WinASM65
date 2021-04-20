@@ -1,0 +1,10 @@
+WinASM65\obj\Debug\WinASM65.csproj.CoreCompileInputs.cache
+WinASM65\bin\Debug\WinASM65.exe.config
+WinASM65\bin\Debug\WinASM65.exe
+WinASM65\bin\Debug\WinASM65.pdb
+WinASM65\bin\Debug\Newtonsoft.Json.dll
+WinASM65\bin\Debug\Newtonsoft.Json.xml
+WinASM65\obj\Debug\WinASM65.csproj.CopyComplete
+WinASM65\obj\Debug\WinASM65.exe
+WinASM65\obj\Debug\WinASM65.pdb
+WinASM65\obj\Debug\WinASM65.csprojAssemblyReference.cache
