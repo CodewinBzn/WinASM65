@@ -7,3 +7,8 @@ WinASM65\bin\Debug\Newtonsoft.Json.xml
 WinASM65\obj\Debug\WinASM65.csproj.CopyComplete
 WinASM65\obj\Debug\WinASM65.exe
 WinASM65\obj\Debug\WinASM65.pdb
+WinASM65\bin\Debug\WinASM65.exe.manifest
+WinASM65\bin\Debug\WinASM65.application
+WinASM65\obj\Debug\WinASM65.exe.manifest
+WinASM65\obj\Debug\WinASM65.application
+WinASM65\obj\Debug\WinASM65.csprojAssemblyReference.cache
