@@ -11,4 +11,3 @@ WinASM65\bin\Release\WinASM65.exe.manifest
 WinASM65\bin\Release\WinASM65.application
 WinASM65\obj\Release\WinASM65.exe.manifest
 WinASM65\obj\Release\WinASM65.application
-WinASM65\obj\Release\WinASM65.csprojAssemblyReference.cache
