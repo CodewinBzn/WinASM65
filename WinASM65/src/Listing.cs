@@ -1,4 +1,7 @@
-﻿using System;
+﻿// CodewinBzn    
+// 2021
+
+using System;
 using System.IO;
 
 namespace WinASM65

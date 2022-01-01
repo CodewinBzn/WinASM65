@@ -1,13 +1,9 @@
-﻿/**********************************************************************************/
-/*                                                                                */
-/*                                                                                */
-/* 2021 CodewinBzn                                                       */
-/*                                                                                */
-/*                                                                                */
-/**********************************************************************************/
+﻿// CodewinBzn    
+// 2021
 
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+
 namespace WinASM65
 {
     public class CPUDef
