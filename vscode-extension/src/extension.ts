@@ -60,7 +60,7 @@ class ConfigurationProvider implements vscode.DebugConfigurationProvider {
     if (!config.type && !config.request && !config.name) {
       const project = await findProject(folder);
       if (!project) {
-        await vscode.window.showErrorMessage('No config.json found: a WinASM65 project is needed to debug.');
+        await vscode.window.showErrorMessage('No project configuration found: a config.json, or another .json with an Input section, is needed to debug.');
         return undefined;
       }
       config.type = DEBUG_TYPE;
@@ -79,15 +79,53 @@ class ConfigurationProvider implements vscode.DebugConfigurationProvider {
   }
 }
 
+/**
+ * Whether a .json file is a WinASM65 project configuration: config.json by
+ * name, or any file with an Input section. A project is not obliged to call
+ * its configuration config.json (Iron_Shot calls it game.json), and the
+ * language server applies the same rule.
+ */
+function isProjectConfig(file: string): boolean {
+  if (path.basename(file).toLowerCase() === 'config.json') {
+    return true;
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(parsed?.Input) && parsed.Input.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** The configurations in one directory, config.json first. */
+function configsIn(dir: string): string[] {
+  let names: string[];
+  try {
+    names = fs.readdirSync(dir).filter(n => n.toLowerCase().endsWith('.json')).sort();
+  } catch {
+    return [];
+  }
+  const files = names.map(n => path.join(dir, n));
+  const named = files.filter(f => path.basename(f).toLowerCase() === 'config.json');
+  const others = files.filter(f => path.basename(f).toLowerCase() !== 'config.json' && isProjectConfig(f));
+  return named.concat(others);
+}
+
+async function findProjects(folder: vscode.WorkspaceFolder | undefined, limit: number): Promise<string[]> {
+  const pattern = folder ? new vscode.RelativePattern(folder, '**/*.json') : '**/*.json';
+  const found = await vscode.workspace.findFiles(pattern, '{**/node_modules/**,**/.vscode/**,**/build/**,**/obj/**,**/bin/**}', 200);
+  return found.map(f => f.fsPath).filter(isProjectConfig).sort().slice(0, limit);
+}
+
 async function findProject(folder: vscode.WorkspaceFolder | undefined): Promise<string | undefined> {
   const active = vscode.window.activeTextEditor?.document.uri.fsPath;
   if (active) {
-    // The config.json closest to the open source governs it.
+    // The configuration closest to the open source governs it.
     let dir = path.dirname(active);
     for (let i = 0; i < 8; i++) {
-      const candidate = path.join(dir, 'config.json');
-      if (fs.existsSync(candidate)) {
-        return candidate;
+      const candidates = configsIn(dir);
+      if (candidates.length > 0) {
+        return candidates[0];
       }
       const parent = path.dirname(dir);
       if (parent === dir) {
@@ -96,9 +134,8 @@ async function findProject(folder: vscode.WorkspaceFolder | undefined): Promise<
       dir = parent;
     }
   }
-  const pattern = folder ? new vscode.RelativePattern(folder, '**/config.json') : '**/config.json';
-  const found = await vscode.workspace.findFiles(pattern, '**/node_modules/**', 2);
-  return found.length > 0 ? found[0].fsPath : undefined;
+  const found = await findProjects(folder, 1);
+  return found.length > 0 ? found[0] : undefined;
 }
 
 interface BuildTaskDefinition extends vscode.TaskDefinition {
@@ -114,9 +151,10 @@ class BuildTaskProvider implements vscode.TaskProvider {
   constructor(private readonly context: vscode.ExtensionContext) {}
 
   async provideTasks(): Promise<vscode.Task[]> {
-    const projects = await vscode.workspace.findFiles('**/config.json', '**/node_modules/**', 20);
+    const projects = await findProjects(undefined, 20);
     const tasks: vscode.Task[] = [];
-    for (const project of projects) {
+    for (const file of projects) {
+      const project = vscode.Uri.file(file);
       const folder = vscode.workspace.getWorkspaceFolder(project);
       const task = this.build({ type: DEBUG_TYPE, config: project.fsPath }, folder ?? vscode.TaskScope.Workspace,
         'build ' + vscode.workspace.asRelativePath(project));
@@ -183,7 +221,7 @@ function startLanguageServer(context: vscode.ExtensionContext): void {
   const server: ServerOptions = { command: tooling.command, args: [...tooling.args, '--lsp'] };
   const options: LanguageClientOptions = {
     documentSelector: [{ scheme: 'file', language: 'winasm65' }],
-    synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/config.json') }
+    synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/*.json') }
   };
   const started = new LanguageClient('winasm65', 'WinASM65', server, options);
   client = started;

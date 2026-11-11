@@ -274,6 +274,36 @@ namespace WinASM65.Tooling.Tests
         }
 
         [TestMethod]
+        public void AnIncludeOfAProjectNotCalledConfigJsonIsListedAtItsOrigin()
+        {
+            // Iron_Shot: the configuration is game.json, named by launch.json; the
+            // include is opened before any unit. It used to be assembled alone and
+            // listed from $0000.
+            using (Harness h = new Harness())
+            {
+                Directory.CreateDirectory(Path.Combine(h.Directory, "src", "lib"));
+                Directory.CreateDirectory(Path.Combine(h.Directory, ".vscode"));
+                string main = h.Write("src\\main.asm", "ORG_0 = $C000\n  .org ORG_0\n  nop\n  .include \"lib/inc.asm\"\n  rts\n");
+                string include = h.Write("src\\lib\\inc.asm", "; helper\n  lda #$01\n");
+                h.Write("game.json", "{ \"Input\": [ { \"FileName\": \"src/main.asm\", \"Dependencies\": [] } ],"
+                    + " \"Output\": { \"ObjectFile\": \"out.bin\", \"Files\": [ { \"FileName\": \"src/main.o\" } ] } }");
+                h.Write(".vscode\\launch.json", "{\n  // comments are allowed here\n  \"version\": \"0.2.0\",\n  \"configurations\": [ {"
+                    + " \"type\": \"winasm65\", \"request\": \"launch\", \"name\": \"Debug\", \"config\": \"${workspaceFolder}/game.json\" } ] }");
+                h.Open(include);
+
+                JsonArray rows = Listing(h, include);
+                Assert.AreEqual(1, rows.Count, "the include is listed from the build, not alone");
+                Assert.AreEqual(1, (int)rows[0]["line"]);
+                Assert.AreEqual(0xC001, (int)rows[0]["address"]);
+                Assert.AreEqual("A9 01", (string)rows[0]["bytes"]);
+
+                h.Open(main);
+                JsonArray mine = Listing(h, main);
+                Assert.AreEqual(0xC000, (int)mine[0]["address"]);
+            }
+        }
+
+        [TestMethod]
         public void UrisFromVsCodeBecomePathsAndBack()
         {
             string path = LanguageServer.PathOf("file:///c%3A/Projects/x/prog.asm");

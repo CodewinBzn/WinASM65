@@ -2,20 +2,21 @@
 
 6502 assembly for [WinASM65](https://github.com/CodewinBzn/WinASM65) projects.
 
-- **Debug on Mesen2.** Press F5 in a folder that has a `config.json`. The project is built, Mesen2 starts with the WinASM65 bridge, and you debug in your `.nas` / `.asm` sources:
+- **Debug on Mesen2.** Press F5 in a folder that has a project configuration. The project is built, Mesen2 starts with the WinASM65 bridge, and you debug in your `.nas` / `.asm` sources:
   - breakpoints in the gutter
   - continue, step over (steps over `JSR` calls), step into, step out and pause
   - registers, flags and the zero page in the Variables view
   - the 64 KiB address space in the hex memory view
 - **Debug console.** Type a symbol, a register or `$0010` to see its value. Monitor commands (`CPU`, `READ $0200 16`, `BREAK LIST`, …) are passed straight to the monitor.
-- **Listing column.** Right-click a source (in the Explorer, the editor or the line-number margin) and choose **WinASM65 → Show Listing**, or use the button in the editor title bar. Each line then shows the address and bytes it assembled to, in a column to its left, as in a `.lst`. The column follows your edits before you save.
+- **Listing column.** Right-click a source (in the Explorer, the editor or the line-number margin) and choose **WinASM65 → Show Listing**, or use the button in the editor title bar. Each line then shows the address and bytes it assembled to, in a column to its left, as in a `.lst`. The column follows your edits before you save. A file read through `.include` is listed as its project's last build placed it, so its addresses follow the `.org` of the unit that includes it.
+- **Project configuration.** A source belongs to the nearest configuration that declares it as an input, searched from its own folder upwards: `config.json`, the file a `launch.json` names as its `config`, or any other `.json` with an `Input` section (a `game.json`, say). A file no configuration declares, an include, belongs to the nearest configuration.
 - **RAM panel.** All 2 KiB of RAM ($0000-$07FF) in hex and ASCII. It opens at the first stop and refreshes at every stop:
   - bytes changed since the last stop are highlighted;
   - the zero page and the stack are shaded, and the byte at SP is marked;
   - hovering a byte shows its address, value and any names the build gives it;
   - double-click a byte to change it;
   - tick **Live** to keep it updating while the game runs.
-- **Build task.** "WinASM65: build" is offered for each `config.json` in the workspace. Errors go to the Problems panel.
+- **Build task.** "WinASM65: build" is offered for each configuration in the workspace. Errors go to the Problems panel.
 - **Highlighting.** Mnemonics, directives, labels and numbers are coloured, using the same mnemonic and directive tables as the assembler.
 
 ## Requirements
