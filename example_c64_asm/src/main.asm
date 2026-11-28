@@ -102,6 +102,9 @@ ide_start:
         lda #>brk_trap
         sta $0317
         jsr doc_new
+        lda #0
+        sta asm_ok
+        sta asm_stop
         jsr clear_screen
         ldx #<msg_hello
         ldy #>msg_hello
@@ -124,14 +127,20 @@ handle_key:
         ldx #<key_table
         ldy #>key_table
         jsr dispatch
-        bcs @done
+        bcc @unknown
+        jmp call_handler
+@unknown:
         jsr is_printable
         bcs key_type
-@done:
         rts
 
-; A = a key, X/Y -> a table of [key][address] ended by a 0 key. Jumps to the
-; handler of the key and returns with carry set, or carry clear if unknown.
+; The handler dispatch found, called so that its return comes back here
+; and not to whoever called dispatch (a handler's carry means nothing).
+call_handler:
+        jmp (zp_tmp+1)
+
+; A = a key, X/Y -> a table of [key][address] ended by a 0 key. Carry set
+; and zp_tmp+1 = the handler's address when the key is in the table.
 dispatch:
         stx zp_src
         sty zp_src+1
@@ -154,7 +163,7 @@ dispatch:
         lda (zp_src),y
         sta zp_tmp+2
         sec
-        jmp (zp_tmp+1)
+        rts
 @unknown:
         clc
         rts
@@ -180,6 +189,10 @@ key_table:
         .word key_return
         .byte K_SRETURN
         .word key_sreturn
+        .byte K_F1
+        .word cmd_assemble
+        .byte K_F3
+        .word cmd_run
         .byte K_F5
         .word cmd_load
         .byte K_F7
@@ -203,6 +216,12 @@ cmd_table:
         .word cmd_find_again
         .byte 'K'
         .word cmd_kill
+        .byte 'A'
+        .word cmd_assemble
+        .byte 'R'
+        .word cmd_run
+        .byte 'W'
+        .word cmd_write
         .byte 'Q'
         .word cmd_quit
         .byte 0
@@ -393,9 +412,10 @@ command:
         ldx #<cmd_table
         ldy #>cmd_table
         jsr dispatch
-        bcs @done
+        bcc @unknown
+        jmp call_handler
+@unknown:
         jsr beep
-@done:
         rts
 
 cmd_load:
@@ -664,7 +684,7 @@ status_hex:
 ; ---------------------------------------------------------------- texts
 
 msg_hello:    .byte "WINASM65 C64  ", $5F, "=CMD", 0
-msg_cmd:      .byte "CMD: L S N J F G K Q", 0
+msg_cmd:      .byte "CMD: L S N J F G K A R W Q", 0
 msg_load:     .byte "LOAD: ", 0
 msg_save:     .byte "SAVE: ", 0
 msg_goto:     .byte "LINE: ", 0
@@ -677,6 +697,10 @@ answer:       .dsb 41
         .include "lexer.asm"
         .include "editor.asm"
         .include "disk.asm"
+        .include "opcodes.asm"
+        .include "symbols.asm"
+        .include "expr.asm"
+        .include "asm.asm"
 
 ide_end:
 

@@ -33,3 +33,24 @@ zp_it_line  .res 2     ; number of the line the iterator will return next
 ; ---- numbers and prompts
 zp_num      .res 2     ; a 16-bit number to print or parse
 zp_key      .res 1     ; the last key read
+
+; ---- the assembler
+zp_pos      .res 1     ; index of the next character in asm_line (1-based)
+zp_pc       .res 2     ; the address being assembled
+zp_pass     .res 1     ; 1 or 2
+zp_fwd      .res 1     ; not 0: the expression just read used a symbol defined later
+zp_err      .res 1     ; the error code, 0 when none
+zp_asm_line .res 2     ; the source line being assembled
+zp_val      .res 2     ; the expression evaluator's value
+zp_sym      .res 2     ; a symbol entry
+zp_sym_top  .res 2     ; the first free byte of the symbol area
+zp_sym_base .res 2     ; the hash heads (512 bytes), then the entries
+zp_scope    .res 2     ; the ordinal of the last global label, for @names
+zp_out_lo   .res 2     ; the lowest address written
+zp_out_hi   .res 2     ; one past the highest address written
+zp_mode     .res 1     ; the addressing mode found
+zp_opc      .res 2     ; the opcode entry
+zp_level    .res 1     ; the expression evaluator's precedence level
+zp_hash     .res 1     ; a name's hash
+zp_opstart  .res 1     ; where the operand began, to read it again
+zp_memarea  .res 2     ; the .res pointer: RAM reserved by name, not emitted
