@@ -1,0 +1,26 @@
+{
+	"Input": [
+		{
+			"FileName": "src/main.asm",
+			"Dependencies": [],
+			"OutputFile": "build/c64asm.o"
+		}
+	],
+	"Output": {
+		"ObjectFile": "build/c64asm.prg",
+		"Files": [
+			{
+				"FileName": "build/c64asm.o"
+			}
+		]
+	},
+	"Target": {
+		"System": "c64",
+		"DefineHardwareSymbols": true
+	},
+	"Emulator": {
+		"Name": "vice",
+		"Path": "",
+		"Arguments": "-autostart {rom}"
+	}
+}
