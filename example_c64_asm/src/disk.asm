@@ -30,6 +30,8 @@ disk_load:
         bcs @fail
         lda #0
         sta line_buf
+        sta long_line
+        sta long_line+1
 @char:
         jsr CHRIN
         sta zp_tmp+1
@@ -50,8 +52,14 @@ disk_load:
         lda #LF_DATA
         jsr CLOSE
         jsr drive_status
+        lda long_line
+        ora long_line+1
+        beq @ok
+        jsr say_long_line
+@ok:
         clc
         rts
+
 @error:
         jsr CLRCHN
         lda #LF_DATA
@@ -68,6 +76,37 @@ disk_load:
         sec
         rts
 
+; The message "LINE nnnn CUT AT 40": a line of the file was longer.
+say_long_line:
+        ldx #0
+@copy:
+        lda msg_cut,x
+        sta message,x
+        inx
+        cpx #5
+        bne @copy
+        lda long_line
+        sta zp_num
+        lda long_line+1
+        sta zp_num+1
+        jsr number_to_digits
+        ldx #0
+@digit:
+        lda digits,x
+        sta message+5,x
+        inx
+        cpx #4
+        bne @digit
+        ldx #0
+@rest:
+        lda msg_cut+5,x
+        sta message+9,x
+        inx
+        cpx #10
+        bne @rest
+        lda #19
+        sta message_len
+        rts
 ; One byte read from the file: appended to the line, or CR closes the line.
 take_char:
         cmp #$0D
@@ -79,7 +118,17 @@ take_char:
         bcs @drop               ; longer than 40: the rest is dropped
         sta line_buf+1,y
         inc line_buf
+        rts
 @drop:
+        ; remembered, so the status line can say which line was cut
+        lda long_line
+        ora long_line+1
+        bne @noted
+        lda zp_count
+        sta long_line
+        lda zp_count+1
+        sta long_line+1
+@noted:
         rts
 @eol:
         jsr push_loaded_line
@@ -325,5 +374,7 @@ message_at:
         rts
 
 msg_full:       .byte "OUT OF MEMORY: FILE CUT", 0
+msg_cut:        .byte "LINE ", " CUT AT 40"
+long_line:      .word 0
 name_buf:       .dsb 24
 name_len:       .byte 0
