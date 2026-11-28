@@ -752,3 +752,220 @@ line_contains:
 
 ; ---------------------------------------------------------------- buffers
 
+
+; ---------------------------------------------------------------- blocks
+
+; A block is a range of whole lines, block_start..block_end, marked with
+; <-B and <-E. <-C copies it after the cursor's line; <-D deletes it.
+
+; Carry set when no block is marked or the marks are reversed.
+block_valid:
+        lda block_start
+        ora block_start+1
+        beq @no
+        lda block_end
+        ora block_end+1
+        beq @no
+        ; start <= end
+        lda block_end+1
+        cmp block_start+1
+        bcc @no
+        bne @yes
+        lda block_end
+        cmp block_start
+        bcc @no
+@yes:
+        ; both within the document
+        lda block_end+1
+        cmp zp_count+1
+        bcc @ok
+        bne @no
+        lda block_end
+        cmp zp_count
+        bcc @ok
+        beq @ok
+@no:
+        sec
+        rts
+@ok:
+        clc
+        rts
+
+; The block's lines deleted. The cursor lands where the block was.
+block_delete:
+        jsr block_valid
+        bcs @no
+        ; how many lines
+        lda block_end
+        sec
+        sbc block_start
+        sta zp_tmp+2
+        lda block_end+1
+        sbc block_start+1
+        sta zp_tmp+3
+        inc zp_tmp+2
+        bne @count
+        inc zp_tmp+3
+@count:
+        lda block_start
+        sta zp_num
+        lda block_start+1
+        sta zp_num+1
+        jsr goto_line
+@kill:
+        jsr kill_line
+        lda zp_tmp+2
+        bne @dec
+        dec zp_tmp+3
+@dec:
+        dec zp_tmp+2
+        lda zp_tmp+2
+        ora zp_tmp+3
+        bne @kill
+        lda #0
+        sta block_start
+        sta block_start+1
+        sta block_end
+        sta block_end+1
+        clc
+        rts
+@no:
+        sec
+        rts
+
+; The block's lines copied after the cursor's line, which must be outside
+; the block. The cursor ends on the last copied line.
+block_copy:
+        jsr block_valid
+        bcc @far840_5
+        jmp @no
+@far840_5:
+        ; the destination: the cursor's line, outside the block
+        lda zp_cur
+        sta block_dest
+        lda zp_cur+1
+        sta block_dest+1
+        ; dest < start or dest > end
+        lda zp_cur+1
+        cmp block_start+1
+        bcc @outside
+        bne @check_end
+        lda zp_cur
+        cmp block_start
+        bcc @outside
+@check_end:
+        lda block_end+1
+        cmp zp_cur+1
+        bcc @outside
+        beq @far858_4
+        jmp @no
+@far858_4:
+        lda block_end
+        cmp zp_cur
+        bcc @far861_3
+        jmp @no
+@far861_3:
+@outside:
+        ; count = end - start + 1; from the end down
+        lda block_end
+        sec
+        sbc block_start
+        sta zp_tmp+2
+        lda block_end+1
+        sbc block_start+1
+        sta zp_tmp+3
+        inc zp_tmp+2
+        bne @c
+        inc zp_tmp+3
+@c:
+        lda block_end
+        sta block_line
+        lda block_end+1
+        sta block_line+1
+@one:
+        jsr doc_full
+        bcc @far881_2
+        jmp @full
+@far881_2:
+        ; take the line
+        lda block_line
+        sta zp_num
+        lda block_line+1
+        sta zp_num+1
+        jsr goto_line
+        ldx #0
+@take:
+        lda line_buf,x
+        sta tail_buf,x
+        inx
+        cpx #41
+        bne @take
+        ; to the destination, then a new line after it holding the copy
+        lda block_dest
+        sta zp_num
+        lda block_dest+1
+        sta zp_num+1
+        jsr goto_line
+        jsr commit_before       ; the destination line goes before the gap
+        ldx #0
+@put:
+        lda tail_buf,x
+        sta line_buf,x
+        inx
+        cpx #41
+        bne @put
+        inc zp_cur
+        bne @c1
+        inc zp_cur+1
+@c1:
+        inc zp_count
+        bne @c2
+        inc zp_count+1
+@c2:
+        ; the block moved down by one when it was after the destination
+        lda block_start+1
+        cmp block_dest+1
+        bcc @before_dest
+        bne @after_dest
+        lda block_start
+        cmp block_dest
+        bcc @before_dest
+@after_dest:
+        inc block_start
+        bne @a1
+        inc block_start+1
+@a1:
+        inc block_end
+        bne @a2
+        inc block_end+1
+@a2:
+        inc block_line
+        bne @before_dest
+        inc block_line+1
+@before_dest:
+        ; the next line of the block to copy: the one before
+        lda block_line
+        bne @d
+        dec block_line+1
+@d:
+        dec block_line
+        lda zp_tmp+2
+        bne @d2
+        dec zp_tmp+3
+@d2:
+        dec zp_tmp+2
+        lda zp_tmp+2
+        ora zp_tmp+3
+        beq @far951_1
+        jmp @one
+@far951_1:
+        lda #1
+        sta zp_modified
+        lda #0
+        sta zp_col
+        clc
+        rts
+@full:
+@no:
+        sec
+        rts

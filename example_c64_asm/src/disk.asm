@@ -375,3 +375,80 @@ message_at:
 
 msg_full:       .byte "OUT OF MEMORY: FILE CUT", 0
 msg_cut:        .byte "LINE ", " CUT AT 40"
+
+; Loads the directory as the document: one line per entry, "blocks name
+; type", read from the drive's "$" as a BASIC program.
+disk_directory:
+        jsr doc_new
+        lda #LF_DATA
+        ldx #DEVICE
+        ldy #0
+        jsr SETLFS
+        lda #1
+        ldx #<dollar
+        ldy #>dollar
+        jsr SETNAM
+        jsr OPEN
+        bcs @fail
+        ldx #LF_DATA
+        jsr CHKIN
+        bcs @fail
+        jsr CHRIN               ; the load address
+        jsr CHRIN
+@entry:
+        jsr CHRIN               ; the link
+        jsr CHRIN
+        jsr READST
+        bne @done
+        jsr CHRIN               ; the block count, as a number
+        sta zp_num
+        jsr CHRIN
+        sta zp_num+1
+        jsr READST
+        bne @done
+        lda #0
+        sta line_buf
+        jsr number_to_digits
+        ldx #0
+@digits:
+        lda digits,x
+        sta line_buf+1,x
+        inx
+        cpx #4
+        bne @digits
+        lda #' '
+        sta line_buf+5
+        lda #5
+        sta line_buf
+@text:
+        jsr CHRIN
+        beq @end_entry
+        ldx line_buf
+        cpx #MAX_LINE
+        bcs @text
+        sta line_buf+1,x
+        inc line_buf
+        jmp @text
+@end_entry:
+        jsr push_loaded_line
+        jsr READST
+        beq @entry
+@done:
+        jsr end_file
+        jsr CLRCHN
+        lda #LF_DATA
+        jsr CLOSE
+        jsr drive_status
+        lda #0
+        sta file_name           ; the document is nobody's file
+        clc
+        rts
+@fail:
+        jsr CLRCHN
+        lda #LF_DATA
+        jsr CLOSE
+        jsr drive_status
+        sec
+        rts
+
+dollar: .byte "$"

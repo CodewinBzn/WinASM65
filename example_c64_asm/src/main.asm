@@ -107,6 +107,10 @@ ide_start:
         lda #0
         sta asm_ok
         sta asm_stop
+        sta block_start
+        sta block_start+1
+        sta block_end
+        sta block_end+1
         jsr clear_screen
         ldx #<msg_hello
         ldy #>msg_hello
@@ -133,7 +137,9 @@ handle_key:
         jmp call_handler
 @unknown:
         jsr is_printable
-        bcs key_type
+        bcc @far140_1
+        jmp key_type
+@far140_1:
         rts
 
 ; The handler dispatch found, called so that its return comes back here
@@ -226,6 +232,20 @@ cmd_table:
         .word cmd_write
         .byte 'Q'
         .word cmd_quit
+        .byte 'B'
+        .word cmd_block_start
+        .byte 'E'
+        .word cmd_block_end
+        .byte 'C'
+        .word cmd_block_copy
+        .byte 'D'
+        .word cmd_block_delete
+        .byte 'M'
+        .word cmd_memory
+        .byte 'U'
+        .word cmd_case
+        .byte '?'
+        .word cmd_help
         .byte 0
 
 key_type:
@@ -425,11 +445,164 @@ cmd_load:
         ldy #>msg_load
         jsr prompt_name
         bcs @cancel
+        lda file_name
+        cmp #'$'
+        bne @file
+        jsr disk_directory      ; "$": the disk's directory as the document
+        jsr scroll_to_cursor
+        rts
+@file:
         jsr disk_load
         jsr scroll_to_cursor
         rts
 @cancel:
         rts
+
+cmd_block_start:
+        lda zp_cur
+        sta block_start
+        lda zp_cur+1
+        sta block_start+1
+        ldx #<msg_block_start
+        ldy #>msg_block_start
+        jmp message_at
+
+cmd_block_end:
+        lda zp_cur
+        sta block_end
+        lda zp_cur+1
+        sta block_end+1
+        ldx #<msg_block_end
+        ldy #>msg_block_end
+        jmp message_at
+
+cmd_block_copy:
+        jsr block_copy
+        bcs no_block
+        jmp scroll_to_cursor
+
+cmd_block_delete:
+        jsr block_delete
+        bcs no_block
+        jmp scroll_to_cursor
+
+no_block:
+        ldx #<msg_no_block
+        ldy #>msg_no_block
+        jsr message_at
+        jmp beep
+
+; <-M: the bytes free between the lines and the top of the text area,
+; which the symbol table and the includes share at assembly time.
+cmd_memory:
+        lda zp_gap_hi
+        sec
+        sbc zp_gap_lo
+        sta zp_num
+        lda zp_gap_hi+1
+        sbc zp_gap_lo+1
+        sta zp_num+1
+        jsr number_to_digits5
+        ldx #0
+@copy:
+        lda msg_free,x
+        sta message,x
+        inx
+        cpx #5
+        bne @copy
+        ldx #0
+@digits:
+        lda digits,x
+        sta message+5,x
+        inx
+        cpx #5
+        bne @digits
+        ldx #0
+@rest:
+        lda msg_free+5,x
+        sta message+10,x
+        inx
+        cpx #6
+        bne @rest
+        lda #16
+        sta message_len
+        rts
+
+; <-U: the other character set (upper case and graphics, or lower case).
+cmd_case:
+        lda VIC_MEMPTR
+        eor #$02
+        sta VIC_MEMPTR
+        rts
+
+; <-?: the help over the text, until a key.
+cmd_help:
+        jsr clear_screen
+        lda #<help_text
+        sta zp_src
+        lda #>help_text
+        sta zp_src+1
+        lda #0
+        sta zp_row
+@row:
+        jsr row_address
+        ldy #0
+@char:
+        lda (zp_src),y
+        beq @end_row
+        tax
+        lda petscii_screen,x
+        sta (zp_scr),y
+        lda #COL_TEXT
+        sta (zp_colp),y
+        iny
+        bne @char
+@end_row:
+        ; past the zero
+        tya
+        sec
+        adc zp_src
+        sta zp_src
+        bcc @same
+        inc zp_src+1
+@same:
+        inc zp_row
+        ldy #0
+        lda (zp_src),y
+        cmp #$FF
+        bne @row
+@wait:
+        jsr GETIN
+        beq @wait
+        jsr clear_screen
+        jmp redraw_all
+
+help_text:
+        .byte "WINASM65 C64", 0
+        .byte 0
+        .byte "F1 ASSEMBLE   F3 RUN   F5 LOAD   F7 SAVE", 0
+        .byte 0
+        .byte $5F, " THEN A LETTER:", 0
+        .byte " L LOAD ($ = DIRECTORY)   S SAVE", 0
+        .byte " N NEW          J GO TO A LINE", 0
+        .byte " F FIND         G FIND AGAIN", 0
+        .byte " K KILL LINE", 0
+        .byte " B BLOCK START  E BLOCK END", 0
+        .byte " C COPY BLOCK AFTER THE CURSOR LINE", 0
+        .byte " D DELETE BLOCK", 0
+        .byte " A ASSEMBLE     R RUN   W WRITE PRG", 0
+        .byte " M FREE MEMORY  U CHARACTER SET", 0
+        .byte " Q BACK TO BASIC", 0
+        .byte 0
+        .byte "INS INSERT/OVERWRITE  DEL JOINS LINES", 0
+        .byte "RETURN SPLITS, SHIFT+RETURN OPENS A LINE", 0
+        .byte "HOME: LINE START, TWICE: TOP   CLR: TOP", 0
+        .byte 0
+        .byte "LINES ARE 40 COLUMNS. SOURCES ARE SEQ.", 0
+        .byte "PROGRAMS GO TO $0801-$3FFF.", 0
+        .byte 0
+        .byte "ANY KEY TO GO BACK", 0
+        .byte $FF
 
 cmd_save:
         ldx #<msg_save
@@ -686,12 +859,16 @@ status_hex:
 ; ---------------------------------------------------------------- texts
 
 msg_hello:    .byte "WINASM65 C64  ", $5F, "=CMD", 0
-msg_cmd:      .byte "CMD: L S N J F G K A R W Q", 0
+msg_cmd:      .byte "CMD: ? FOR HELP", 0
 msg_load:     .byte "LOAD: ", 0
 msg_save:     .byte "SAVE: ", 0
 msg_goto:     .byte "LINE: ", 0
 msg_find:     .byte "FIND: ", 0
 msg_notfound: .byte "NOT FOUND", 0
+msg_block_start: .byte "BLOCK START HERE", 0
+msg_block_end:   .byte "BLOCK END HERE", 0
+msg_no_block:    .byte "NO BLOCK, OR CURSOR IN IT", 0
+msg_free:     .byte "FREE ", " BYTES"
 
 
         .include "screen.asm"
@@ -715,7 +892,7 @@ line_buf       .res 41
 tail_buf       .res 41
 find_buf       .res 41
 file_name      .res 17
-digits         .res 4
+digits         .res 5
 message        .res 40
 message_len    .res 1
 long_line      .res 2
@@ -747,4 +924,8 @@ include_count  .res 1
 includes       .res 21 * 8
 arena_low      .res 2
 incbin_len     .res 2
+block_start    .res 2
+block_end      .res 2
+block_dest     .res 2
+block_line     .res 2
 bss_end        .res 0

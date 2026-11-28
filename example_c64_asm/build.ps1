@@ -8,7 +8,8 @@ $vice = (Get-Content config.json | ConvertFrom-Json).Emulator.Path | Split-Path
 $c1541 = Join-Path $vice 'c1541.exe'
 if (-not (Test-Path $c1541)) { throw "c1541 not found beside the emulator: $c1541" }
 
-& WinASM65 -l -c config.json
+$winasm65 = if ($env:WINASM65_EXE) { $env:WINASM65_EXE } else { 'WinASM65' }
+& $winasm65 -l -c config.json
 if ($LASTEXITCODE -ne 0) { throw "WinASM65 failed" }
 
 $writes = @('-write', 'build\c64asm.prg', 'c64asm')

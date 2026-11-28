@@ -243,8 +243,9 @@ status_number2:
         jsr status_char
         rts
 
-; zp_num -> digits (4 PETSCII digits, leading zeros).
-number_to_digits:
+; zp_num -> digits: 5 PETSCII digits with leading zeros (up to 65535), or
+; 4 (the thousands first) for the line numbers and the columns.
+number_to_digits5:
         ldx #0
 @digit:
         lda #'0'
@@ -253,22 +254,34 @@ number_to_digits:
         lda zp_num
         sec
         sbc powers_lo,x
-        tay
+        sta zp_tmp+2            ; (zp_tmp+3 keeps the caller's column)
         lda zp_num+1
         sbc powers_hi,x
         bcc @next
         sta zp_num+1
-        sty zp_num
+        lda zp_tmp+2
+        sta zp_num
         inc digits,x
         jmp @sub
 @next:
         inx
-        cpx #4
+        cpx #5
         bne @digit
         rts
 
-powers_lo: .byte <1000, <100, <10, <1
-powers_hi: .byte >1000, >100, >10, >1
+number_to_digits:
+        jsr number_to_digits5
+        ldx #0
+@shift:
+        lda digits+1,x
+        sta digits,x
+        inx
+        cpx #4
+        bne @shift
+        rts
+
+powers_lo: .byte <10000, <1000, <100, <10, <1
+powers_hi: .byte >10000, >1000, >100, >10, >1
 
 ; Puts a message on the status line at its next refresh. X = length, zp_src -> text.
 set_message:

@@ -11,7 +11,8 @@ $x64sc = (Get-Content config.json | ConvertFrom-Json).Emulator.Path
 $c1541 = Join-Path (Split-Path $x64sc) 'c1541.exe'
 $base = [System.IO.Path]::GetFileNameWithoutExtension($Sample)
 
-& WinASM65 -f "samples\$Sample" -t c64 -o "build\$base.host.prg" | Out-Null
+$winasm65 = if ($env:WINASM65_EXE) { $env:WINASM65_EXE } else { 'WinASM65' }
+& $winasm65 -f "samples\$Sample" -t c64 -o "build\$base.host.prg" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "WinASM65 could not assemble $Sample" }
 
 $disk = 'build\golden.d64'

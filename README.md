@@ -9,6 +9,8 @@ Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
 
 **Example:** [`example_rock_patrol/`](example_rock_patrol/README.md) is a small original NES game, code and graphics, built with WinASM65 and used throughout the documentation.
 
+**WinASM65 C64:** [`example_c64_asm/`](example_c64_asm/README.md) is an assembler with its own editor and syntax colours that runs on the Commodore 64 itself, written in WinASM65 syntax; it reads a subset of that syntax and assembles it to the same bytes as the PC does.
+
 ------------------------------
 ## Build
 
