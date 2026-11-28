@@ -11,6 +11,24 @@
 
 IDE_BASE = $A000
 
+; the keys
+K_DOWN   = $11
+K_UP     = $91
+K_RIGHT  = $1D
+K_LEFT   = $9D
+K_HOME   = $13
+K_CLR    = $93
+K_DEL    = $14
+K_INS    = $94
+K_RETURN = $0D
+K_SRETURN = $8D
+K_F1     = $85
+K_F3     = $86
+K_F5     = $87
+K_F7     = $88
+K_STOP   = $03
+K_PREFIX = $5F        ; the left arrow
+
 ; ---------------------------------------------------------------- boot
 
         .org $0801
@@ -47,7 +65,6 @@ boot:
         inc zp_src+1
         inc zp_dst+1
 @next:
-        ; count down the length, one byte per loop
         lda zp_len
         bne @dec_lo
         dec zp_len+1
@@ -71,37 +88,595 @@ body_src:
 ide_start:
         lda #$80
         sta KEY_REPEAT
+        lda #$17                ; lowercase character set
+        sta VIC_MEMPTR
         lda #0
         sta VIC_BORDER
         sta VIC_BACKGR
-        lda #1
-        sta TEXT_COLOR
-        lda #$93                ; clear the screen
-        jsr CHROUT
+        sta file_name
+        sta message_len
+        ; a BRK (a jump into nothing) shows where it came from instead of
+        ; falling back into BASIC
+        lda #<brk_trap
+        sta $0316
+        lda #>brk_trap
+        sta $0317
+        jsr doc_new
+        jsr clear_screen
+        ldx #<msg_hello
+        ldy #>msg_hello
+        jsr message_at
+        jsr redraw_all
 
-        ldx #0
-@print:
-        lda banner,x
-        beq @wait
-        jsr CHROUT
-        inx
-        bne @print
-
-@wait:
+main_loop:
+        jsr status_line
+@key:
         jsr GETIN
-        beq @wait
-        cmp #$51                ; Q: back to BASIC
-        bne @wait
+        beq @key
+        sta zp_key
+        jsr handle_key
+        jmp main_loop
+
+; ---------------------------------------------------------------- keys
+
+handle_key:
+        lda zp_key
+        ldx #<key_table
+        ldy #>key_table
+        jsr dispatch
+        bcs @done
+        jsr is_printable
+        bcs key_type
+@done:
+        rts
+
+; A = a key, X/Y -> a table of [key][address] ended by a 0 key. Jumps to the
+; handler of the key and returns with carry set, or carry clear if unknown.
+dispatch:
+        stx zp_src
+        sty zp_src+1
+        sta zp_tmp
+        ldy #0
+@scan:
+        lda (zp_src),y
+        beq @unknown
+        cmp zp_tmp
+        beq @hit
+        iny
+        iny
+        iny
+        bne @scan
+@hit:
+        iny
+        lda (zp_src),y
+        sta zp_tmp+1
+        iny
+        lda (zp_src),y
+        sta zp_tmp+2
+        sec
+        jmp (zp_tmp+1)
+@unknown:
+        clc
+        rts
+
+key_table:
+        .byte K_PREFIX
+        .word command
+        .byte K_DOWN
+        .word key_down
+        .byte K_UP
+        .word key_up
+        .byte K_RIGHT
+        .word key_right
+        .byte K_LEFT
+        .word key_left
+        .byte K_HOME
+        .word key_home
+        .byte K_DEL
+        .word key_del
+        .byte K_INS
+        .word key_ins
+        .byte K_RETURN
+        .word key_return
+        .byte K_SRETURN
+        .word key_sreturn
+        .byte K_F5
+        .word cmd_load
+        .byte K_F7
+        .word cmd_save
+        .byte K_CLR
+        .word key_top
+        .byte 0
+
+cmd_table:
+        .byte 'L'
+        .word cmd_load
+        .byte 'S'
+        .word cmd_save
+        .byte 'N'
+        .word cmd_new
+        .byte 'J'
+        .word cmd_goto
+        .byte 'F'
+        .word cmd_find
+        .byte 'G'
+        .word cmd_find_again
+        .byte 'K'
+        .word cmd_kill
+        .byte 'Q'
+        .word cmd_quit
+        .byte 0
+
+key_type:
+        lda zp_key
+        jsr insert_char
+        bcs @full
+        jsr redraw_current
+        rts
+@full:
+        jsr beep
+        rts
+
+key_down:
+        jsr cursor_down
+        bcs @end
+        jsr scroll_to_cursor
+        rts
+@end:
+        rts
+
+key_up:
+        jsr cursor_up
+        bcs @end
+        jsr scroll_to_cursor
+        rts
+@end:
+        rts
+
+key_right:
+        lda zp_col
+        cmp line_buf
+        bcs @end                ; at the end: nothing (no wrap)
+        inc zp_col
+        jsr redraw_current
+@end:
+        rts
+
+key_left:
+        lda zp_col
+        beq @end
+        dec zp_col
+        jsr redraw_current
+@end:
+        rts
+
+key_home:
+        lda zp_col
+        beq @top
+        lda #0
+        sta zp_col
+        jsr redraw_current
+        rts
+@top:
+        ; HOME at column 0: the top of the document
+key_top:
+        lda #1
+        sta zp_num
+        lda #0
+        sta zp_num+1
+        jsr goto_line
+        lda #0
+        sta zp_col
+        jsr scroll_to_cursor
+        rts
+
+key_del:
+        jsr delete_char
+        bcs @join
+        jsr redraw_current
+        rts
+@join:
+        jsr join_previous
+        bcs @no
+        jsr scroll_to_cursor
+        rts
+@no:
+        jsr beep
+        rts
+
+key_ins:
+        lda zp_insert
+        eor #1
+        sta zp_insert
+        rts
+
+key_return:
+        jsr split_line
+        bcs @full
+        jsr scroll_to_cursor
+        rts
+@full:
+        jsr beep
+        rts
+
+; SHIFT+RETURN: a new empty line below, the line left whole.
+key_sreturn:
+        lda zp_col
+        pha
+        lda line_buf
+        sta zp_col
+        jsr split_line
+        bcs @full
+        pla
+        lda #0
+        sta zp_col
+        jsr scroll_to_cursor
+        rts
+@full:
+        pla
+        jsr beep
+        rts
+
+; Carry set when the key is a character that goes into the text.
+is_printable:
+        lda zp_key
+        cmp #$20
+        bcc @no
+        cmp #$80
+        bcc @yes
+        cmp #$A0
+        bcc @no
+@yes:
+        sec
+        rts
+@no:
+        clc
+        rts
+
+; The screen follows the cursor; redrawn whole when it scrolls, else the row.
+scroll_to_cursor:
+        ; cur < top ? top = cur
+        lda zp_cur+1
+        cmp zp_top+1
+        bcc @above
+        bne @check_below
+        lda zp_cur
+        cmp zp_top
+        bcc @above
+@check_below:
+        ; cur > top + 23 ? top = cur - 23
+        lda zp_top
+        clc
+        adc #TEXT_ROWS-1
+        sta zp_tmp
+        lda zp_top+1
+        adc #0
+        sta zp_tmp+1
+        lda zp_cur+1
+        cmp zp_tmp+1
+        bcc @inside
+        bne @below
+        lda zp_cur
+        cmp zp_tmp
+        bcc @inside
+        beq @inside
+@below:
+        lda zp_cur
+        sec
+        sbc #TEXT_ROWS-1
+        sta zp_top
+        lda zp_cur+1
+        sbc #0
+        sta zp_top+1
+        jmp redraw_all
+@above:
+        lda zp_cur
+        sta zp_top
+        lda zp_cur+1
+        sta zp_top+1
+        jmp redraw_all
+@inside:
+        jmp redraw_all          ; v1: the rows around may have changed too
+
+; ---------------------------------------------------------------- commands
+
+; The left arrow was pressed: the next key names the command.
+command:
+        ldx #<msg_cmd
+        ldy #>msg_cmd
+        jsr message_at
+        jsr status_line
+@key:
+        jsr GETIN
+        beq @key
+        jsr fold_upper
+        ldx #<cmd_table
+        ldy #>cmd_table
+        jsr dispatch
+        bcs @done
+        jsr beep
+@done:
+        rts
+
+cmd_load:
+        ldx #<msg_load
+        ldy #>msg_load
+        jsr prompt_name
+        bcs @cancel
+        jsr disk_load
+        jsr scroll_to_cursor
+        rts
+@cancel:
+        rts
+
+cmd_save:
+        ldx #<msg_save
+        ldy #>msg_save
+        jsr prompt_name
+        bcs @cancel
+        jsr disk_save
+        rts
+@cancel:
+        rts
+
+cmd_new:
+        jsr doc_new
+        lda #0
+        sta file_name
+        jsr redraw_all
+        rts
+
+cmd_goto:
+        ldx #<msg_goto
+        ldy #>msg_goto
+        jsr prompt_number
+        bcs @cancel
+        jsr goto_line
+        lda #0
+        sta zp_col
+        jsr scroll_to_cursor
+@cancel:
+        rts
+
+cmd_find:
+        ldx #<msg_find
+        ldy #>msg_find
+        jsr prompt_text
+        bcc @ok
+        rts
+@ok:
+        ; the answer becomes the pattern
+        ldx #0
+@copy:
+        lda answer,x
+        sta find_buf,x
+        inx
+        cpx #41
+        bne @copy
+cmd_find_again:
+        jsr find_next
+        bcs @none
+        jsr scroll_to_cursor
+        rts
+@none:
+        ldx #<msg_notfound
+        ldy #>msg_notfound
+        jsr message_at
+        jsr beep
+        rts
+
+cmd_kill:
+        jsr kill_line
+        jsr scroll_to_cursor
+        rts
+
+cmd_quit:
         sei
         lda #BANK_ALL
         sta BANK_REG
         cli
         jmp $FCE2               ; KERNAL reset: a clean BASIC
 
-banner:
-        .byte $0D, "  WINASM65 C64  -  M0 BOOT", $0D, $0D
-        .byte "  IDE BODY AT $A000, BASIC BANKED OUT", $0D
-        .byte "  PRESS Q TO RESET", $0D, 0
+; ---------------------------------------------------------------- prompts
+
+; X/Y -> the prompt text. The answer (up to 16 chars) goes to file_name.
+; Carry set when cancelled with STOP or empty.
+prompt_name:
+        jsr prompt_text
+        bcs @cancel
+        ldx #0
+@copy:
+        lda answer+1,x
+        sta file_name,x
+        inx
+        cpx answer
+        bne @copy
+        lda #0
+        sta file_name,x
+        clc
+        rts
+@cancel:
+        rts
+
+; X/Y -> the prompt text. The answer parsed as a decimal number into zp_num.
+prompt_number:
+        jsr prompt_text
+        bcs @cancel
+        lda #0
+        sta zp_num
+        sta zp_num+1
+        ldx #0
+@digit:
+        cpx answer
+        beq @done
+        lda answer+1,x
+        jsr is_digit
+        bcc @done
+        sec
+        sbc #'0'
+        sta zp_tmp
+        ; num = num * 10 + digit
+        lda zp_num
+        sta zp_tmp+1
+        lda zp_num+1
+        sta zp_tmp+2
+        asl zp_num
+        rol zp_num+1            ; *2
+        asl zp_num
+        rol zp_num+1            ; *4
+        lda zp_num
+        clc
+        adc zp_tmp+1
+        sta zp_num
+        lda zp_num+1
+        adc zp_tmp+2
+        sta zp_num+1            ; *5
+        asl zp_num
+        rol zp_num+1            ; *10
+        lda zp_num
+        clc
+        adc zp_tmp
+        sta zp_num
+        bcc @next
+        inc zp_num+1
+@next:
+        inx
+        bne @digit
+@done:
+        clc
+@cancel:
+        rts
+
+; X/Y -> the prompt text, shown on the status line; the typed answer lands
+; in answer ([len][chars], up to 40 minus the prompt). Carry set on STOP.
+prompt_text:
+        stx zp_src
+        sty zp_src+1
+        ldx #STATUS_ROW
+        jsr blank_row
+        ldy #0
+@prompt:
+        lda (zp_src),y
+        beq @typed
+        jsr status_char         ; (Y moves on by itself)
+        jmp @prompt
+@typed:
+        sty zp_tmp+3            ; where the answer starts
+        lda #0
+        sta answer
+@key:
+        jsr GETIN
+        beq @key
+        cmp #K_STOP
+        beq @cancel
+        cmp #K_RETURN
+        beq @enter
+        cmp #K_DEL
+        beq @del
+        sta zp_key
+        jsr is_printable
+        bcc @key
+        ldx answer
+        cpx #16
+        bcs @key
+        lda zp_key
+        sta answer+1,x
+        inc answer
+        ldy zp_tmp+3
+        txa
+        clc
+        adc zp_tmp+3
+        tay
+        lda zp_key
+        jsr status_char
+        jmp @key
+@del:
+        ldx answer
+        beq @key
+        dec answer
+        txa
+        clc
+        adc zp_tmp+3
+        tay
+        dey
+        lda #' '
+        jsr status_char
+        jmp @key
+@enter:
+        lda answer
+        beq @cancel             ; an empty answer cancels
+        clc
+        rts
+@cancel:
+        sec
+        rts
+
+; ---------------------------------------------------------------- the BRK trap
+
+; Entered from the KERNAL's BRK path with A, X, Y and the status pushed
+; after the return address. Shows "BRK nnnn" (the address after the BRK)
+; on the status line and stops.
+brk_trap:
+        tsx
+        lda $0106,x             ; PCH
+        sta zp_num+1
+        lda $0105,x             ; PCL
+        sta zp_num
+        cli
+        ldx #STATUS_ROW
+        jsr blank_row
+        ldy #0
+        lda #'B'
+        jsr status_char
+        lda #'R'
+        jsr status_char
+        lda #'K'
+        jsr status_char
+        lda #' '
+        jsr status_char
+        lda zp_num+1
+        jsr status_hex
+        lda zp_num
+        jsr status_hex
+        lda #2
+        sta VIC_BORDER
+@halt:
+        jmp @halt
+
+; A printed as two hex digits at the status row, Y = column.
+status_hex:
+        pha
+        lsr
+        lsr
+        lsr
+        lsr
+        jsr @digit
+        pla
+        and #$0F
+@digit:
+        cmp #10
+        bcc @num
+        adc #6                  ; carry set: +7 -> 'A'..'F' from ':'+...
+@num:
+        adc #'0'
+        jmp status_char
+
+; ---------------------------------------------------------------- texts
+
+msg_hello:    .byte "WINASM65 C64  ", $5F, "=CMD", 0
+msg_cmd:      .byte "CMD: L S N J F G K Q", 0
+msg_load:     .byte "LOAD: ", 0
+msg_save:     .byte "SAVE: ", 0
+msg_goto:     .byte "LINE: ", 0
+msg_find:     .byte "FIND: ", 0
+msg_notfound: .byte "NOT FOUND", 0
+
+answer:       .dsb 41
+
+        .include "screen.asm"
+        .include "lexer.asm"
+        .include "editor.asm"
+        .include "disk.asm"
 
 ide_end:
 
