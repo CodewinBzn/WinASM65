@@ -11,9 +11,9 @@ x64sc = cfg["Emulator"]["Path"]
 keys = sys.argv[1]
 ranges = sys.argv[2:]
 
-p = subprocess.Popen([x64sc, "-silent", "-remotemonitor", "-remotemonitoraddress", "127.0.0.1:6510",
+p = subprocess.Popen([x64sc, "-silent", "-warp", "-remotemonitor", "-remotemonitoraddress", "127.0.0.1:6510",
                       "-keybuf", keys, "-autostart", str(here / "build" / "c64asm.d64")])
-time.sleep(14)
+time.sleep(int(sys.argv[2]) if sys.argv[2].isdigit() else 14)
 s = socket.create_connection(("127.0.0.1", 6510), timeout=10)
 s.settimeout(2)
 

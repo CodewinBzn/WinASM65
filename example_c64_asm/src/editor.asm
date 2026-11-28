@@ -9,7 +9,7 @@
 ; never moves more than one line, and moving the cursor moves one record.
 
 TEXT_BASE = $4000
-TEXT_TOP  = $A000
+TEXT_TOP  = $9000
 MAX_LINE  = 40
 REC_OVERHEAD = 2
 
@@ -752,7 +752,3 @@ line_contains:
 
 ; ---------------------------------------------------------------- buffers
 
-line_buf:  .dsb 41              ; [len][40 chars]
-tail_buf:  .dsb 41
-find_buf:  .dsb 41
-file_name: .dsb 17              ; zero-ended

@@ -230,7 +230,7 @@ sym_find_or_add:
         clc
         rts
 
-; Defines zp_sym with the value in zp_val at line zp_asm_line.
+; Defines zp_sym with the value in zp_val, at the sequence number zp_seq.
 sym_define:
         ldy #16
         lda zp_val
@@ -239,10 +239,10 @@ sym_define:
         lda zp_val+1
         sta (zp_sym),y
         iny
-        lda zp_asm_line
+        lda zp_seq
         sta (zp_sym),y
         iny
-        lda zp_asm_line+1
+        lda zp_seq+1
         sta (zp_sym),y
         ldy #0
         lda (zp_sym),y
@@ -271,11 +271,11 @@ sym_value:
         lda (zp_sym),y
         sta zp_tmp+1
         lda zp_tmp+1
-        cmp zp_asm_line+1
+        cmp zp_seq+1
         bcc @ok
         bne @later
         lda zp_tmp
-        cmp zp_asm_line
+        cmp zp_seq
         bcc @ok
         beq @ok
 @later:
@@ -317,4 +317,3 @@ sym_localise:
         sta name_tmp
         rts
 
-name_tmp: .dsb 17               ; [len][up to 16 chars]

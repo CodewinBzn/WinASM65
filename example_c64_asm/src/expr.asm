@@ -342,12 +342,46 @@ expr_unary:
         cmp #'>'
         beq @high
         cmp #'-'
-        beq @neg
+        beq @minus
         cmp #'+'
-        beq @pos
+        beq @plus
         cmp #'~'
         beq @not
         jmp expr_atom
+@minus:
+        ldx #0
+        beq @signs
+@plus:
+        ldx #1
+@signs:
+        ; a run of the same sign followed by nothing that starts a value
+        ; is an anonymous label: - the previous one, + the next, -- and
+        ; ++ the ones beyond
+        stx zp_tmp+3
+        sta zp_tmp+2
+        lda #0
+        sta zp_len              ; the run length (Y is peek_char's)
+@run:
+        inc zp_len
+        jsr next_char
+        jsr peek_char
+        cmp zp_tmp+2
+        beq @run
+        jsr starts_value
+        bcs @operators
+        ldx zp_tmp+3
+        ldy zp_len
+        jmp anon_reference
+@operators:
+        ; back to the first sign: unary operators after all
+        lda zp_pos
+        sec
+        sbc zp_len
+        sta zp_pos
+        jsr peek_char
+        cmp #'-'
+        beq @neg
+        jmp @pos
 @low:
         jsr next_char
         jsr expr_unary
@@ -385,6 +419,37 @@ expr_unary:
         lda zp_val+1
         eor #$FF
         sta zp_val+1
+        rts
+
+; Carry set when A starts a value: a digit, $, %, ', *, (, a name, or a
+; unary operator.
+starts_value:
+        cmp #'$'
+        beq @yes
+        cmp #'%'
+        beq @yes
+        cmp #$27
+        beq @yes
+        cmp #'*'
+        beq @yes
+        cmp #'('
+        beq @yes
+        cmp #'<'
+        beq @yes
+        cmp #'>'
+        beq @yes
+        cmp #'~'
+        beq @yes
+        cmp #'-'
+        beq @yes
+        cmp #'+'
+        beq @yes
+        jsr is_digit
+        bcs @yes
+        jsr is_name_char
+        rts
+@yes:
+        sec
         rts
 
 ; A number, *, a name or a parenthesis.

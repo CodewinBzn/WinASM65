@@ -1,15 +1,17 @@
 ; WinASM65 C64 - an assembler with its editor, running on the Commodore 64.
 ;
 ; One unit. The PRG loads at $0801 as any BASIC program: a SYS line, then a
-; boot that copies the IDE body up to $A000 (under the BASIC ROM, which is
+; boot that copies the IDE body up to $9000 (and under the BASIC ROM, which is
 ; then banked out) and jumps to it. The body is emitted right after the boot
 ; in the file, at its final addresses: WinASM65 does not pad on a .org, so
-; the bytes that follow body_src in the file are the bytes meant for $A000.
+; the bytes that follow body_src in the file are the bytes meant for $9000.
+; The buffers the IDE writes to are not in the file: they are reserved
+; after the code, up to $CFFF.
 
         .include "kernal.inc"
         .include "zp.inc"
 
-IDE_BASE = $A000
+IDE_BASE = $9000
 
 ; the keys
 K_DOWN   = $11
@@ -691,7 +693,6 @@ msg_goto:     .byte "LINE: ", 0
 msg_find:     .byte "FIND: ", 0
 msg_notfound: .byte "NOT FOUND", 0
 
-answer:       .dsb 41
 
         .include "screen.asm"
         .include "lexer.asm"
@@ -701,7 +702,49 @@ answer:       .dsb 41
         .include "symbols.asm"
         .include "expr.asm"
         .include "asm.asm"
+        .include "macros.asm"
 
 ide_end:
 
 body_len = ide_end - IDE_BASE
+
+; ---------------------------------------------------------------- the buffers
+
+        .memarea ide_end
+line_buf       .res 41
+tail_buf       .res 41
+find_buf       .res 41
+file_name      .res 17
+digits         .res 4
+message        .res 40
+message_len    .res 1
+long_line      .res 2
+name_buf       .res 24
+name_len       .res 1
+answer         .res 41
+asm_line       .res 81
+asm_ok         .res 1
+asm_stop       .res 1
+name_local     .res 1
+name_tmp       .res 17
+frame_depth    .res 1
+frames         .res FRAME_SIZE * MAX_FRAMES
+macro_count    .res 1
+macros         .res MAC_SIZE * MAX_MACROS
+args           .res ARG_SIZE * MAX_PARAMS * MAX_LEVELS
+params         .res PARAM_SIZE * MAX_PARAMS * MAX_LEVELS
+line_save      .res 81
+skip_depth     .res 1
+skip_kind      .res 1
+cond_depth     .res 1
+cond_off       .res 1
+cond_emit      .res MAX_COND
+cond_taken     .res MAX_COND
+anon_count     .res 1
+anon_table     .res 5 * MAX_ANON
+expansions     .res 2
+include_count  .res 1
+includes       .res 21 * 8
+arena_low      .res 2
+incbin_len     .res 2
+bss_end        .res 0

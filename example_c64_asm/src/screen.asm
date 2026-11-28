@@ -359,6 +359,3 @@ i = $E0
 i = i + 1
         .endrep
 
-digits:      .dsb 4
-message:     .dsb 40
-message_len: .byte 0

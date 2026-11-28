@@ -22,6 +22,7 @@ cmd_assemble:
         sta zp_err
         jmp @failed
 @room:
+        jsr tables_reset
         lda #1
         sta zp_pass
         jsr run_pass
@@ -158,28 +159,42 @@ run_pass:
         sta zp_scope
         sta zp_scope+1
         sta zp_err
+        jsr source_reset
         lda #1
         sta zp_it_line
         lda #0
         sta zp_it_line+1
         jsr iter_start
 @line:
-        jsr iter_next
-        bcs @done
-        ; the line number: the iterator has moved past it
-        lda zp_it_line
-        sec
-        sbc #1
-        sta zp_asm_line
-        lda zp_it_line+1
-        sbc #0
-        sta zp_asm_line+1
-        jsr copy_line
+        jsr fetch_line
+        bcs @end
+        lda skip_depth
+        beq @not_skipping
+        jsr skip_line
+        jmp @line
+@not_skipping:
+        lda cond_off
+        beq @live
+        jsr cond_line
+        jmp @next
+@live:
         jsr asm_line_do
+@next:
         lda zp_err
         bne @done
         lda asm_stop
         beq @line
+        rts
+@end:
+        lda zp_err
+        bne @done
+        ; everything opened must be closed
+        lda frame_depth
+        ora cond_depth
+        ora skip_depth
+        beq @done
+        lda #ERR_NESTING
+        sta zp_err
 @done:
         rts
 
@@ -219,13 +234,36 @@ asm_line_do:
         beq @j_end0
         cmp #' '
         beq @field
+        cmp #'.'
+        beq @field              ; a directive at column 0
         cmp #'*'
-        beq @star
+        bne @far238_1
+        jmp @star
+@far238_1:
+        cmp #'-'
+        beq @anon
+        cmp #'+'
+        beq @anon
         jsr is_name_char
         bcs @col0_name
         jmp @syntax
 @j_end0:
         jmp @end
+@anon:
+        ; the run of signs: "-" and "--" are different labels
+        sta zp_tmp+2
+        lda #0
+        sta zp_len              ; the run length (Y is peek_char's)
+@signs:
+        inc zp_len
+        jsr next_char
+        jsr peek_char
+        cmp zp_tmp+2
+        beq @signs
+        lda zp_tmp+2
+        ldy zp_len
+        jsr anon_define
+        jmp @field
 @col0_name:
         ; a label, NAME = expr, or NAME .res n
         jsr read_name
@@ -262,6 +300,10 @@ asm_line_do:
         jmp @end
 @instruction:
         jsr read_name
+        jsr macro_find          ; a macro first, as on the PC
+        bcc @not_macro
+        jmp macro_call
+@not_macro:
         lda name_tmp
         cmp #3
         bne @mnemonic_err
@@ -803,19 +845,10 @@ run_directive:
 
 directive_handlers:
         .word dir_org, dir_byte, dir_word, dir_dsb, dir_res, dir_align, dir_pad
-        .word dir_unsupported, dir_unsupported                  ; include, incbin
-        .word dir_unsupported, dir_unsupported, dir_unsupported ; if, else, endif
-        .word dir_unsupported, dir_unsupported                  ; ifdef, ifndef
-        .word dir_unsupported, dir_unsupported                  ; rep, endrep
-        .word dir_unsupported, dir_unsupported                  ; macro, endmacro
-        .word dir_unsupported                                   ; error
-        .word dir_end
-        .word dir_memarea
-
-dir_unsupported:
-        lda #ERR_DIRECTIVE      ; the others come with the macros
-        sta zp_err
-        rts
+        .word dir_include, dir_incbin
+        .word dir_if, dir_else, dir_endif, dir_ifdef, dir_ifndef
+        .word dir_rep, dir_endrep, dir_macro, dir_endmacro, dir_error
+        .word dir_end, dir_memarea
 
 dir_org:
         jsr expr_read
@@ -1230,7 +1263,3 @@ error_texts:
 msg_nothing: .byte "ASSEMBLE FIRST (F1)", 0
 msg_write:   .byte "WRITE PRG: ", 0
 
-asm_line:   .dsb 41
-asm_ok:     .byte 0
-asm_stop:   .byte 0
-name_local: .byte 0             ; set by read_name: the name was a @name

@@ -54,3 +54,4 @@ zp_level    .res 1     ; the expression evaluator's precedence level
 zp_hash     .res 1     ; a name's hash
 zp_opstart  .res 1     ; where the operand began, to read it again
 zp_memarea  .res 2     ; the .res pointer: RAM reserved by name, not emitted
+zp_seq      .res 2     ; the line's sequence number in the pass: the forward rule

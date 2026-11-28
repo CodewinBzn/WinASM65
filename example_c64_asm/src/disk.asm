@@ -375,6 +375,3 @@ message_at:
 
 msg_full:       .byte "OUT OF MEMORY: FILE CUT", 0
 msg_cut:        .byte "LINE ", " CUT AT 40"
-long_line:      .word 0
-name_buf:       .dsb 24
-name_len:       .byte 0
