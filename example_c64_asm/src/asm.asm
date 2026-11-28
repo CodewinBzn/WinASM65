@@ -48,6 +48,67 @@ cmd_assemble:
         sta zp_col
         jmp scroll_to_cursor
 
+; zp_num = the address to start at: what a BASIC "10 SYS nnnn" line at
+; the program's start says, else the first byte written.
+run_address:
+        lda zp_out_lo
+        sta zp_num
+        lda zp_out_lo+1
+        sta zp_num+1
+        ; a BASIC line at $0801: link, number, then the SYS token $9E
+        lda zp_out_lo
+        cmp #$01
+        bne @done
+        lda zp_out_lo+1
+        cmp #$08
+        bne @done
+        lda $0805
+        cmp #$9E
+        bne @done
+        lda #0
+        sta zp_num
+        sta zp_num+1
+        ldx #0
+@digit:
+        lda $0806,x
+        cmp #' '
+        beq @next
+        jsr is_digit
+        bcc @done
+        sec
+        sbc #'0'
+        pha
+        ; num = num * 10 + digit
+        lda zp_num
+        sta zp_tmp
+        lda zp_num+1
+        sta zp_tmp+1
+        asl zp_num
+        rol zp_num+1
+        asl zp_num
+        rol zp_num+1
+        lda zp_num
+        clc
+        adc zp_tmp
+        sta zp_num
+        lda zp_num+1
+        adc zp_tmp+1
+        sta zp_num+1
+        asl zp_num
+        rol zp_num+1
+        pla
+        clc
+        adc zp_num
+        sta zp_num
+        bcc @next
+        inc zp_num+1
+@next:
+        inx
+        cpx #8
+        bne @digit
+@done:
+        rts
+
 TRAMP_ADDR = $0340
 trampoline:
         sei
@@ -76,9 +137,10 @@ cmd_run:
         inx
         cpx #trampoline_end - trampoline
         bne @copy
-        lda zp_out_lo
+        jsr run_address         ; zp_num = where to start
+        lda zp_num
         sta TRAMP_ADDR + (tramp_jsr + 1 - trampoline)
-        lda zp_out_lo+1
+        lda zp_num+1
         sta TRAMP_ADDR + (tramp_jsr + 2 - trampoline)
         jsr TRAMP_ADDR
         ; back: the screen may be anything now
