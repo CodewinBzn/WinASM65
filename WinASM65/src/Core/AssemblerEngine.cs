@@ -612,6 +612,9 @@ namespace WinASM65.Core
             InMemoryListingService inMemory = _listingService as InMemoryListingService;
             if (inMemory != null)
                 inMemory.StartAddress = _defaultOrigin ?? 0;
+            ListingService file = _listingService as ListingService;
+            if (file != null)
+                file.StartAddress = _defaultOrigin ?? 0;
 
             if (!_defaultOrigin.HasValue)
                 return;

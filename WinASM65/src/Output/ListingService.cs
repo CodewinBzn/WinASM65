@@ -36,6 +36,9 @@ namespace WinASM65.Output
 
         public bool IsEnabled { get; set; }
 
+        /// <summary>Where bytes emitted before the first .org go: the target's load address.</summary>
+        public int StartAddress { get; set; }
+
         public ListingService()
         {
             IsEnabled = false;
@@ -86,7 +89,7 @@ namespace WinASM65.Output
             if (!File.Exists(_tempFilePath))
                 return;
 
-            List<ListingRow> rows = ListingRowBuilder.Build(ReadTempFile(), memoryBytes);
+            List<ListingRow> rows = ListingRowBuilder.Build(ReadTempFile(), memoryBytes, StartAddress);
 
             using (StreamWriter sw = new StreamWriter(_listingFilePath))
             {
@@ -119,19 +122,34 @@ namespace WinASM65.Output
                 string line;
                 while ((line = sr.ReadLine()) != null)
                 {
+                    // The stream alternates text and typed fragments: text, then
+                    // (TYPE, value) pairs each preceded by the delimiter, in any
+                    // number. A macro or .rep expansion puts several instructions
+                    // on one line; dropping such a line lost its bytes and shifted
+                    // every address after it.
                     string[] values = line.Split(separators, StringSplitOptions.None);
                     List<ListingFragment> fragments = new List<ListingFragment>();
 
-                    if (values.Length == 1)
+                    fragments.Add(new ListingFragment(values[0]));
+                    int i = 1;
+                    while (i + 1 < values.Length)
                     {
-                        fragments.Add(new ListingFragment(values[0]));
+                        LineType type;
+                        int value;
+                        if (Enum.TryParse(values[i], out type) && int.TryParse(values[i + 1], out value))
+                        {
+                            fragments.Add(new ListingFragment(type, value));
+                            i += 2;
+                        }
+                        else
+                        {
+                            // Not a typed pair: text that happened to hold the delimiter.
+                            fragments.Add(new ListingFragment(values[i]));
+                            i += 1;
+                        }
                     }
-                    else if (values.Length == 3)
-                    {
-                        fragments.Add(new ListingFragment(values[0]));
-                        fragments.Add(new ListingFragment(
-                            (LineType)Enum.Parse(typeof(LineType), values[1]), int.Parse(values[2])));
-                    }
+                    if (i < values.Length)
+                        fragments.Add(new ListingFragment(values[i]));
 
                     lines.Add(fragments);
                 }
