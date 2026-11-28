@@ -83,7 +83,7 @@ namespace WinASM65.Core
         /// <summary>The name reported for source assembled from memory with no name given.</summary>
         public const string DefaultSourceName = "source";
 
-        private readonly ICpuInstructionSet _cpu;
+        private ICpuInstructionSet _cpu;
         private readonly ITokenizer _tokenizer;
         private readonly IExpressionEvaluator _evaluator;
         private readonly IScopeManager _scopeManager;
@@ -169,6 +169,19 @@ namespace WinASM65.Core
         public IDiagnosticReporter Diagnostics { get { return _diagnostics; } }
         public ICpuInstructionSet Cpu { get { return _cpu; } }
 
+        public void SetCpu(string cpuName)
+        {
+            try
+            {
+                _cpu = CpuFactory.Create(cpuName);
+            }
+            catch (ArgumentException)
+            {
+                _diagnostics.ReportError(CurrentLocation,
+                    string.Format(ErrorCodes.DIRECTIVE_ARGUMENTS, ".cpu", "6502, 6502x, 65c02, r65c02 or w65c02"));
+            }
+        }
+
         public ConditionalState ConditionState { get { return _conditionState; } }
         public RepeatBlockState RepeatState { get { return _repeatState; } }
         public Dictionary<string, MacroDefinition> Macros { get { return _macros; } }
@@ -236,6 +249,7 @@ namespace WinASM65.Core
             dispatcher.Register(new WordDirectiveHandler());
             dispatcher.Register(new MacroDirectiveHandler());
             dispatcher.Register(new EndMacroDirectiveHandler());
+            dispatcher.Register(new CpuDirectiveHandler());
             dispatcher.Register(new IfDirectiveHandler());
             dispatcher.Register(new IfDefDirectiveHandler());
             dispatcher.Register(new IfnDefDirectiveHandler());
