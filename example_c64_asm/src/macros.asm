@@ -1279,22 +1279,45 @@ anon_entry:
 
 ; .include "name": the file's lines, from the arena (loaded in pass 1).
 dir_include:
+        ; the document's file name is kept: the include borrows file_name
+        ldx #16
+@keep:
+        lda file_name,x
+        sta tail_buf,x
+        dex
+        bpl @keep
         jsr read_filename
-        bcs @err
+        bcs @restore
         jsr include_find
-        bcs @have
+        bcs @found
         lda zp_pass
         cmp #1
         bne @missing
         jsr include_load
         lda zp_err
-        bne @err
+        bne @restore
         jsr include_find        ; zp_dst -> the entry just made
+@found:
+        ldx #16
+@back:
+        lda tail_buf,x
+        sta file_name,x
+        dex
+        bpl @back
+        jmp @have
+@restore:
+        ldx #16
+@back2:
+        lda tail_buf,x
+        sta file_name,x
+        dex
+        bpl @back2
+        rts
 @have:
         ; zp_dst -> the include entry: push an arena frame on it
         lda #F_ARENA
         jsr push_frame
-        bcs @err
+        bcs @restore
         ldy #17
         lda (zp_dst),y
         pha
@@ -1327,8 +1350,7 @@ dir_include:
 @missing:
         lda #ERR_FILE
         sta zp_err
-@err:
-        rts
+        jmp @restore
 
 ; "name" at zp_pos -> file_name (zero ended). Carry set when malformed.
 read_filename:

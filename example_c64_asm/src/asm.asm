@@ -16,6 +16,7 @@ DEFAULT_ORG = $0801
 cmd_assemble:
         lda #0
         sta asm_ok
+        sta out_mode
         jsr sym_reset
         bcc @room
         lda #ERR_MEMORY
@@ -130,6 +131,12 @@ trampoline_end:
 cmd_run:
         lda asm_ok
         beq @nothing
+        lda asm_in_ram
+        bne @runnable
+        ldx #<msg_not_in_ram
+        ldy #>msg_not_in_ram
+        jmp message_at
+@runnable:
         ldx #0
 @copy:
         lda trampoline,x
@@ -166,28 +173,69 @@ cmd_write:
         ldy #>msg_write
         jsr prompt_name
         bcs @cancel
-        jsr name_with_at_prg    ; "@0:name"
-        lda #1
+        ; the format: P (PRG, the load address first) or B (raw bytes)
+        ldx #<msg_format
+        ldy #>msg_format
+        jsr prompt_text
+        bcs @cancel
+        lda answer+1
+        jsr fold_upper
+        cmp #'B'
+        beq @format_ok
+        cmp #'P'
+        bne @cancel
+@format_ok:
+        sta out_format
+        jsr name_with_at_prg    ; "@0:name,P,W"
+        lda #LF_DATA
         ldx #DEVICE
-        ldy #1
+        ldy #LF_DATA
         jsr SETLFS
         lda name_len
         ldx #<name_buf
         ldy #>name_buf
         jsr SETNAM
-        lda zp_out_lo
-        sta zp_src
-        lda zp_out_lo+1
-        sta zp_src+1
-        lda #zp_src             ; A = the zero-page cell holding the start
-        ldx zp_out_hi
-        ldy zp_out_hi+1
-        jsr SAVE
+        jsr OPEN
+        bcs @fail
+        ldx #LF_DATA
+        jsr CHKOUT
+        bcs @fail
+        lda out_format
+        cmp #'P'
+        bne @body
+        lda out_first
+        jsr CHROUT
+        lda out_first+1
+        jsr CHROUT
+@body:
+        ; pass 2 again, every byte to the file
+        lda #1
+        sta out_mode
+        lda #2
+        sta zp_pass
+        jsr run_pass
+        lda #0
+        sta out_mode
+        jsr CLRCHN
+        lda #LF_DATA
+        jsr CLOSE
+        jsr drive_status
+        lda zp_err
+        beq @written
+        jsr say_error
+        rts
+@written:
+        ; the message: the drive's answer, then the size
+        rts
+@fail:
+        jsr CLRCHN
+        lda #LF_DATA
+        jsr CLOSE
         jsr drive_status
 @cancel:
         rts
 
-; name_buf = "@0:" + file_name
+; name_buf = "@0:" + file_name + ",P,W"
 name_with_at_prg:
         lda #'@'
         sta name_buf
@@ -198,6 +246,18 @@ name_with_at_prg:
         ldx #0
         ldy #3
         jsr copy_name
+        lda #','
+        sta name_buf,y
+        iny
+        lda #'P'
+        sta name_buf,y
+        iny
+        lda #','
+        sta name_buf,y
+        iny
+        lda #'W'
+        sta name_buf,y
+        iny
         sty name_len
         rts
 
@@ -206,6 +266,13 @@ name_with_at_prg:
 run_pass:
         lda #0
         sta asm_stop
+        sta cpu_65c02
+        sta out_any
+        sta out_count
+        sta out_count+1
+        sta out_count+2
+        lda #1
+        sta asm_in_ram
         sta zp_memarea
         sta zp_memarea+1
         lda #<DEFAULT_ORG
@@ -586,7 +653,6 @@ encode_instruction:
         jsr peek_char
         cmp #','
         beq @indy
-        beq @indy
         cmp #0
         beq @ind
         cmp #';'
@@ -597,6 +663,15 @@ encode_instruction:
         sta zp_pos
         jmp @address
 @ind:
+        ; (expr): the JMP indirect; for the others, the 65C02 (zp)
+        ldy #3
+        lda (zp_opc),y
+        cmp #C_JMP
+        beq @jmp_ind
+        lda #MODE_INDZ
+        sta zp_mode
+        jmp encode_mode
+@jmp_ind:
         lda #MODE_IND
         sta zp_mode
         jmp encode_mode
@@ -615,6 +690,13 @@ encode_instruction:
         jsr next_char
         lda #MODE_INDX
         sta zp_mode
+        ldy #3
+        lda (zp_opc),y
+        cmp #C_JMP
+        bne @indx_done
+        lda #MODE_ABSXI         ; JMP (abs,x), 65C02
+        sta zp_mode
+@indx_done:
         jmp encode_mode
 @indy:
         jsr next_char
@@ -689,8 +771,17 @@ choose_width:
         sta zp_mode
         jmp encode_mode
 
-; Carry set when zp_mode is in the entry's mask.
+; Carry set when zp_mode is in the entry's mask, or in the 65C02 table.
 mode_allowed:
+        jsr mode_in_mask
+        bcs @yes
+        jsr opcode_65c02
+        rts
+@yes:
+        rts
+
+; Carry set when zp_mode is in the entry's mask.
+mode_in_mask:
         ldx zp_mode
         cpx #8
         bcs @high
@@ -712,7 +803,7 @@ mode_allowed:
         rts
 
 mode_bits:
-        .byte 1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16
+        .byte 1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64
 
 ; zp_mode and zp_val decided: the opcode and its operand are emitted.
 encode_mode:
@@ -720,6 +811,13 @@ encode_mode:
         bcs @allowed
         jmp @bad_mode
 @allowed:
+        ; the mask first; a mode it lacks is the 65C02's
+        jsr mode_in_mask
+        bcs @regular
+        jsr opcode_65c02
+        sta zp_tmp
+        jmp @single
+@regular:
         ldy #4
         lda (zp_opc),y
         sta zp_tmp              ; the base
@@ -835,17 +933,52 @@ encode_mode:
 emit_byte:
         ldx zp_pass
         cpx #2
-        bne @advance
+        beq @far904_1
+        jmp @advance
+@far904_1:
         pha
+        ; the first byte's address: the PRG's load address
+        lda out_any
+        bne @not_first
+        lda zp_pc
+        sta out_first
+        lda zp_pc+1
+        sta out_first+1
+        lda #1
+        sta out_any
+@not_first:
+        inc out_count
+        bne @counted
+        inc out_count+1
+        bne @counted
+        inc out_count+2
+@counted:
+        lda out_mode
+        bne @to_file
+        ; to memory, when the address is in the RAM the IDE leaves free;
+        ; elsewhere the byte is dropped and the program is not runnable
         lda zp_pc+1
         cmp #$08
-        bcc @overlap
+        bcc @elsewhere
         cmp #$40
-        bcs @overlap
-@write:
+        bcs @elsewhere
         ldy #0
         pla
         sta (zp_pc),y
+        jmp @range
+@elsewhere:
+        pla
+        lda #0
+        sta asm_in_ram
+        jmp @range
+@to_file:
+        pla
+        jsr CHROUT
+        jsr READST
+        beq @range
+        lda #ERR_FILE
+        sta zp_err
+@range:
         ; the range written
         lda zp_pc+1
         cmp zp_out_lo+1
@@ -881,17 +1014,12 @@ emit_byte:
         inc zp_pc+1
 @ok:
         rts
-@overlap:
-        pla
-        lda #ERR_OVERLAP
-        sta zp_err
-        rts
 
 ; ---------------------------------------------------------------- directives
 
 ; A = the directive number.
 run_directive:
-        cmp #D_MEMAREA+1
+        cmp #D_CPU+1
         bcs @unknown
         asl
         tax
@@ -910,7 +1038,7 @@ directive_handlers:
         .word dir_include, dir_incbin
         .word dir_if, dir_else, dir_endif, dir_ifdef, dir_ifndef
         .word dir_rep, dir_endrep, dir_macro, dir_endmacro, dir_error
-        .word dir_end, dir_memarea
+        .word dir_end, dir_memarea, dir_cpu
 
 dir_org:
         jsr expr_read
@@ -1068,6 +1196,30 @@ named_res:
         bne @err
         jmp dir_res
 @err:
+        rts
+
+; .cpu 6502 | 65c02: the instruction set from here on.
+dir_cpu:
+        jsr skip_spaces
+        jsr read_name
+        lda name_tmp
+        cmp #4
+        beq @plain
+        cmp #5
+        bne @bad
+        lda name_tmp+3
+        cmp #'C'
+        bne @bad
+        lda #1
+        sta cpu_65c02
+        jmp end_of_line
+@plain:
+        lda #0
+        sta cpu_65c02
+        jmp end_of_line
+@bad:
+        lda #ERR_SYNTAX
+        sta zp_err
         rts
 
 ; .memarea address: where the next .res goes.
@@ -1323,5 +1475,7 @@ error_texts:
         .byte "USER ERROR", 0, 0, 0, 0, 0, 0
 
 msg_nothing: .byte "ASSEMBLE FIRST (F1)", 0
-msg_write:   .byte "WRITE PRG: ", 0
+msg_not_in_ram: .byte "NOT IN RAM: WRITE IT (F2)", 0
+msg_write:   .byte "WRITE: ", 0
+msg_format:  .byte "FORMAT (P=PRG, B=BIN): ", 0
 

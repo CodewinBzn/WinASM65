@@ -18,7 +18,7 @@ namespace WinASM65.Tests
     [TestClass]
     public class C64AssemblerTests
     {
-        private static readonly string[] Samples = { "demo.s", "modes.s", "macros.s" };
+        private static readonly string[] Samples = { "demo.s", "modes.s", "macros.s", "apple2.s", "nes_rom.s" };
 
         private static string RepositoryRoot()
         {

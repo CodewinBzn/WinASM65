@@ -28,6 +28,10 @@ K_F1     = $85
 K_F3     = $86
 K_F5     = $87
 K_F7     = $88
+K_F2     = $89
+K_F4     = $8A
+K_F6     = $8B
+K_F8     = $8C
 K_STOP   = $03
 K_PREFIX = $5F        ; the left arrow
 
@@ -207,6 +211,14 @@ key_table:
         .word cmd_save
         .byte K_CLR
         .word key_top
+        .byte K_F2
+        .word cmd_write
+        .byte K_F4
+        .word cmd_help
+        .byte K_F6
+        .word cmd_find
+        .byte K_F8
+        .word cmd_quit
         .byte 0
 
 cmd_table:
@@ -580,7 +592,8 @@ cmd_help:
 help_text:
         .byte "WINASM65 C64", 0
         .byte 0
-        .byte "F1 ASSEMBLE   F3 RUN   F5 LOAD   F7 SAVE", 0
+        .byte "F1 ASSEMBLE  F3 RUN  F5 LOAD  F7 SAVE", 0
+        .byte "F2 WRITE PRG F4 HELP F6 FIND  F8 BASIC", 0
         .byte 0
         .byte $5F, " THEN A LETTER:", 0
         .byte " L LOAD ($ = DIRECTORY)   S SAVE", 0
@@ -858,7 +871,7 @@ status_hex:
 
 ; ---------------------------------------------------------------- texts
 
-msg_hello:    .byte "WINASM65 C64  ", $5F, "=CMD", 0
+msg_hello:    .byte "WINASM65 C64  F4=HELP", 0
 msg_cmd:      .byte "CMD: ? FOR HELP", 0
 msg_load:     .byte "LOAD: ", 0
 msg_save:     .byte "SAVE: ", 0
@@ -928,4 +941,11 @@ block_start    .res 2
 block_end      .res 2
 block_dest     .res 2
 block_line     .res 2
+out_mode       .res 1
+out_format     .res 1
+out_any        .res 1
+out_first      .res 2
+out_count      .res 3
+asm_in_ram     .res 1
+cpu_65c02      .res 1
 bss_end        .res 0

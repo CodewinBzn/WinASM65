@@ -13,7 +13,7 @@ $winasm65 = if ($env:WINASM65_EXE) { $env:WINASM65_EXE } else { 'WinASM65' }
 if ($LASTEXITCODE -ne 0) { throw "WinASM65 failed" }
 
 $writes = @('-write', 'build\c64asm.prg', 'c64asm')
-Get-ChildItem samples -Filter *.s | ForEach-Object {
+Get-ChildItem samples -Include *.s,*.inc -Recurse | ForEach-Object {
     $seq = Join-Path 'build' ($_.BaseName + '.seq')
     & powershell -NoProfile -File tools\petscii.ps1 -To $_.FullName $seq
     $writes += @('-write', $seq, ($_.Name + ',s'))

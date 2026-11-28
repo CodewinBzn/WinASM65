@@ -11,15 +11,31 @@ $x64sc = (Get-Content config.json | ConvertFrom-Json).Emulator.Path
 $c1541 = Join-Path (Split-Path $x64sc) 'c1541.exe'
 $base = [System.IO.Path]::GetFileNameWithoutExtension($Sample)
 
+# A sample may say how it is compared, in a comment near its top:
+#   ; golden: bin -cpu 65c02      raw bytes, and extra arguments for WinASM65
+#   ; golden: prg                  a PRG with its load address (the default)
+$format = 'prg'
+$hostArgs = @()
+foreach ($line in (Get-Content "samples\$Sample" -TotalCount 8)) {
+    if ($line -match '^;\s*golden:\s*(\S+)\s*(.*)$') {
+        $format = $Matches[1]
+        if ($Matches[2]) { $hostArgs = $Matches[2].Trim() -split '\s+' }
+    }
+}
 $winasm65 = if ($env:WINASM65_EXE) { $env:WINASM65_EXE } else { 'WinASM65' }
-& $winasm65 -f "samples\$Sample" -t c64 -o "build\$base.host.prg" | Out-Null
+if ($format -eq 'prg') {
+    & $winasm65 -f "samples\$Sample" -t c64 -o "build\$base.host.prg" @hostArgs | Out-Null
+} else {
+    & $winasm65 -f "samples\$Sample" -o "build\$base.host.prg" @hostArgs | Out-Null
+}
 if ($LASTEXITCODE -ne 0) { throw "WinASM65 could not assemble $Sample" }
+$answer = if ($format -eq 'prg') { 'p' } else { 'b' }
 
 $disk = 'build\golden.d64'
 Copy-Item build\c64asm.d64 $disk -Force
-$keys = "_l$Sample\n_a_wout\n"
+$keys = "_l$Sample\n_a_wout\n$answer\n"
 $shot = Join-Path $PWD 'build\golden.png'
-$p = Start-Process $x64sc -ArgumentList '-silent', '-warp', '-limitcycles', '200000000',
+$p = Start-Process $x64sc -ArgumentList '-silent', '-warp', '-limitcycles', '600000000',
     '-exitscreenshot', "`"$shot`"", '-keybuf', "`"$keys`"", '-autostart', "`"$PWD\$disk`"" -PassThru
 if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'VICE did not finish' }
 

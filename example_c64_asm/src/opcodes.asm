@@ -22,6 +22,8 @@ MODE_IND  = 9
 MODE_INDX = 10
 MODE_INDY = 11
 MODE_REL  = 12
+MODE_INDZ = 13          ; (zp), 65C02
+MODE_ABSXI = 14         ; (abs,x), the 65C02 JMP
 
 M_IMP  = 1
 M_ACC  = 2
@@ -47,7 +49,7 @@ C_JMP    = 5            ; $4C absolute, $6C indirect
 C_JSR    = 6            ; $20 absolute
 
 OP_SIZE = 7
-OP_COUNT = 56
+OP_COUNT = 64
 
 M_G1    = M_IMM | M_ZP | M_ZPX | M_ABS | M_ABSX | M_ABSY | M_INDX | M_INDY
 M_SHIFT = M_ACC | M_ZP | M_ZPX | M_ABS | M_ABSX
@@ -74,6 +76,8 @@ opcode_table:
         .word M_REL
         .byte "BPL", C_BRANCH, $10
         .word M_REL
+        .byte "BRA", C_BRANCH, $80
+        .word 0                 ; 65C02 only: see opcodes_65c02
         .byte "BRK", C_IMP, $00
         .word M_IMP
         .byte "BVC", C_BRANCH, $50
@@ -128,10 +132,18 @@ opcode_table:
         .word M_IMP
         .byte "PHP", C_IMP, $08
         .word M_IMP
+        .byte "PHX", C_IMP, $DA
+        .word 0
+        .byte "PHY", C_IMP, $5A
+        .word 0
         .byte "PLA", C_IMP, $68
         .word M_IMP
         .byte "PLP", C_IMP, $28
         .word M_IMP
+        .byte "PLX", C_IMP, $FA
+        .word 0
+        .byte "PLY", C_IMP, $7A
+        .word 0
         .byte "ROL", C_G2, $22
         .word M_SHIFT
         .byte "ROR", C_G2, $62
@@ -154,10 +166,16 @@ opcode_table:
         .word M_ZP | M_ZPY | M_ABS
         .byte "STY", C_G3, $80
         .word M_ZP | M_ZPX | M_ABS
+        .byte "STZ", C_IMP, $64
+        .word 0
         .byte "TAX", C_IMP, $AA
         .word M_IMP
         .byte "TAY", C_IMP, $A8
         .word M_IMP
+        .byte "TRB", C_IMP, $14
+        .word 0
+        .byte "TSB", C_IMP, $04
+        .word 0
         .byte "TSX", C_IMP, $BA
         .word M_IMP
         .byte "TXA", C_IMP, $8A
@@ -169,14 +187,91 @@ opcode_table:
 
 ; bbb for each mode, in group 1 (cc = 01), $FF when the mode has no code
 bbb_g1:
-        .byte $FF, $FF, 2, 1, 5, $FF, 3, 7, 6, $FF, 0, 4, $FF
+        .byte $FF, $FF, 2, 1, 5, $FF, 3, 7, 6, $FF, 0, 4, $FF, $FF, $FF
 ; bbb for each mode in groups 2 and 3 (cc = 10 and 00); ZPY and ABSY take
 ; the codes of ZPX and ABSX, which is how LDX and STX are encoded
 bbb_g23:
-        .byte $FF, 2, 0, 1, 5, 5, 3, 7, 7, $FF, $FF, $FF, $FF
+        .byte $FF, 2, 0, 1, 5, 5, 3, 7, 7, $FF, $FF, $FF, $FF, $FF, $FF
 ; the size of an instruction in each mode
 mode_size:
-        .byte 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 2, 2, 2
+        .byte 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 2, 2, 2, 2, 3
+
+; The 65C02 additions: [3 letters][mode][opcode], ended by a zero. Read
+; when .cpu 65c02 is in force and the mask above lacks the mode.
+opcodes_65c02:
+        .byte "ORA", MODE_INDZ, $12
+        .byte "AND", MODE_INDZ, $32
+        .byte "EOR", MODE_INDZ, $52
+        .byte "ADC", MODE_INDZ, $72
+        .byte "STA", MODE_INDZ, $92
+        .byte "LDA", MODE_INDZ, $B2
+        .byte "CMP", MODE_INDZ, $D2
+        .byte "SBC", MODE_INDZ, $F2
+        .byte "BIT", MODE_IMM, $89
+        .byte "BIT", MODE_ZPX, $34
+        .byte "BIT", MODE_ABSX, $3C
+        .byte "INC", MODE_ACC, $1A
+        .byte "INC", MODE_IMP, $1A
+        .byte "DEC", MODE_ACC, $3A
+        .byte "DEC", MODE_IMP, $3A
+        .byte "JMP", MODE_ABSXI, $7C
+        .byte "STZ", MODE_ZP, $64
+        .byte "STZ", MODE_ZPX, $74
+        .byte "STZ", MODE_ABS, $9C
+        .byte "STZ", MODE_ABSX, $9E
+        .byte "TSB", MODE_ZP, $04
+        .byte "TSB", MODE_ABS, $0C
+        .byte "TRB", MODE_ZP, $14
+        .byte "TRB", MODE_ABS, $1C
+        .byte "BRA", MODE_REL, $80
+        .byte "PHX", MODE_IMP, $DA
+        .byte "PHY", MODE_IMP, $5A
+        .byte "PLX", MODE_IMP, $FA
+        .byte "PLY", MODE_IMP, $7A
+        .byte 0
+
+; The 65C02 opcode of the entry at zp_opc in mode zp_mode: carry set and
+; A = the opcode when the CPU is the 65C02 and the table has it.
+opcode_65c02:
+        lda cpu_65c02
+        beq @no
+        lda #<opcodes_65c02
+        sta zp_src
+        lda #>opcodes_65c02
+        sta zp_src+1
+@row:
+        ldy #0
+        lda (zp_src),y
+        beq @no
+        cmp (zp_opc),y
+        bne @next
+        iny
+        lda (zp_src),y
+        cmp (zp_opc),y
+        bne @next
+        iny
+        lda (zp_src),y
+        cmp (zp_opc),y
+        bne @next
+        iny
+        lda (zp_src),y
+        cmp zp_mode
+        bne @next
+        iny
+        lda (zp_src),y
+        sec
+        rts
+@next:
+        lda zp_src
+        clc
+        adc #5
+        sta zp_src
+        bcc @row
+        inc zp_src+1
+        jmp @row
+@no:
+        clc
+        rts
 
 ; Looks the three letters in name_tmp (upper case) up. Carry set and
 ; zp_opc -> the entry when found.
@@ -239,6 +334,7 @@ D_ENDMACRO = 17
 D_ERROR  = 18
 D_END    = 19
 D_MEMAREA = 20
+D_CPU    = 21
 
 directive_names:
         .byte 3, "ORG"
@@ -262,6 +358,7 @@ directive_names:
         .byte 5, "ERROR"
         .byte 3, "END"
         .byte 7, "MEMAREA"
+        .byte 3, "CPU"
         .byte 0
 ; the aliases, each mapped to a number above
 directive_aliases:
