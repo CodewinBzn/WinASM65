@@ -339,12 +339,13 @@ build failed: 1 error(s)</code></pre>
         <tr><td><code>textDocument/didChange</code></td><td>Keeps the new text; 250 ms after the last change, lists the unsaved text.</td></tr>
         <tr><td><code>textDocument/didClose</code></td><td>Forgets the text; a file outside any project has its diagnostics cleared.</td></tr>
         <tr><td><code>textDocument/hover</code> (<code>hoverProvider</code>)</td><td>A JSDoc-style card, below.</td></tr>
+        <tr><td><code>textDocument/completion</code> (<code>completionProvider</code>, triggered by <code>.</code> and <code>@</code>)</td><td>Where a statement starts (the first word, or the first after a label): the target CPU's mnemonics, in the case typed (lower case by default), with their name and summary, and the directives. In an operand: the names of the project's last build and of the open text, with their values. Nothing in a comment or a string. The word typed, a leading <code>.</code> or <code>@</code> included, is replaced.</td></tr>
         <tr><td><code>winasm65/listing</code></td><td>Custom request for the <a href="vscode.html#listing">listing column</a>, below.</td></tr>
         <tr><td><code>initialized</code>, <code>shutdown</code>, <code>exit</code></td><td>The usual life cycle.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>An unknown request is answered with JSON-RPC error <code>-32601</code> (method not found); an unknown notification is ignored. There is no completion, go to definition, references, symbols or formatting. Errors inside a handler are sent as <code>window/logMessage</code>.</p>
+    <p>An unknown request is answered with JSON-RPC error <code>-32601</code> (method not found); an unknown notification is ignored. There is no go to definition, references, symbols or formatting. Errors inside a handler are sent as <code>window/logMessage</code>.</p>
 
     <h3 id="governing">Which project governs a file</h3>
     <ol>

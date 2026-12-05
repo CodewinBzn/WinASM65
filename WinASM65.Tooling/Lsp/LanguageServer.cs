@@ -129,7 +129,11 @@ namespace WinASM65.Tooling.Lsp
                                 ["change"] = 1,
                                 ["save"] = new JsonObject { ["includeText"] = false }
                             },
-                            ["hoverProvider"] = true
+                            ["hoverProvider"] = true,
+                            ["completionProvider"] = new JsonObject
+                            {
+                                ["triggerCharacters"] = new JsonArray(".", "@")
+                            }
                         },
                         ["serverInfo"] = new JsonObject { ["name"] = "winasm65" }
                     });
@@ -177,6 +181,9 @@ namespace WinASM65.Tooling.Lsp
                     }
                 case "textDocument/hover":
                     Reply(id, Hover(parameters));
+                    return;
+                case "textDocument/completion":
+                    Reply(id, Completion(parameters));
                     return;
                 case "winasm65/listing":
                     Reply(id, Listing(parameters));
@@ -416,6 +423,180 @@ namespace WinASM65.Tooling.Lsp
             {
                 ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = markdown.ToString() }
             };
+        }
+
+        // ----------------------------------------------------------- completion
+
+        // LSP CompletionItemKind values.
+        private const int KindKeyword = 14;
+        private const int KindFunction = 3;
+        private const int KindConstant = 21;
+        private const int KindVariable = 6;
+
+        /// <summary>
+        /// What can be written where the cursor is. Where a statement starts (the
+        /// line's first word, or the first after a label): the target CPU's mnemonics
+        /// and the directives. In an operand: the names the project and this text
+        /// define, with their values. Nothing inside a comment or a string. The word
+        /// being typed (a leading "." or "@" included) is replaced.
+        /// </summary>
+        private JsonObject Completion(JsonObject parameters)
+        {
+            Document document;
+            if (!_documents.TryGetValue((string)parameters["textDocument"]["uri"], out document))
+                return null;
+            int line = (int)parameters["position"]["line"];
+            int character = (int)parameters["position"]["character"];
+            string[] lines = document.Text.Replace("\r\n", "\n").Split('\n');
+            if (line < 0 || line >= lines.Length)
+                return null;
+            string text = lines[line];
+            character = Math.Max(0, Math.Min(character, text.Length));
+            string before = text.Substring(0, character);
+            if (InCommentOrString(before))
+                return new JsonObject { ["isIncomplete"] = false, ["items"] = new JsonArray() };
+
+            int start = character;
+            while (start > 0 && IsNameChar(before[start - 1]))
+                start--;
+            string typed = before.Substring(start);
+            CompletionContext context = ContextOf(before.Substring(0, start));
+
+            Project project = ProjectOf(document.Path);
+            ProjectSession session = project != null ? project.Session : ProjectSession.Open(new ConfigFile(), Path.GetDirectoryName(document.Path));
+            JsonObject range = new JsonObject
+            {
+                ["start"] = new JsonObject { ["line"] = line, ["character"] = start },
+                ["end"] = new JsonObject { ["line"] = line, ["character"] = character }
+            };
+
+            JsonArray items = new JsonArray();
+            if (context == CompletionContext.Statement)
+            {
+                // Mnemonics in the case the word is typed in (lower case by default).
+                bool upper = typed.Length > 0 && char.IsUpper(typed[0]);
+                if (!typed.StartsWith(".", StringComparison.Ordinal))
+                {
+                    ICpuInstructionSet cpu = CpuOf(session);
+                    foreach (string mnemonic in InstructionDocs.MnemonicsFor(cpu))
+                    {
+                        InstructionDescription description;
+                        bool known = InstructionDescriptions.TryGet(mnemonic.ToUpperInvariant(), out description);
+                        string label = upper ? mnemonic.ToUpperInvariant() : mnemonic.ToLowerInvariant();
+                        items.Add(Item(label, KindKeyword, known ? description.Name : "instruction",
+                            known ? "**" + mnemonic.ToUpperInvariant() + "** — " + description.Name + "\n\n" + description.Summary
+                                + (string.IsNullOrEmpty(description.Flags) ? string.Empty : "\n\nFlags: " + description.Flags) : null,
+                            range, "1"));
+                    }
+                }
+                foreach (string directive in AssemblerEngine.DefaultDirectiveNames)
+                    items.Add(Item(directive, KindFunction, "directive", null, range, "2"));
+            }
+            else if (context == CompletionContext.Operand)
+            {
+                // The project's names (from its last build), then this text's own.
+                Dictionary<string, long> names = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                foreach (KeyValuePair<string, long> symbol in session.ProjectSymbols)
+                    names[symbol.Key] = symbol.Value;
+                try
+                {
+                    foreach (KeyValuePair<string, long> symbol in SymbolsOf(session.ListSourceText(document.Text, document.Path)))
+                        names[symbol.Key] = symbol.Value;
+                }
+                catch (Exception)
+                {
+                    // A text that does not list still completes with the project's names.
+                }
+                foreach (KeyValuePair<string, long> symbol in names.OrderBy(n => n.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    string value = symbol.Value >= 0 && symbol.Value <= 0xFF ? "$" + symbol.Value.ToString("X2", CultureInfo.InvariantCulture)
+                        : symbol.Value >= 0 && symbol.Value <= 0xFFFF ? "$" + symbol.Value.ToString("X4", CultureInfo.InvariantCulture)
+                        : symbol.Value.ToString(CultureInfo.InvariantCulture);
+                    bool constant = symbol.Key.ToUpperInvariant() == symbol.Key && symbol.Key.Any(char.IsLetter);
+                    items.Add(Item(symbol.Key, constant ? KindConstant : KindVariable, value, null, range, "0"));
+                }
+            }
+            return new JsonObject { ["isIncomplete"] = false, ["items"] = items };
+        }
+
+        private enum CompletionContext { None, Statement, Operand }
+
+        /// <summary>
+        /// Where the text before the word being typed puts it: at a statement's start
+        /// (nothing, or only a label, before it), in an operand (after a mnemonic or a
+        /// directive), or nowhere completion helps (a label being defined at column 0).
+        /// </summary>
+        private static CompletionContext ContextOf(string before)
+        {
+            string trimmed = before.Trim();
+            if (trimmed.Length == 0)
+                return before.Length == 0 ? CompletionContext.Statement : CompletionContext.Statement;
+            // "label:" or "@local:" alone before the word: still a statement start.
+            if (trimmed.EndsWith(":", StringComparison.Ordinal) && trimmed.IndexOfAny(new[] { ' ', '\t' }) < 0)
+                return CompletionContext.Statement;
+            // "NAME =" and anything after a first word: an operand (or an expression).
+            return CompletionContext.Operand;
+        }
+
+        private static bool IsNameChar(char c)
+        {
+            return char.IsLetterOrDigit(c) || c == '_' || c == '.' || c == '@';
+        }
+
+        /// <summary>Whether the end of the text is inside a comment or a quoted string.</summary>
+        private static bool InCommentOrString(string text)
+        {
+            char quote = '\0';
+            foreach (char c in text)
+            {
+                if (quote != '\0')
+                {
+                    if (c == quote)
+                        quote = '\0';
+                }
+                else if (c == '"' || c == '\'')
+                    quote = c;
+                else if (c == ';')
+                    return true;
+            }
+            return quote != '\0';
+        }
+
+        /// <summary>The labels, constants and named reservations a listing defines, with their values.</summary>
+        private static Dictionary<string, long> SymbolsOf(SourceListing listing)
+        {
+            Dictionary<string, long> names = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (ListingRow row in listing.Rows)
+            {
+                int? value = row.Kind == ListingRowKind.Label ? row.Address
+                    : row.Kind == ListingRowKind.Constant || row.Kind == ListingRowKind.Reserve ? row.Value ?? row.Address
+                    : null;
+                if (!value.HasValue || row.Text == null)
+                    continue;
+                string text = row.Text.TrimStart();
+                int end = 0;
+                while (end < text.Length && IsNameChar(text[end]) && text[end] != '.')
+                    end++;
+                if (end == 0 || char.IsDigit(text[0]))
+                    continue;
+                names[text.Substring(0, end)] = value.Value;
+            }
+            return names;
+        }
+
+        private static JsonObject Item(string label, int kind, string detail, string documentation, JsonObject range, string sortGroup)
+        {
+            JsonObject item = new JsonObject
+            {
+                ["label"] = label,
+                ["kind"] = kind,
+                ["detail"] = detail,
+                ["sortText"] = sortGroup + label.ToLowerInvariant(),
+                ["textEdit"] = new JsonObject { ["range"] = range.DeepClone(), ["newText"] = label }
+            };
+            if (documentation != null)
+                item["documentation"] = new JsonObject { ["kind"] = "markdown", ["value"] = documentation };
+            return item;
         }
 
         /// <summary>
