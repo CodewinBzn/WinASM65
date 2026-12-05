@@ -1,6 +1,6 @@
 ﻿// WinASM65 - GEOS application files and D64 disk images
 //
-// Layouts, normative in docs/geos-d64.md and taken from the GEOS Programmer's
+// Layouts, taken from the GEOS Programmer's
 // Reference Guide rather than guessed:
 //
 //   Directory entry, 32 bytes:

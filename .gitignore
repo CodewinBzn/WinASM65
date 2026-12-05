@@ -395,3 +395,4 @@ test_suite.asm
 
 # Local developer tools (not published)
 /tools/
+/docs/*.md

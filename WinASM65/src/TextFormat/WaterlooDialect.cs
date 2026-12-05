@@ -31,7 +31,7 @@
 //   - Only the Commodore versions are described here. Waterloo also sold an
 //     Apple II version, whose file layout no reference consulted for this
 //     dialect describes; rather than invent a table for it, that machine is
-//     left out and named in docs/targets-text.md as a known gap.
+//     left out, a known gap.
 
 using System;
 using System.Collections.Generic;

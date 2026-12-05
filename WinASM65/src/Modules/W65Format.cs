@@ -1,6 +1,6 @@
 // WinASM65 - Reader and writer for the .w65 module object format
 //
-// Layout, normative in docs/format-module.md:
+// Layout (see docs/site/modules.html):
 //
 //   [ header    16 bytes ]
 //   [ segment table   ]

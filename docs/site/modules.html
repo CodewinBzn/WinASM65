@@ -31,8 +31,6 @@
         <li><a href="../../WinASM65/src/Output/RelocationRecord.cs"><code>Output/RelocationRecord.cs</code></a></li>
         <li><a href="../../WinASM65/src/Core/AssemblerEngine.cs"><code>Core/AssemblerEngine.cs</code></a> (<code>BuildModule</code>)</li>
         <li><a href="../../WinASM65/src/CommandLineApplication.cs"><code>CommandLineApplication.cs</code></a> (the verbs)</li>
-        <li><a href="../format-module.md"><code>docs/format-module.md</code></a> (French)</li>
-        <li><a href="../viewer.md"><code>docs/viewer.md</code></a> (French)</li>
       </ul>
     </aside>
 
@@ -246,7 +244,7 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
     </div>
 
     <h2 id="format">The .w65 file format</h2>
-    <p>The normative description is <a href="../format-module.md"><code>docs/format-module.md</code></a> (in French); the layout below is the one <code>W65Format.cs</code> writes and reads. All integers are little-endian. A <em>string</em> is a 4-byte length followed by that many UTF-8 bytes. Each table starts with a 4-byte entry count.</p>
+    <p>The layout below is the one <code>W65Format.cs</code> writes and reads. All integers are little-endian. A <em>string</em> is a 4-byte length followed by that many UTF-8 bytes. Each table starts with a 4-byte entry count.</p>
 <pre><code>[ header              16 bytes ]
 [ segment table                ]
 [ export table                 ]
@@ -307,7 +305,7 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
       </tbody>
     </table>
     </div>
-    <p>The selector matters on imported names: the evaluator cannot apply <code>&lt;</code> or <code>&gt;</code> to a value it does not know yet, so the choice travels in the relocation type and the linker applies it after placement. On a two-byte field the selector is dropped, and only the outermost selector counts. The specification in <code>docs/format-module.md</code> lists <code>abs8</code>, <code>abs16</code>, <code>zp8</code>, <code>rel8</code> and <code>seg</code>; the code has no <code>abs8</code>, and adds <code>imm8</code>, <code>data8</code>/<code>data16</code> (needed by GEOS) and <code>low8</code>/<code>high8</code> (found by running linked code on an emulated NES).</p>
+    <p>The selector matters on imported names: the evaluator cannot apply <code>&lt;</code> or <code>&gt;</code> to a value it does not know yet, so the choice travels in the relocation type and the linker applies it after placement. On a two-byte field the selector is dropped, and only the outermost selector counts. The relocation types are <code>abs16</code>, <code>zp8</code>, <code>rel8</code> and <code>seg</code>, plus <code>imm8</code>, <code>data8</code>/<code>data16</code> (needed by GEOS) and <code>low8</code>/<code>high8</code> (found by running linked code on an emulated NES).</p>
 
     <h2 id="archives">Archives</h2>
     <p>An archive (<code>.w65a</code>, <code>ModuleArchive.cs</code>) groups several modules and can reference other archives.</p>

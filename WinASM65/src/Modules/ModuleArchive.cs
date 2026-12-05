@@ -1,6 +1,6 @@
 // WinASM65 - Module archives (.w65a)
 //
-// Layout, normative in docs/format-module.md:
+// Layout (see docs/site/modules.html):
 //
 //   [ header            20 bytes ]
 //   [ member table              ]   name + absolute offset + length

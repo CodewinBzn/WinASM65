@@ -58,7 +58,7 @@
     <p>The namespace of <code>Monitor.Core</code> is still <code>WinASM65.Monitor</code>: the split moved files, not meanings. <code>Monitor.Core</code> grants <code>InternalsVisibleTo</code> to the monitor, the tooling and both of their test projects. The Lua scripts in <code>Monitor.Core/Bridge/</code> are copied to the output of every executable that references the library, so any front end can start Mesen itself.</p>
 
     <div class="callout">
-      <p><strong>Which UI toolkit?</strong> <code>docs/console-ui-evaluation.md</code> concludes "stay on Terminal.Gui". The code did the opposite: the shell now runs on <strong>SharpConsoleUI</strong> (<code>ConsoleWindowSystem</code>, <code>Window</code>, <code>MarkupControl</code>, <code>NetConsoleDriver</code>), and no project references Terminal.Gui any more; only a few comments still mention it. The package is pinned at 2.6.16 because later releases ship only a <code>net10.0</code> asset and the solution targets <code>net8.0</code> (see the comment in <code>WinASM65.Monitor.csproj</code>).</p>
+      <p><strong>Which UI toolkit?</strong> The shell runs on <strong>SharpConsoleUI</strong> (<code>ConsoleWindowSystem</code>, <code>Window</code>, <code>MarkupControl</code>, <code>NetConsoleDriver</code>), and no project references Terminal.Gui any more; only a few comments still mention it. The package is pinned at 2.6.16 because later releases ship only a <code>net10.0</code> asset and the solution targets <code>net8.0</code> (see the comment in <code>WinASM65.Monitor.csproj</code>).</p>
     </div>
 
     <h2 id="architecture">Architecture</h2>
@@ -501,7 +501,6 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
       <li>The MesenCE bridge listens on the fixed port 45678, whatever <code>--port</code> says.</li>
       <li>A monitor that started on <code>DummyBridgeBackend</code> stays on it: <code>CONNECT</code> calls the dummy's <code>Reconnect</code>, which does nothing.</li>
       <li>The header comment of <code>bridge_mesen2.lua</code> still describes a headless <code>--testRunner</code> launch; <code>BridgeLauncher</code> now opens the normal Mesen2 window (<a href="img/mesen2.png">screenshot</a>).</li>
-      <li><code>docs/monitor.md</code> (French) predates Mesen2 support and the project split: it describes MesenCE only, and its test counts are out of date.</li>
       <li>The plugin contract is defined and tested (<code>PluginContractLoadingTests</code>), but the monitor does not load plugins yet.</li>
     </ul>
 

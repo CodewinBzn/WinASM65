@@ -43,7 +43,6 @@
         <li><a href="../../WinASM65/src/TextFormat/WaterlooDialect.cs"><code>TextFormat/WaterlooDialect.cs</code></a></li>
         <li><a href="../../WinASM65/src/TextFormat/BbcBasicDialect.cs"><code>TextFormat/BbcBasicDialect.cs</code></a></li>
         <li><a href="../../WinASM65/src/TextFormat/RuntimeBlock.cs"><code>TextFormat/RuntimeBlock.cs</code></a>, <a href="../../WinASM65/src/TextFormat/runtime-stub.asm"><code>runtime-stub.asm</code></a></li>
-        <li><a href="../targets.md"><code>docs/targets.md</code></a>, <a href="../targets-text.md"><code>docs/targets-text.md</code></a>, <a href="../geos-d64.md"><code>docs/geos-d64.md</code></a> (French)</li>
       </ul>
     </aside>
 
@@ -323,7 +322,7 @@ $0A-     entries of 3 bytes: address low, address high, width</code></pre>
     <p>The info block's application area (<code>$89</code>–<code>$9F</code>) carries a summary: <code>"R65A"</code> at <code>$89</code>, the base address at <code>$8D</code>, the table address at <code>$8F</code> and the entry count after it. A kernal that ignores this area loads the file as usual.</p>
 
     <h3>D64 layout</h3>
-    <p>From <code>docs/geos-d64.md</code> and the header of <code>D64Image.cs</code>, both taken from the GEOS Programmer's Reference Guide. The disk is 35 tracks (21, 19, 18 and 17 sectors per track by zone); only track 18 sector 0 is reserved in advance, and the next free sector is searched with an interleave of 10.</p>
+    <p>From the header of <code>D64Image.cs</code>, taken from the GEOS Programmer's Reference Guide. The disk is 35 tracks (21, 19, 18 and 17 sectors per track by zone); only track 18 sector 0 is reserved in advance, and the next free sector is searched with an interleave of 10.</p>
     <div class="grid-2">
       <div>
         <div class="table-wrap">
@@ -462,7 +461,7 @@ site table      3 bytes per site: offset low, offset high, width</code></pre>
     </div>
 
     <footer>
-      <p>Tables on this page were read from the classes named in each row, and the example outputs produced with the Debug build. <code>docs/targets.md</code>, <code>docs/targets-text.md</code> and <code>docs/geos-d64.md</code> (in French) record the research behind each format.</p>
+      <p>Tables on this page were read from the classes named in each row, and the example outputs produced with the Debug build.</p>
     </footer>
   </main>
 
