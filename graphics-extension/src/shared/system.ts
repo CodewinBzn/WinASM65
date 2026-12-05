@@ -109,3 +109,20 @@ export function greys(count: number): string[] {
   }
   return result;
 }
+
+/**
+ * The 64 colours of an emulator's palette file (.pal: 64 RGB triplets, 192
+ * bytes; files of 512 or 1536 bytes, with the emphasis variants or 8 copies,
+ * give their first 64), as the "#RRGGBB" strings of a system's master palette.
+ * Undefined when the file is too short.
+ */
+export function masterPaletteFromPal(bytes: ArrayLike<number>, count = 64): string[] | undefined {
+  if (bytes.length < count * 3) return undefined;
+  const colours: string[] = [];
+  for (let i = 0; i < count; i++) {
+    let hex = '#';
+    for (let c = 0; c < 3; c++) hex += (bytes[i * 3 + c] & 0xFF).toString(16).toUpperCase().padStart(2, '0');
+    colours.push(hex);
+  }
+  return colours;
+}

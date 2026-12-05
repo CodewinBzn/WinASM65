@@ -114,6 +114,11 @@
           "default": true,
           "description": "Export an asset (its .asm and binary files) every time it is saved, and report its problems."
         },
+        "winasm65Graphics.masterPaletteFile": {
+          "type": "string",
+          "default": "",
+          "description": "An emulator palette file (.pal: 64 RGB triplets) whose colours the editors show instead of the built-in NES ones, absolute or relative to the workspace folder. Only the display changes: assets keep colour numbers."
+        },
         "winasm65Graphics.hoverPictures": {
           "type": "boolean",
           "default": true,

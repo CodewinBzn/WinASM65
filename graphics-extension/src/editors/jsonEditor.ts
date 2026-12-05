@@ -207,6 +207,7 @@ export class JsonAssetEditorProvider implements vscode.CustomTextEditorProvider 
           break;
         case 'openFile': {
           const target = vscode.Uri.joinPath(uri, '..', ...message.path.split(/[\\/]/));
+          if (message.tile !== undefined) context.registry.showTile(target, message.tile);
           await vscode.commands.executeCommand('vscode.open', target, vscode.ViewColumn.Beside);
           break;
         }

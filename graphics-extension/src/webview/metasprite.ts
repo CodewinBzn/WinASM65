@@ -65,6 +65,7 @@ const flipHButton = button('Flip H', 'Mirror the selected tile left to right (H)
 const flipVButton = button('Flip V', 'Mirror the selected tile top to bottom (V)', () => toggleTile('flipV', 'Flip vertically'));
 const behindButton = button('Behind', 'Draw the selected tile behind the background\'s opaque pixels (B)', () => toggleTile('behind', 'Behind the background'));
 const deleteButton = button('Delete', 'Remove the selected tile (Delete; or right-click it)', () => deleteTile());
+const editTileButton = button('Edit tile', 'Draw the selected tile in the tile set editor, opened beside (or double-click the tile)', () => editSelectedTile());
 const spriteList = el('div', { className: 'list' });
 const spriteName = textInput('', 'name', value => renameSprite(value));
 const originX = el('input', { type: 'number', min: -999, max: 999, title: 'X of the origin, in the pixels of the drawing' });
@@ -257,7 +258,7 @@ function build(): void {
     separator(),
     el('label', {}, 'Palette', palettes),
     separator(),
-    flipHButton, flipVButton, behindButton, deleteButton,
+    flipHButton, flipVButton, behindButton, deleteButton, editTileButton,
     separator(),
     live.element
   );
@@ -312,6 +313,7 @@ function build(): void {
   canvas.setZoom(state.zoom);
   canvas.frame.classList.add('checker');
   onPointer(canvas, { down: onDown, drag: onDrag, up: onUp, hover: onHover });
+  canvas.canvas.addEventListener('dblclick', () => editSelectedTile());
   const main = el('div', { className: 'main ms-main' }, canvas.frame, stats,
     el('div', {
       className: 'hint',
@@ -473,6 +475,16 @@ function renameSprite(value: string): void {
       }
     }
   });
+}
+
+/** Opens the tile set beside, on the selected tile, to draw it. */
+function editSelectedTile(): void {
+  const sprite = currentSprite();
+  if (!asset?.chr || !sprite || selected === undefined || !sprite.tiles[selected]) {
+    status.show(asset?.chr ? 'Select a tile of the metasprite first.' : 'The file names no tile set (chr).', 'error');
+    return;
+  }
+  post({ type: 'openFile', path: asset.chr, tile: sprite.tiles[selected].tile });
 }
 
 function editAnimation(label: string, change: (a: MetaspriteAnimation) => void): void {
@@ -847,6 +859,7 @@ function renderSelection(): void {
     b.setAttribute('aria-pressed', String(!!on));
   }
   deleteButton.disabled = !tile;
+  editTileButton.disabled = !tile || !asset?.chr;
   const palette = tile ? tile.palette : state.palette;
   paletteButtons.forEach((b, p) => {
     b.paint(paletteColours(sys, sources.palettes, sys.backgroundPaletteCount + p));

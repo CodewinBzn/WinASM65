@@ -36,12 +36,34 @@ export interface PaletteEntry {
 }
 
 /** `*.pal.json`: the background palettes, then the sprite palettes. */
+/** Colours first..last of a palette turned round by one every `frames` frames. */
+export interface PaletteCycle {
+  name: string;
+  palette: number;
+  first: number;
+  last: number;
+  frames: number;
+}
+
 export interface PaletteAsset {
   version: number;
   system: string;
   name: string;
   prefix: string;
   palettes: PaletteEntry[];
+  cycles?: PaletteCycle[];
+}
+
+/** A palette's colours after a number of steps of a cycle: each takes the colour of the one before it, the first that of the last. */
+export function cycledColours(colours: number[], cycle: PaletteCycle, steps: number): number[] {
+  const out = colours.slice();
+  const count = cycle.last - cycle.first + 1;
+  if (count < 2) return out;
+  const shift = ((steps % count) + count) % count;
+  for (let i = 0; i < count; i++) {
+    out[cycle.first + (i + shift) % count] = colours[cycle.first + i];
+  }
+  return out;
 }
 
 /** `*.screen.json`: a tile per cell and a background palette per attribute block, both row-major. */

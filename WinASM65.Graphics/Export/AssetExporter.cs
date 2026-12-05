@@ -132,6 +132,20 @@ namespace WinASM65.Graphics.Export
             asm.Blank();
             for (int p = 0; p < palette.Palettes.Count; p++)
                 asm.Constant(AsmNames.Constant(palette.Prefix, "pal_" + AsmNames.Snake(palette.Palettes[p].Name)), p);
+
+            // The cycles: per cycle, its first colour's offset in palette RAM, how
+            // many colours turn, and the frames between two steps.
+            if (palette.Cycles != null && palette.Cycles.Count > 0)
+            {
+                asm.Blank();
+                asm.Label(AsmNames.Label(palette.Prefix, "palette_cycles"));
+                foreach (PaletteCycle cycle in palette.Cycles)
+                    asm.HexBytes(new[] { cycle.Palette * per + cycle.First, cycle.Last - cycle.First + 1, cycle.Frames }, cycle.Name);
+                asm.Blank();
+                for (int k = 0; k < palette.Cycles.Count; k++)
+                    asm.Constant(AsmNames.Constant(palette.Prefix, "cycle_" + AsmNames.Snake(palette.Cycles[k].Name)), k);
+                asm.Constant(AsmNames.Constant(palette.Prefix, "palette_cycle_count"), palette.Cycles.Count);
+            }
             return asm.ToString();
         }
 

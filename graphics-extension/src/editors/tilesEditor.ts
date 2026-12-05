@@ -121,6 +121,7 @@ export class TilesEditorProvider implements vscode.CustomEditorProvider<ChrDocum
     webview.html = editorHtml(webview, context.extensionUri, 'tiles', path.basename(document.uri.fsPath));
     const post = (message: HostMessage) => void webview.postMessage(message);
     const subscriptions: vscode.Disposable[] = [context.registry.track(panel, document.uri, 'tiles')];
+    let readyForTiles = false;
 
     // Live preview: the tiles, into the machine's CHR memory (whole changed tiles).
     const live = new LiveChannel(context.live, 'the tiles into CHR memory', undefined,
@@ -183,6 +184,14 @@ export class TilesEditorProvider implements vscode.CustomEditorProvider<ChrDocum
           const { system, note } = await context.designer.system('nes');
           post({ type: 'init', kind: 'tiles', system, fileName: path.basename(document.uri.fsPath), systemNote: note });
           post({ type: 'chr', data: Array.from(document.bytes) });
+          // A tile another editor asked for (a metasprite's "Edit tile").
+          readyForTiles = true;
+          const pending = context.registry.takePendingTile(document.uri);
+          if (pending !== undefined) post({ type: 'selectTile', tile: pending });
+          subscriptions.push(context.registry.onShowTile(document.uri, tile => {
+            if (readyForTiles) post({ type: 'selectTile', tile });
+            panel.reveal(undefined, false);
+          }));
           await sendFiles();
           await sendPalette();
           live.send();

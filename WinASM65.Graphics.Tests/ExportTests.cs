@@ -47,6 +47,32 @@ namespace WinASM65.Graphics.Tests
             }
         }
 
+        [TestMethod]
+        public void CyclesAreExportedAsOffsetCountAndSpeed()
+        {
+            PaletteAsset palette = TestKit.Palettes();
+            palette.Prefix = "gm_";
+            palette.Cycles = new List<PaletteCycle> { new PaletteCycle { Name = "Water", Palette = 2, First = 1, Last = 3, Frames = 6 } };
+
+            Assert.AreEqual(0, palette.Validate("game.pal.json").Count);
+            string source = AssetExporter.PaletteSource(palette, "game.pal.json");
+
+            StringAssert.Contains(source, "gm_palette_cycles:\n        .byte $09, $03, $06 ; Water\n");
+            StringAssert.Contains(source, "GM_CYCLE_WATER = 0\n");
+            StringAssert.Contains(source, "GM_PALETTE_CYCLE_COUNT = 1\n");
+        }
+
+        [TestMethod]
+        public void ACycleNeedsTwoColoursOfAPaletteOfTheFile()
+        {
+            PaletteAsset palette = TestKit.Palettes();
+            palette.Cycles = new List<PaletteCycle> { new PaletteCycle { Name = "bad", Palette = 9, First = 2, Last = 2, Frames = 0 } };
+
+            string[] paths = palette.Validate("game.pal.json").Select(d => d.Path).ToArray();
+
+            CollectionAssert.AreEqual(new[] { "$.cycles[0].palette", "$.cycles[0].last", "$.cycles[0].frames" }, paths);
+        }
+
         #endregion
 
         #region Metasprites

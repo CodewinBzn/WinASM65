@@ -702,6 +702,16 @@ start((message: HostMessage) => {
       updatePaletteControls();
       render();
       break;
+    case 'selectTile': {
+      const tile = clamp(message.tile, 0, Math.max(0, (cache?.count ?? 1) - 1));
+      dropMarquee();
+      state.anchor = tile;
+      state.selection = { from: tile, to: tile };
+      save();
+      render();
+      status.show('Tile ' + hex2(tile) + ', from the metasprite');
+      break;
+    }
     case 'notice':
       status.show(message.text, message.level);
       break;
