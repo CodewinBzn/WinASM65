@@ -43,14 +43,18 @@ namespace WinASM65.Directives
                 return;
             }
 
-            ushort position = (ushort)(context.Emitter.CurrentAddress - context.Emitter.OriginAddress);
+            // Keyed by the buffer offset, which a later .org cannot move or make
+            // collide with another field's key; the address is kept for the record.
+            ushort address = context.Emitter.CurrentAddress;
             int bufferOffset = context.Emitter.Length;
+            ushort position = (ushort)bufferOffset;
             EmitZero(context, width);
 
             UnresolvedExpr pending = new UnresolvedExpr
             {
                 Position = position,
                 BufferOffset = bufferOffset,
+                Address = address,
                 Type = isByte ? SymbolType.Byte : SymbolType.Word,
                 AddrMode = AddressingMode.None,
                 NbrUndefinedSymb = res.UndefinedSymbols.Count,

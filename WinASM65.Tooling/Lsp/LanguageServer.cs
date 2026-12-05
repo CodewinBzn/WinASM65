@@ -242,16 +242,8 @@ namespace WinASM65.Tooling.Lsp
             }
             else
             {
-                DirectoryInfo dir = new FileInfo(path).Directory;
-                for (int depth = 0; dir != null && depth < 8; depth++, dir = dir.Parent)
-                {
-                    string candidate = Path.Combine(dir.FullName, "config.json");
-                    if (File.Exists(candidate))
-                    {
-                        config = candidate;
-                        break;
-                    }
-                }
+                // An include: the nearest configuration, whatever its name.
+                config = ProjectConfigLocator.Nearest(path, root);
             }
             if (config == null)
                 return null;
@@ -436,8 +428,16 @@ namespace WinASM65.Tooling.Lsp
 
             Project project = ProjectOf(path);
             IEnumerable<ListingRow> rows;
-            if (project != null && !IsUnit(project, path))
+            bool unit = project != null && IsUnit(project, path);
+            if (project != null && (!unit || (project.LastBuild != null && Unchanged(text, path))))
             {
+                // The build's own rows. For an include they are the only rows there
+                // are. For a unit whose text is the one on disk they are the rows the
+                // ROM was made from, which listing the text alone may not reproduce:
+                // listed alone it is given every name the project defines, so a label
+                // the build met as a forward reference, and so assembled absolute, is
+                // known in advance and assembles zero-page, a byte shorter, and every
+                // address after it would be off.
                 string directory = project.Session.BaseDirectory;
                 rows = project.LastBuild == null
                     ? Enumerable.Empty<ListingRow>()
@@ -470,6 +470,14 @@ namespace WinASM65.Tooling.Lsp
                 });
             }
             return new JsonObject { ["rows"] = result };
+        }
+
+        /// <summary>Whether the editor's text is the file's, line endings aside.</summary>
+        private bool Unchanged(string text, string path)
+        {
+            string disk = TextOf(path);
+            return disk != null && string.Equals(
+                (text ?? string.Empty).Replace("\r\n", "\n"), disk.Replace("\r\n", "\n"), StringComparison.Ordinal);
         }
 
         private static string Rooted(string name, string directory)

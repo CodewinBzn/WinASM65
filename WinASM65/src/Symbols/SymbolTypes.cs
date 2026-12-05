@@ -41,6 +41,13 @@ namespace WinASM65.Symbols
         /// </summary>
         public int BufferOffset { get; set; }
 
+        /// <summary>
+        /// The address of the field itself, fixed when the instruction was emitted.
+        /// A branch displacement counts from it, and from the origin in force then,
+        /// not from whatever origin a later <c>.org</c> set.
+        /// </summary>
+        public ushort Address { get; set; }
+
         public SymbolType Type { get; set; }
         public AddressingMode AddrMode { get; set; }
 

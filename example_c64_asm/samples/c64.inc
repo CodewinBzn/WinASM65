@@ -1,0 +1,21 @@
+; c64.inc - the C64's chips and KERNAL
+VIC       = $D000
+SID       = $D400
+COLORRAM  = $D800
+CIA1      = $DC00
+CIA2      = $DD00
+SCREEN    = $0400
+BORDER    = $D020
+BACKGR    = $D021
+CHROUT    = $FFD2
+CHRIN     = $FFCF
+GETIN     = $FFE4
+SETLFS    = $FFBA
+SETNAM    = $FFBD
+OPEN      = $FFC0
+CLOSE     = $FFC3
+CHKIN     = $FFC6
+CHKOUT    = $FFC9
+CLRCHN    = $FFCC
+LOAD      = $FFD5
+SAVE      = $FFD8

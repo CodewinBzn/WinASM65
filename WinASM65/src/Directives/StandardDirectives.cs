@@ -97,6 +97,27 @@ namespace WinASM65.Directives
         }
     }
 
+    /// <summary>
+    /// <c>.cpu name</c>: the instruction set from this line on. A source can
+    /// then say which processor it is for, instead of the command line or the
+    /// configuration having to.
+    /// </summary>
+    public class CpuDirectiveHandler : IDirectiveHandler
+    {
+        public string Name { get { return ".cpu"; } }
+
+        public void Execute(string argument, IAssemblyContext context)
+        {
+            if (string.IsNullOrWhiteSpace(argument))
+            {
+                context.Diagnostics.ReportError(context.CurrentLocation,
+                    string.Format(ErrorCodes.DIRECTIVE_ARGUMENTS, ".cpu", "a processor name"));
+                return;
+            }
+            context.SetCpu(argument.Trim());
+        }
+    }
+
     public class MemAreaDirectiveHandler : IDirectiveHandler
     {
         public string Name { get { return ".memarea"; } }

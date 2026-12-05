@@ -196,6 +196,48 @@ namespace WinASM65.Tests
         }
 
         [TestMethod]
+        public void TheFileListingKeepsItsAddressesAfterARepeatBlock()
+        {
+            // A .rep expansion puts every iteration's bytes on the line of the
+            // .endrep. The file listing dropped such a line (it expected one
+            // typed fragment at most), lost its bytes and listed everything
+            // after it at the wrong address with the wrong bytes.
+            using (TemporaryDirectory temp = new TemporaryDirectory())
+            {
+                string source = Path.Combine(temp.Path, "rep.asm");
+                File.WriteAllText(source, ".org $8000\ni = 0\n.rep 3\n  .byte i\ni = i + 1\n.endrep\nafter:\n  rts\n");
+
+                new AssemblerEngine(listingService: new ListingService { IsEnabled = true })
+                    .Assemble(source, Path.Combine(temp.Path, "rep.o"));
+
+                string[] lines = File.ReadAllLines(Path.ChangeExtension(source, ".lst"));
+                CollectionAssert.Contains(lines, "8003" + new string(' ', 14) + "after:");
+                CollectionAssert.Contains(lines, "8003 60" + new string(' ', 12) + "rts");
+                string all = string.Join(" | ", lines);
+                Assert.IsTrue(Array.Exists(lines, l => l.StartsWith("8000 00 ")), "iteration 1 at $8000: " + all);
+                Assert.IsTrue(Array.Exists(lines, l => l.StartsWith("8001 01 ")), "iteration 2 at $8001: " + all);
+                Assert.IsTrue(Array.Exists(lines, l => l.StartsWith("8002 02 ")), "iteration 3 at $8002: " + all);
+            }
+        }
+
+        [TestMethod]
+        public void TheFileListingStartsAtTheDefaultOrigin()
+        {
+            using (TemporaryDirectory temp = new TemporaryDirectory())
+            {
+                string source = Path.Combine(temp.Path, "origin.asm");
+                File.WriteAllText(source, "  nop\n");
+
+                new AssemblerEngine(listingService: new ListingService { IsEnabled = true },
+                    defaultOrigin: 0x0801)
+                    .Assemble(source, Path.Combine(temp.Path, "origin.o"));
+
+                string[] lines = File.ReadAllLines(Path.ChangeExtension(source, ".lst"));
+                CollectionAssert.Contains(lines, "0801 EA" + new string(' ', 12) + "nop");
+            }
+        }
+
+        [TestMethod]
         public void AssemblingTextWritesNoFileAtAll()
         {
             SourceListing listing = new SourceListingService().ListSourceText(Programme, "no-files.asm");

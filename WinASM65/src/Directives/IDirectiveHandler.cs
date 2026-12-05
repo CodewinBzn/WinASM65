@@ -139,6 +139,13 @@ namespace WinASM65.Directives
         IListingService ListingService { get; }
         IDiagnosticReporter Diagnostics { get; }
         ICpuInstructionSet Cpu { get; }
+
+        /// <summary>
+        /// Switches the instruction set from here on: <c>.cpu 65c02</c> in a
+        /// source assembled with the default 6502. The name is one CpuFactory
+        /// knows; an unknown one is reported and the set stays.
+        /// </summary>
+        void SetCpu(string cpuName);
         SourceLocation CurrentLocation { get; }
 
         ConditionalState ConditionState { get; }

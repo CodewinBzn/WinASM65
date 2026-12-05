@@ -83,7 +83,7 @@ namespace WinASM65.Core
         /// <summary>The name reported for source assembled from memory with no name given.</summary>
         public const string DefaultSourceName = "source";
 
-        private readonly ICpuInstructionSet _cpu;
+        private ICpuInstructionSet _cpu;
         private readonly ITokenizer _tokenizer;
         private readonly IExpressionEvaluator _evaluator;
         private readonly IScopeManager _scopeManager;
@@ -169,6 +169,19 @@ namespace WinASM65.Core
         public IDiagnosticReporter Diagnostics { get { return _diagnostics; } }
         public ICpuInstructionSet Cpu { get { return _cpu; } }
 
+        public void SetCpu(string cpuName)
+        {
+            try
+            {
+                _cpu = CpuFactory.Create(cpuName);
+            }
+            catch (ArgumentException)
+            {
+                _diagnostics.ReportError(CurrentLocation,
+                    string.Format(ErrorCodes.DIRECTIVE_ARGUMENTS, ".cpu", "6502, 6502x, 65c02, r65c02 or w65c02"));
+            }
+        }
+
         public ConditionalState ConditionState { get { return _conditionState; } }
         public RepeatBlockState RepeatState { get { return _repeatState; } }
         public Dictionary<string, MacroDefinition> Macros { get { return _macros; } }
@@ -236,6 +249,7 @@ namespace WinASM65.Core
             dispatcher.Register(new WordDirectiveHandler());
             dispatcher.Register(new MacroDirectiveHandler());
             dispatcher.Register(new EndMacroDirectiveHandler());
+            dispatcher.Register(new CpuDirectiveHandler());
             dispatcher.Register(new IfDirectiveHandler());
             dispatcher.Register(new IfDefDirectiveHandler());
             dispatcher.Register(new IfnDefDirectiveHandler());
@@ -612,6 +626,9 @@ namespace WinASM65.Core
             InMemoryListingService inMemory = _listingService as InMemoryListingService;
             if (inMemory != null)
                 inMemory.StartAddress = _defaultOrigin ?? 0;
+            ListingService file = _listingService as ListingService;
+            if (file != null)
+                file.StartAddress = _defaultOrigin ?? 0;
 
             if (!_defaultOrigin.HasValue)
                 return;
@@ -1582,11 +1599,15 @@ namespace WinASM65.Core
                     symbolType = SymbolType.Word;
                 }
 
-                ushort position = (ushort)(opcodeAddress - _emitter.OriginAddress + 1);
+                // Pending fields are keyed by their buffer offset: an address made
+                // relative to the origin is not unique once a .org has moved the
+                // origin, and two fields sharing a key patched each other's bytes.
+                ushort position = (ushort)bufferOffset;
                 UnresolvedExpr unresExpr = new UnresolvedExpr
                 {
                     Position = position,
                     BufferOffset = bufferOffset,
+                    Address = (ushort)(opcodeAddress + 1),
                     Type = symbolType,
                     AddrMode = mode,
                     NbrUndefinedSymb = exprRes.UndefinedSymbols.Count,
@@ -1645,7 +1666,7 @@ namespace WinASM65.Core
             {
                 int bufferOffset = _emitter.Length;
                 _emitter.EmitByte(0);
-                RegisterPending(zp, (ushort)(opcodeAddress - _emitter.OriginAddress + 1), bufferOffset,
+                RegisterPending(zp, (ushort)(opcodeAddress + 1), bufferOffset,
                     SymbolType.Byte, AddressingMode.ZeroPage);
                 RecordRelocation(zp, 1, 0, false);
             }
@@ -1672,7 +1693,7 @@ namespace WinASM65.Core
             {
                 int bufferOffset = _emitter.Length;
                 _emitter.EmitByte(0);
-                RegisterPending(target, (ushort)(opcodeAddress - _emitter.OriginAddress + 2), bufferOffset,
+                RegisterPending(target, (ushort)(opcodeAddress + 2), bufferOffset,
                     SymbolType.Byte, AddressingMode.ZeroPageRelative);
                 RecordRelocation(target, 1, 0, false);
             }
@@ -1680,13 +1701,19 @@ namespace WinASM65.Core
             _listingService.PrintLine(LineType.INST, 3);
         }
 
-        /// <summary>Records a field to patch once the symbols its expression waits for are defined.</summary>
-        private void RegisterPending(ExpressionResult res, ushort position, int bufferOffset, SymbolType type, AddressingMode mode)
+        /// <summary>
+        /// Records a field to patch once the symbols its expression waits for are
+        /// defined. <paramref name="address"/> is the field's own address; the pending
+        /// list is keyed by the buffer offset, which no later <c>.org</c> can move.
+        /// </summary>
+        private void RegisterPending(ExpressionResult res, ushort address, int bufferOffset, SymbolType type, AddressingMode mode)
         {
+            ushort position = (ushort)bufferOffset;
             UnresolvedExpr pending = new UnresolvedExpr
             {
                 Position = position,
                 BufferOffset = bufferOffset,
+                Address = address,
                 Type = type,
                 AddrMode = mode,
                 NbrUndefinedSymb = res.UndefinedSymbols.Count,
@@ -1841,23 +1868,23 @@ namespace WinASM65.Core
 
         private void PatchResolvedExpression(UnresolvedExpr expr, Value value)
         {
-            // Position is relative to OriginAddress, which a later .org may have moved.
-            // BufferOffset is where the field really is in the buffer, so it is what the
-            // relocation lookup uses.
-            int relocationOffset = expr.BufferOffset > 0 ? expr.BufferOffset : expr.Position;
+            // The field is patched where it really is in the buffer. Its address was
+            // fixed when it was emitted: a later .org moves the origin, not the field.
+            int fieldOffset = expr.BufferOffset;
 
             if (expr.AddrMode == AddressingMode.Relative || expr.AddrMode == AddressingMode.ZeroPageRelative)
             {
                 // Both displacements count from the byte after the field: a branch
                 // from opcode+2, a BBRn from opcode+3, and the field is the last byte.
+                // TryCalculateRelativeOffset counts from the address it is given + 2,
+                // so it is given the field's address - 1.
                 byte offset;
                 string relErr;
-                // expr.Position is after the opcode, so instructionAddress = (expr.Position + OriginAddress - 1)
-                long instrAddr = expr.Position + _emitter.OriginAddress - 1;
+                long instrAddr = expr.Address - 1;
                 if (_cpu.TryCalculateRelativeOffset(value.AsInteger, instrAddr, out offset, out relErr))
                 {
-                    _emitter.PatchByte(expr.Position, offset);
-                    _emitter.ResolveRelocation(_emitter.SegmentIndex, relocationOffset, (sbyte)offset);
+                    _emitter.PatchByte(fieldOffset, offset);
+                    _emitter.ResolveRelocation(_emitter.SegmentIndex, fieldOffset, (sbyte)offset);
                 }
                 else
                 {
@@ -1873,8 +1900,8 @@ namespace WinASM65.Core
                         ReportOperandOutOfRange(value.AsInteger, false, LocationOf(expr));
                         return;
                     }
-                    _emitter.PatchWord(expr.Position, (ushort)(value.AsInteger & 0xFFFF));
-                    _emitter.ResolveRelocation(_emitter.SegmentIndex, relocationOffset, value.AsInteger);
+                    _emitter.PatchWord(fieldOffset, (ushort)(value.AsInteger & 0xFFFF));
+                    _emitter.ResolveRelocation(_emitter.SegmentIndex, fieldOffset, value.AsInteger);
                 }
                 else
                 {
@@ -1883,8 +1910,8 @@ namespace WinASM65.Core
                         ReportOperandOutOfRange(value.AsInteger, true, LocationOf(expr));
                         return;
                     }
-                    _emitter.PatchByte(expr.Position, (byte)(value.AsInteger & 0xFF));
-                    _emitter.ResolveRelocation(_emitter.SegmentIndex, relocationOffset, value.AsInteger);
+                    _emitter.PatchByte(fieldOffset, (byte)(value.AsInteger & 0xFF));
+                    _emitter.ResolveRelocation(_emitter.SegmentIndex, fieldOffset, value.AsInteger);
                 }
             }
         }

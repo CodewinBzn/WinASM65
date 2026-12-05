@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using Newtonsoft.Json.Linq;
 using WinASM65.Projects;
 
 namespace WinASM65.Monitor.Shell
@@ -52,8 +53,10 @@ namespace WinASM65.Monitor.Shell
     ///
     /// <para>
     /// The rule, in one sentence, because a rule a user cannot state is a rule they
-    /// cannot debug: <b>a <c>config.json</c> governs the open source when it declares
-    /// that source as one of its inputs</b>. The nearest such configuration wins, and
+    /// cannot debug: <b>a configuration governs the open source when it declares
+    /// that source as one of its inputs</b>. A configuration is a <c>config.json</c>,
+    /// the file a <c>.vscode\launch.json</c> names as its <c>config</c>, or any other
+    /// <c>.json</c> with an <c>Input</c> section. The nearest such configuration wins, and
     /// the search runs from the source's own directory upwards to the session's
     /// directory, so a project in a subdirectory governs its own files and a
     /// monorepo root does not swallow them.
@@ -134,9 +137,7 @@ namespace WinASM65.Monitor.Shell
 
             for (int depth = 0; directory != null && depth < MaxProbed; depth++)
             {
-                string candidate = Path.Combine(directory, ConfigurationFileName);
-
-                if (File.Exists(candidate))
+                foreach (string candidate in Candidates(directory))
                 {
                     ProjectGovernance verdict = Read(candidate, source, root);
                     if (verdict != null)
@@ -157,6 +158,155 @@ namespace WinASM65.Monitor.Shell
         }
 
         /// <summary>
+        /// The nearest configuration above <paramref name="sourceFile"/>, whether or
+        /// not it declares that file: the project a file read through
+        /// <c>.include</c> most likely belongs to. Absolute, or null when no
+        /// directory up to <paramref name="sessionDirectory"/> holds one.
+        /// </summary>
+        public static string Nearest(string sourceFile, string sessionDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(sourceFile))
+                return null;
+
+            string root = string.IsNullOrEmpty(sessionDirectory)
+                ? Directory.GetCurrentDirectory()
+                : sessionDirectory;
+
+            string source;
+            string stop;
+            try
+            {
+                source = Full(sourceFile, root);
+                stop = Path.GetFullPath(root);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                return null;
+            }
+
+            string directory = Path.GetDirectoryName(source);
+            for (int depth = 0; directory != null && depth < MaxProbed; depth++)
+            {
+                foreach (string candidate in Candidates(directory))
+                {
+                    if (IsConfiguration(candidate))
+                        return Path.GetFullPath(candidate);
+                }
+
+                if (SameDirectory(directory, stop))
+                    break;
+
+                string parent = Path.GetDirectoryName(directory);
+                if (parent == null || SameDirectory(parent, directory))
+                    break;
+
+                directory = parent;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The files in one directory that may be a project configuration, most
+        /// likely first: <c>config.json</c>; the file a <c>.vscode\launch.json</c>
+        /// beside it names as its <c>config</c>; then every other <c>.json</c> there.
+        /// A project is not obliged to call its configuration config.json, and
+        /// one that calls it game.json must still be found by the editor.
+        /// </summary>
+        private static IEnumerable<string> Candidates(string directory)
+        {
+            List<string> found = new List<string>();
+            string named = Path.Combine(directory, ConfigurationFileName);
+            if (File.Exists(named))
+                found.Add(named);
+
+            foreach (string launched in LaunchConfigurations(directory))
+            {
+                if (File.Exists(launched) && !found.Exists(f => SamePath(f, launched)))
+                    found.Add(launched);
+            }
+
+            string[] others;
+            try
+            {
+                others = Directory.GetFiles(directory, "*.json");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+            {
+                others = new string[0];
+            }
+            Array.Sort(others, StringComparer.OrdinalIgnoreCase);
+            foreach (string other in others)
+            {
+                if (!found.Exists(f => SamePath(f, other)))
+                    found.Add(other);
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// The configurations a <c>.vscode\launch.json</c> in <paramref name="directory"/>
+        /// names, with <c>${workspaceFolder}</c> read as that directory. Read
+        /// leniently: launch.json allows comments, and a launch.json this cannot
+        /// read is simply one that names nothing.
+        /// </summary>
+        private static IEnumerable<string> LaunchConfigurations(string directory)
+        {
+            List<string> named = new List<string>();
+            string launch = Path.Combine(directory, ".vscode", "launch.json");
+            if (!File.Exists(launch))
+                return named;
+
+            try
+            {
+                JObject root = JObject.Parse(File.ReadAllText(launch), new JsonLoadSettings
+                {
+                    CommentHandling = CommentHandling.Ignore
+                });
+                JArray configurations = root["configurations"] as JArray;
+                if (configurations == null)
+                    return named;
+
+                foreach (JToken entry in configurations)
+                {
+                    string config = (string)entry["config"];
+                    if (string.IsNullOrWhiteSpace(config))
+                        continue;
+                    config = config.Replace("${workspaceFolder}", directory);
+                    named.Add(Path.GetFullPath(Path.IsPathRooted(config) ? config : Path.Combine(directory, config)));
+                }
+            }
+            catch (Exception)
+            {
+                // A launch.json is the editor's file, not ours: unreadable means silent.
+            }
+            return named;
+        }
+
+        /// <summary>
+        /// Whether a file reads as a project configuration: <c>config.json</c> by
+        /// name, readable or not, as <see cref="Read"/> explains; anything else only
+        /// when it declares at least one input.
+        /// </summary>
+        private static bool IsConfiguration(string candidate)
+        {
+            if (IsNamedConfiguration(candidate))
+                return true;
+            try
+            {
+                return ProjectSession.Open(candidate).SourceFiles.Count > 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static bool IsNamedConfiguration(string candidate)
+        {
+            return string.Equals(Path.GetFileName(candidate), ConfigurationFileName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
         /// What one configuration has to say about one source, or null to keep looking
         /// upwards because this configuration simply does not claim it.
         /// </summary>
@@ -174,7 +324,14 @@ namespace WinASM65.Monitor.Shell
                 // question that cannot be asked, so it is treated as governing and the
                 // build verb is what names the file — one owner for "this configuration
                 // cannot be read", rather than a second sentence here.
-                return ProjectGovernance.Governing(AsSessionPath(configuration, root));
+                //
+                // Only for a file called config.json. Any other .json in the directory
+                // is a candidate by extension alone -- a package.json, an editor's
+                // settings -- and one of those that cannot be read as a project is
+                // simply not one.
+                return IsNamedConfiguration(configuration)
+                    ? ProjectGovernance.Governing(AsSessionPath(configuration, root))
+                    : null;
             }
 
             IReadOnlyList<string> declared = session.SourceFiles;
@@ -233,7 +390,15 @@ namespace WinASM65.Monitor.Shell
 
         private static bool SameDirectory(string left, string right)
         {
-            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+            // Trimmed: a session directory given with a trailing separator, as an
+            // editor's root URI is, must still stop the walk, or it climbs past the
+            // session into the user's temp directory and its strays.
+            return string.Equals(Trimmed(left), Trimmed(right), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string Trimmed(string directory)
+        {
+            return directory == null ? null : directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
 
         private static string Full(string path, string relativeTo)
