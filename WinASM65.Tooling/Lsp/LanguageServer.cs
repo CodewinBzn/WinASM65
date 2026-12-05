@@ -653,14 +653,27 @@ namespace WinASM65.Tooling.Lsp
 
             JsonArray result = new JsonArray();
             foreach (IGrouping<int, ListingRow> line in rows
-                .Where(r => r.Kind == ListingRowKind.Instruction && r.Address.HasValue && r.Bytes.Count > 0)
+                .Where(r => (r.Kind == ListingRowKind.Instruction && r.Address.HasValue && r.Bytes.Count > 0)
+                    || (r.Kind == ListingRowKind.Constant && r.Value.HasValue))
                 .GroupBy(r => r.LineNumber)
                 .OrderBy(g => g.Key))
             {
                 ListingRow first = line.First();
+                if (first.Kind == ListingRowKind.Constant)
+                {
+                    result.Add(new JsonObject
+                    {
+                        ["line"] = first.LineNumber - 1,
+                        ["kind"] = "constant",
+                        ["value"] = first.Value.Value
+                    });
+                    continue;
+                }
+
                 result.Add(new JsonObject
                 {
                     ["line"] = first.LineNumber - 1,
+                    ["kind"] = "instruction",
                     ["address"] = first.Address.Value,
                     ["bytes"] = string.Join(" ", first.Bytes.Select(b => b.ToString("X2"))),
                     ["more"] = line.Count() > 1

@@ -1,12 +1,9 @@
 import * as vscode from 'vscode';
 import { LanguageClient } from 'vscode-languageclient/node';
 
-interface ListingRow {
-  line: number;
-  address: number;
-  bytes: string;
-  more: boolean;
-}
+type ListingRow =
+  | { line: number; kind: 'instruction'; address: number; bytes: string; more: boolean }
+  | { line: number; kind: 'constant'; value: number };
 
 const LANGUAGE = 'winasm65';
 const CONTEXT_KEY = 'winasm65.listingVisible';
@@ -150,6 +147,13 @@ export class ListingColumn implements vscode.Disposable {
 }
 
 export function format(row: ListingRow): string {
+  if (row.kind === 'constant') {
+    const digits = Math.abs(row.value).toString(16).toUpperCase().padStart(4, '0');
+    const value = row.value < 0 ? '-$' + digits : '$' + digits;
+    const text = '= ' + value;
+    return (text + ' '.repeat(Math.max(0, COLUMN - text.length))).replace(/ /g, NBSP);
+  }
+
   const bytes = row.bytes.split(' ').filter(b => b.length > 0);
   const shown = bytes.slice(0, MAX_BYTES).join(' ');
   const mark = bytes.length > MAX_BYTES || row.more ? '…' : '';
