@@ -19,6 +19,12 @@ namespace WinASM65.Graphics.Assets
     ///     "tiles": [ { "x": 0, "y": 0, "tile": 1, "palette": 0, "flipH": false, "flipV": false, "behind": false } ] } ],
     ///   "animations": [ { "name": "fly", "loop": true, "frames": [ { "metasprite": "ship", "duration": 8 } ] } ] }
     /// </code>
+    /// <para>
+    /// Optional: a metasprite's <c>hitbox</c> (<c>{ "x", "y", "width", "height" }</c>,
+    /// from the origin), and per frame <c>dx</c>, <c>dy</c> (the metasprite moved
+    /// from the origin), <c>flipH</c>, <c>flipV</c> (the whole metasprite mirrored
+    /// about the origin) and <c>palette</c> (every tile in that sprite palette).
+    /// </para>
     /// </summary>
     public sealed class MetaspriteAsset
     {
@@ -73,6 +79,38 @@ namespace WinASM65.Graphics.Assets
             return null;
         }
 
+        /// <summary>
+        /// The metasprite as a frame shows it: moved by the frame's offset, mirrored
+        /// about the origin, its tiles in the frame's palette. The sprite itself
+        /// when the frame changes nothing.
+        /// </summary>
+        public static Metasprite Framed(Metasprite sprite, AnimationFrame frame, int tileWidth, int tileHeight)
+        {
+            if (frame == null || !frame.ChangesSprite)
+                return sprite;
+            Metasprite framed = new Metasprite { Name = sprite.Name, OriginX = 0, OriginY = 0, Hitbox = sprite.Hitbox };
+            bool flipH = frame.FlipH == true;
+            bool flipV = frame.FlipV == true;
+            foreach (MetaspriteTile tile in sprite.Tiles)
+            {
+                int dx = tile.X - sprite.OriginX;
+                int dy = tile.Y - sprite.OriginY;
+                if (flipH) dx = -dx - tileWidth;
+                if (flipV) dy = -dy - tileHeight;
+                framed.Tiles.Add(new MetaspriteTile
+                {
+                    X = dx + (frame.Dx ?? 0),
+                    Y = dy + (frame.Dy ?? 0),
+                    Tile = tile.Tile,
+                    Palette = frame.Palette ?? tile.Palette,
+                    FlipH = tile.FlipH != flipH,
+                    FlipV = tile.FlipV != flipV,
+                    Behind = tile.Behind
+                });
+            }
+            return framed;
+        }
+
         public List<AssetDiagnostic> Validate(string path)
         {
             AssetValidator check = new AssetValidator(path);
@@ -100,6 +138,13 @@ namespace WinASM65.Graphics.Assets
                 {
                     check.Error(at + ".tiles", "missing tiles");
                     continue;
+                }
+                if (sprite.Hitbox != null)
+                {
+                    check.Range(at + ".hitbox.x", sprite.Hitbox.X, -128, 127, "offset from the origin");
+                    check.Range(at + ".hitbox.y", sprite.Hitbox.Y, -128, 127, "offset from the origin");
+                    check.Range(at + ".hitbox.width", sprite.Hitbox.Width, 1, 255, "width");
+                    check.Range(at + ".hitbox.height", sprite.Hitbox.Height, 1, 255, "height");
                 }
                 for (int t = 0; t < sprite.Tiles.Count; t++)
                 {
@@ -154,6 +199,12 @@ namespace WinASM65.Graphics.Assets
                     else if (index > 254)
                         check.Error(frameAt + ".metasprite", "metasprite index " + index + " does not fit the frame byte (0..254)");
                     check.Range(frameAt + ".duration", frame.Duration, 1, 255, "duration");
+                    if (frame.Dx.HasValue)
+                        check.Range(frameAt + ".dx", frame.Dx.Value, -128, 127, "offset");
+                    if (frame.Dy.HasValue)
+                        check.Range(frameAt + ".dy", frame.Dy.Value, -128, 127, "offset");
+                    if (frame.Palette.HasValue && system != null)
+                        check.Range(frameAt + ".palette", frame.Palette.Value, 0, system.SpritePaletteCount - 1, "sprite palette");
                 }
             }
             return check.Diagnostics;
@@ -172,6 +223,18 @@ namespace WinASM65.Graphics.Assets
         public int OriginY { get; set; }
 
         public List<MetaspriteTile> Tiles { get; set; } = new List<MetaspriteTile>();
+
+        /// <summary>The box the game tests for collisions, from the origin; none if null.</summary>
+        public Hitbox Hitbox { get; set; }
+    }
+
+    /// <summary>A rectangle from a metasprite's origin.</summary>
+    public sealed class Hitbox
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
     }
 
     /// <summary>One hardware sprite of a metasprite.</summary>
@@ -213,5 +276,24 @@ namespace WinASM65.Graphics.Assets
 
         /// <summary>Video frames the metasprite is shown, 1 to 255.</summary>
         public int Duration { get; set; } = 1;
+
+        /// <summary>The metasprite moved right of the origin by this, -128 to 127.</summary>
+        public int? Dx { get; set; }
+
+        /// <summary>... and down.</summary>
+        public int? Dy { get; set; }
+
+        /// <summary>The whole metasprite mirrored left to right about the origin.</summary>
+        public bool? FlipH { get; set; }
+
+        /// <summary>... top to bottom.</summary>
+        public bool? FlipV { get; set; }
+
+        /// <summary>Every tile in this sprite palette instead of its own.</summary>
+        public int? Palette { get; set; }
+
+        /// <summary>Whether the frame shows its metasprite otherwise than as drawn.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool ChangesSprite => (Dx ?? 0) != 0 || (Dy ?? 0) != 0 || FlipH == true || FlipV == true || Palette.HasValue;
     }
 }

@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { blankMap, blankPalette, blankScreen, kindOf, removeMetatile, resizeMap } from '../../shared/assets';
+import { blankMap, blankPalette, blankScreen, frameChangesSprite, framedMetasprite, kindOf, removeMetatile, resizeMap } from '../../shared/assets';
 import {
   decodeTile, encodeTile, floodFill, flipH, flipV, getPixel, linePoints, rectanglePoints, rotateClockwise, setPixel, tileCount, withTileCount, writeTile
 } from '../../shared/chr';
@@ -164,4 +164,21 @@ test('JSON paths of diagnostics are found in the text', () => {
 test('JSON with comments and trailing commas is read as the designer reads it', () => {
   assert.deepEqual(parseJson('{ // a comment\n "a": [1, 2,], /* b */ "s": "x//y", }'), { a: [1, 2], s: 'x//y' });
   assert.throws(() => parseJson('{ "a": '), SyntaxError);
+});
+
+test('a frame mirrors its metasprite about the origin, moves and recolours it (as the designer does)', () => {
+  const ship = {
+    name: 'ship', originX: 8, originY: 8,
+    tiles: [
+      { x: 0, y: 0, tile: 1, palette: 0, flipH: false, flipV: false, behind: false },
+      { x: 8, y: 0, tile: 2, palette: 0, flipH: true, flipV: false, behind: false }
+    ]
+  };
+  const plain = { metasprite: 'ship', duration: 4 };
+  assert.equal(frameChangesSprite(plain), false);
+  assert.equal(framedMetasprite(ship, plain, 8, 8), ship);
+
+  const framed = framedMetasprite(ship, { metasprite: 'ship', duration: 4, flipH: true, dy: -1, palette: 2 }, 8, 8);
+  assert.deepEqual(framed.tiles.map(t => [t.x, t.y, t.flipH, t.palette]), [[0, -9, true, 2], [-8, -9, false, 2]]);
+  assert.equal(framed.originX, 0);
 });

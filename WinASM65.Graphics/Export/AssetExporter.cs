@@ -144,7 +144,11 @@ namespace WinASM65.Graphics.Export
         /// (offsets from the origin, as unsigned bytes) ended by <c>.byte $80</c>;
         /// address tables split in low and high bytes, an index constant per
         /// metasprite; per animation, rows of <c>.byte metasprite, duration</c>
-        /// ended by <c>.byte $FF, loop</c>.
+        /// ended by <c>.byte $FF, loop</c>, and when its frames move, mirror or
+        /// recolour the metasprite, rows of <c>.byte dx, dy, flags</c> at
+        /// <c>name_anim_fx</c> (flags as OAM attributes: bit 7 flip V, bit 6 flip
+        /// H, bit 4 set when bits 0-1 give the palette); per metasprite with a
+        /// hitbox, <c>.byte x, y, width, height</c> at <c>name_hitbox</c>.
         /// </summary>
         /// <remarks>
         /// The row order is OAM's (Y, tile, attributes, X), so a drawing loop adds
@@ -191,6 +195,25 @@ namespace WinASM65.Graphics.Export
                 foreach (AnimationFrame frame in animation.Frames)
                     asm.DecimalBytes(new[] { asset.IndexOf(frame.Metasprite), frame.Duration });
                 asm.Directive(".byte", new[] { "$FF", animation.Loop ? "1" : "0" });
+                if (animation.Frames.Exists(f => f != null && f.ChangesSprite))
+                {
+                    asm.Label(AsmNames.Label(asset.Prefix, AsmNames.Snake(animation.Name) + "_anim_fx"));
+                    foreach (AnimationFrame frame in animation.Frames)
+                    {
+                        int flags = system.EncodeSpriteAttributes(frame.Palette ?? 0, frame.FlipH == true, frame.FlipV == true, false)
+                            | (frame.Palette.HasValue ? 0x10 : 0);
+                        asm.HexBytes(new[] { frame.Dx ?? 0, frame.Dy ?? 0, flags });
+                    }
+                }
+            }
+
+            foreach (Metasprite sprite in asset.Metasprites)
+            {
+                if (sprite.Hitbox == null)
+                    continue;
+                asm.Blank();
+                asm.Label(AsmNames.Label(asset.Prefix, AsmNames.Snake(sprite.Name) + "_hitbox"));
+                asm.HexBytes(new[] { sprite.Hitbox.X, sprite.Hitbox.Y, sprite.Hitbox.Width, sprite.Hitbox.Height });
             }
             return asm.ToString();
         }

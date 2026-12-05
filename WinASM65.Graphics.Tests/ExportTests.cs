@@ -133,6 +133,46 @@ namespace WinASM65.Graphics.Tests
             }
         }
 
+        [TestMethod]
+        public void FramesThatMoveMirrorOrRecolourGetAnEffectsTableAndHitboxesTheirOwn()
+        {
+            MetaspriteAsset asset = Sprites();
+            asset.Metasprites[0].Hitbox = new Hitbox { X = -8, Y = -8, Width = 16, Height = 8 };
+            asset.Animations[0].Frames[1].Dx = 2;
+            asset.Animations[0].Frames[1].FlipH = true;
+            asset.Animations[0].Frames[1].Palette = 3;
+
+            string source = AssetExporter.MetaspriteSource(asset, "game.msprite.json");
+
+            StringAssert.Contains(source,
+                "sc_twinkle_anim_fx:\n"
+                + "        .byte $00, $00, $00\n"
+                + "        .byte $02, $00, $53\n");
+            StringAssert.Contains(source,
+                "sc_ship_hitbox:\n"
+                + "        .byte $F8, $F8, $10, $08\n");
+        }
+
+        [TestMethod]
+        public void AnAnimationWithPlainFramesHasNoEffectsTable()
+        {
+            StringAssert.DoesNotMatch(AssetExporter.MetaspriteSource(Sprites(), "game.msprite.json"), new System.Text.RegularExpressions.Regex("_anim_fx|_hitbox"));
+        }
+
+        [TestMethod]
+        public void AFrameMirrorsItsMetaspriteAboutTheOrigin()
+        {
+            Metasprite ship = Sprites().Metasprites[0];
+            Metasprite framed = MetaspriteAsset.Framed(ship, new AnimationFrame { Metasprite = "ship", FlipH = true, Dy = -1, Palette = 2 }, 8, 8);
+
+            Assert.AreEqual(0, framed.Tiles[0].X);     // was -8..-1 from the origin: now 0..7
+            Assert.AreEqual(-9, framed.Tiles[0].Y);
+            Assert.IsTrue(framed.Tiles[0].FlipH);
+            Assert.AreEqual(-8, framed.Tiles[1].X);
+            Assert.IsFalse(framed.Tiles[1].FlipH);     // flipped twice
+            Assert.AreEqual(2, framed.Tiles[1].Palette);
+        }
+
         #endregion
 
         #region Screens
