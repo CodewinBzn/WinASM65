@@ -1,7 +1,8 @@
 {
-  "name": "winasm65-graphics",
-  "displayName": "WinASM65 Graphics Designer",
+  "name": "winasm65-graphics-designer",
+  "displayName": "WinASM65 NES Graphics Workbench",
   "description": "Draw NES graphics for WinASM65 projects: tile sets (.chr), palettes, screens and metatile maps, exported as .asm and binary files the assembler includes.",
+  "icon": "images/icon.png",
   "version": "0.2.0",
   "publisher": "codewinbzn",
   "license": "Zlib",
@@ -247,7 +248,7 @@
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
     "@vscode/test-electron": "^2.4.1",
-    "@vscode/vsce": "^2.24.0",
+    "@vscode/vsce": "^2.32.0",
     "typescript": "^5.4.0"
   }
 }

@@ -2,6 +2,7 @@
   "name": "winasm65",
   "displayName": "WinASM65",
   "description": "6502 assembly for WinASM65 projects: build, debug in any emulator with a WinASM65 bridge (Mesen2 included) with source breakpoints, live diagnostics.",
+  "icon": "images/icon.png",
   "version": "0.4.3",
   "publisher": "codewinbzn",
   "license": "Zlib",
@@ -341,7 +342,7 @@
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
     "@vscode/test-electron": "^2.4.1",
-    "@vscode/vsce": "^2.24.0",
+    "@vscode/vsce": "^2.32.0",
     "typescript": "^5.4.0"
   },
   "dependencies": {
