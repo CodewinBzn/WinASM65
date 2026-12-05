@@ -27,11 +27,6 @@
         <li><a href="../../WinASM65.Tooling.Tests/WinASM65.Tooling.Tests.csproj"><code>WinASM65.Tooling.Tests/</code></a></li>
         <li><a href="../../vscode-extension/src/test/runTest.ts"><code>vscode-extension/src/test/runTest.ts</code></a></li>
         <li><a href="../../vscode-extension/src/test/suite.ts"><code>vscode-extension/src/test/suite.ts</code></a></li>
-        <li><a href="../../tools/dap-smoke.py"><code>tools/dap-smoke.py</code></a></li>
-        <li><a href="../../tools/mesen2-bridge-check.py"><code>tools/mesen2-bridge-check.py</code></a></li>
-        <li><a href="../../tools/mcp-smoke.py"><code>tools/mcp-smoke.py</code></a></li>
-        <li><a href="../../tools/screenshots/README.md"><code>tools/screenshots/README.md</code></a></li>
-        <li><a href="../../tools/screenshots/shoot-all.ps1"><code>tools/screenshots/shoot-all.ps1</code></a></li>
       </ul>
     </aside>
 
@@ -214,46 +209,8 @@ Get-ChildItem env: | Where-Object { $_.Name -match '^(VSCODE_|ELECTRON_)' -and $
 cd vscode-extension
 npm test        # tsc -p ./ &amp;&amp; node out/test/runTest.js</code></pre>
     <div class="callout">
-      <p><strong>Run it with <code>VSCODE_*</code> and <code>ELECTRON_*</code> unset.</strong> The VS Code instance the test starts inherits the environment of <code>npm test</code>. Started from a terminal inside VS Code (or from a tool running in one), the variables VS Code exports there interfere with the instance under test. <code>tools/screenshots/vscode.mjs</code> strips the same two prefixes before it launches VS Code. <code>VSCODE_EXECUTABLE</code> is the test's own option: it points at an installed VS Code instead of downloading one.</p>
+      <p><strong>Run it with <code>VSCODE_*</code> and <code>ELECTRON_*</code> unset.</strong> The VS Code instance the test starts inherits the environment of <code>npm test</code>. Started from a terminal inside VS Code (or from a tool running in one), the variables VS Code exports there interfere with the instance under test. <code>VSCODE_EXECUTABLE</code> is the test's own option: it points at an installed VS Code instead of downloading one.</p>
     </div>
-
-    <h2 id="tools">The tools folder</h2>
-    <p>Scripts for what the unit tests cannot cover: a real Mesen2, and pictures of the real programs. Close any running Mesen2 first: it is a single-instance program and would take over the launch.</p>
-
-    <h3>tools/dap-smoke.py</h3>
-    <pre><code>python tools/dap-smoke.py &lt;adapter.exe|adapter.dll&gt; &lt;config.json&gt; &lt;source&gt; &lt;line&gt;</code></pre>
-    <p>Drives the debug adapter (<code>&lt;adapter&gt; --dap</code>, or <code>dotnet &lt;adapter.dll&gt; --dap</code>) over stdin/stdout exactly as VS Code would, against a real Mesen2. It prints <code>PASS</code>/<code>FAIL</code> for each step: <code>initialize</code> and <code>launch</code>; a verified breakpoint at <code>&lt;source&gt;:&lt;line&gt;</code>; a stop there with matching stack frame and <code>PC</code>; <code>next</code> moves to a later line; <code>readMemory</code> returns all 2 KiB of RAM; the custom <code>winasm65.symbols</code> request names RAM symbols; the debug console answers <code>CPU</code>; <code>continue</code> hits the breakpoint again; without breakpoints the machine keeps running; <code>pause</code> stops; disconnecting ends the emulator.</p>
-
-    <h3>tools/mesen2-bridge-check.py</h3>
-    <pre><code>python tools/mesen2-bridge-check.py &lt;Mesen.exe&gt; &lt;rom.nes&gt; &lt;exec-address-hex&gt;</code></pre>
-    <p>Starts Mesen2 with <code>bridge_mesen2.lua</code> on port 45699 and speaks the <a href="monitor.html#bridge">bridge protocol</a> directly, without any .NET code. The address must be an instruction the ROM executes repeatedly (an NMI handler is ideal). It checks: <code>PING</code> and <code>STATUS</code>; a breakpoint stops <em>before</em> its instruction (<code>PUSH STOPPED reason=breakpoint pc=&lt;address&gt;</code>); <code>STEP</code> stops one instruction later; <code>BREAK REMOVE</code> and <code>BREAK CLEAR</code> really remove; <code>PAUSE</code> stops with <code>reason=pause</code>; every <code>RESUME</code> is followed by <code>PUSH RESUMED</code>.</p>
-
-    <h3>tools/mcp-smoke.py</h3>
-    <pre><code>python tools/mcp-smoke.py &lt;WinASM65.Tooling(.exe|.dll)&gt; &lt;config.json&gt; &lt;source&gt; &lt;line&gt; [&lt;Mesen.exe&gt;]</code></pre>
-    <p>Plays an AI assistant against the <a href="ai.html">MCP server</a>: starts <code>WinASM65.Tooling --mcp</code>, speaks MCP over stdio (one JSON message per line) and checks <code>initialize</code>, <code>tools/list</code>, <code>build_project</code>, <code>get_listing</code> of the line and <code>describe_instruction</code>; then, with an emulator (the project's <code>Emulator</code> section, or the optional <code>Mesen.exe</code>), <code>debug_launch</code> with a breakpoint on <code>&lt;source&gt;:&lt;line&gt;</code>, the stop, <code>get_state</code>, <code>read_memory</code> of the <code>PAL</code> space, and <code>debug_stop</code>.</p>
-
-    <h3 id="screenshots">tools/screenshots</h3>
-    <p>Every picture in <code>docs/site/img</code> is taken from the real programs, so a UI change only needs one command to update the documentation:</p>
-    <pre><code>cd tools\screenshots
-npm ci
-npx playwright install chromium
-powershell -ExecutionPolicy Bypass -File shoot-all.ps1 [-Mesen C:\path\to\Mesen.exe]</code></pre>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Script</th><th>Takes</th><th>How</th></tr></thead>
-      <tbody>
-        <tr><td><code>shoot-all.ps1</code></td><td>everything</td><td>Runs the scripts below; installs the npm packages and Chromium on first use. Without <code>-Mesen</code>, it looks for a Mesen path in <code>example_nes_game/config.json</code> for the console shots. With a Mesen2 path it also runs <code>shoot-game.ps1</code>.</td></tr>
-        <tr><td><code>shoot-vscode.mjs</code> (+ <code>vscode.mjs</code>)</td><td><code>vscode-*.png</code>, <code>mesen2.png</code></td><td>Starts the VS Code build that <code>@vscode/test-electron</code> caches in <code>vscode-extension/.vscode-test</code> (or <code>VSCODE_EXECUTABLE</code>), with the extension under development, a fresh user-data directory with fixed settings (Dark Modern, no minimap, 1400×860 window), and the <code>VSCODE_*</code>/<code>ELECTRON_*</code> variables removed. Playwright drives it through Electron on a clean copy of <code>example_rock_patrol</code> taken with <code>git archive HEAD</code>, so uncommitted edits never show. With Mesen2 it also takes a debug session, the Memory panel (its RAM and palettes views) and the emulator window.</td></tr>
-        <tr><td><code>shoot-designer.mjs</code> (+ <code>vscode.mjs</code>)</td><td><code>designer-*.png</code></td><td>The same VS Code, with both extensions under development and the Debug build of <code>WinASM65.Designer</code>: each designer editor on the example game's assets, a picture in a hover, and, with Mesen2, the live preview: a debug session, <em>● Live</em> turned on in the palette editor, the backdrop colour changed, and the Mesen2 window captured to show the change. <code>shoot-all.ps1</code> runs it; on its own: <code>node shoot-designer.mjs [--mesen &lt;Mesen.exe&gt;]</code>.</td></tr>
-        <tr><td><code>shoot-pages.mjs</code></td><td><code>module-viewer*.png</code></td><td>Builds the assembler, links <code>samples/lib.asm</code> and <code>samples/app.asm</code>, and opens the module viewer's report in Chromium.</td></tr>
-        <tr><td><code>shoot-windows.ps1</code></td><td><code>cli-*.png</code>, <code>monitor-tui.png</code></td><td>Builds the assembler and the monitor in Release, then runs each command in a classic <code>conhost</code> console of fixed size (for example <code>mode con cols=170 lines=50</code> for the monitor), waits, captures the window, and kills it. <code>cli-help</code>, <code>cli-build</code> and the monitor run in a clean copy of <code>example_rock_patrol</code> (<code>git archive HEAD</code>); <code>cli-errors</code> on a small <code>errors.asm</code> the script writes. The monitor shot runs <code>WinASM65.Monitor --tui --emulator mesen2 --mesen … --rom rock_patrol.nes --source src/game.asm</code> and minimises Mesen's window first. Without Mesen2 it runs without a bridge and waits out the 15 s connection timeout.</td></tr>
-        <tr><td><code>shoot-game.ps1</code> (+ <code>game.lua</code>)</td><td><code>game-title.png</code>, <code>game-play.png</code>, <code>game-over.png</code>, <code>game-tiles.png</code></td><td>Needs <code>-Mesen</code>. Builds Rock Patrol from a clean copy with the Release assembler, then runs it in Mesen2's test runner (<code>--testRunner game.lua rock_patrol.nes</code>). <code>shoot-game.ps1</code> fills each <code>__SYM_name__</code> of <code>game.lua</code> with the address of that variable in the build's <code>game.symb</code>, so the script follows the game's variables (<code>state</code>, <code>ship_x</code>, <code>rock_y</code>, <code>score</code>…) wherever they move. <code>game.lua</code> presses START, fires all the time and steers under the lowest rock, and saves three frames: the title at frame 40, a moment of play with four rocks and two shots, and the game-over screen 30 frames after it appears. It keeps three lives until the picture of play, then lets the rocks hit the ship. Each 256×240 frame is enlarged three times without smoothing. The tile sheet is drawn by the Release build of <code>WinASM65.Designer</code> (<code>render chr/tiles.chr --scale 4</code>, with the ship's palette, cropped to the square of its 256 tiles).</td></tr>
-        <tr><td><code>capture-window.ps1</code></td><td>one PNG</td><td>Finds a window by process id, process name or title and captures it with <code>PrintWindow</code>, or from the screen (<code>-FromScreen</code>).</td></tr>
-        <tr><td><code>check-site.mjs</code></td><td>—</td><td>Opens every page of this site and fails on a broken link, a missing image or a script error (<code>npm run check</code>).</td></tr>
-      </tbody>
-    </table>
-    </div>
-
 
     <footer>
       <p>Counts are <code>[TestMethod]</code> attributes in the source, as of this page. Recount with <code>grep -r -c "\[TestMethod\]" --include=*.cs WinASM65.Tests</code>.</p>

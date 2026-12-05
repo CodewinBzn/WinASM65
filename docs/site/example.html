@@ -31,7 +31,6 @@
         <li><a href="../../example_rock_patrol/src/vectors.asm"><code>src/vectors.asm</code></a></li>
         <li><a href="../../example_rock_patrol/chr/tiles.chr"><code>chr/tiles.chr</code></a></li>
         <li><a href="../../example_rock_patrol/gfx/"><code>gfx/</code></a> (the designer's assets and their exports)</li>
-        <li><a href="../../tools/example_art.py"><code>tools/example_art.py</code></a> (drew the first tiles and assets)</li>
       </ul>
     </aside>
 
@@ -47,7 +46,7 @@
     </figure>
     <figure class="shot">
       <a href="img/game-over.png"><img src="img/game-over.png" width="512" height="480" style="image-rendering: pixelated" alt="The game over screen: GAME OVER, the score in sprites under it, and PRESS START, on the starfield"></a>
-      <figcaption>Game over, with the score. The pictures are taken by <code>tools/screenshots/shoot-game.ps1</code>: an autopilot written in Lua plays the game in Mesen2, firing all the time and steering under the lowest rock (see <a href="testing.html">Testing</a>).</figcaption>
+      <figcaption>Game over, with the score.</figcaption>
     </figure>
 
     <h2 id="play">Build and play</h2>
@@ -80,7 +79,7 @@ WinASM65 -l -c config.json     # the same build by hand; -l also writes src\*.ls
         <tr><td><code>src/game.asm</code></td><td>The game, <code>$C000</code> up: the metasprites, start-up, main loop, NMI, the title, play and game over, the sky, the sprites, sound.</td></tr>
         <tr><td><code>src/nes.inc</code></td><td>NES registers, buttons and two macros, included by <code>game.asm</code>. Not a unit of its own.</td></tr>
         <tr><td><code>src/vectors.asm</code></td><td>The NMI, RESET and IRQ vectors.</td></tr>
-        <tr><td><code>chr/tiles.chr</code></td><td>The 256 tiles, 4 KB: the font, the ship, the shot, the rock, the bursts, the heart, the stars and the moon, drawn by <code>tools/example_art.py</code> and edited in the designer's Tile Set editor. It is both pattern tables.</td></tr>
+        <tr><td><code>chr/tiles.chr</code></td><td>The 256 tiles, 4 KB: the font, the ship, the shot, the rock, the bursts, the heart, the stars and the moon, drawn with a script and edited in the designer's Tile Set editor. It is both pattern tables.</td></tr>
         <tr><td><code>gfx/game.pal.json</code></td><td>The 8 palettes.</td></tr>
         <tr><td><code>gfx/objects.msprite.json</code></td><td>The 7 metasprites (ship, shot, rock and the rock turned, burst and the wide burst, heart) and two animations.</td></tr>
         <tr><td><code>gfx/title.screen.json</code>, <code>gfx/over.screen.json</code></td><td>The title and game over screens.</td></tr>
@@ -218,7 +217,7 @@ WinASM65 -l -c config.json     # the same build by hand; -l also writes src\*.ls
         .include "../gfx/over.screen.asm"
         .include "../gfx/play.map.asm"</code></pre>
     <p>and <code>game.asm</code> the metasprites, at <code>$C000</code>, before its code. Saving an asset in VS Code exports it, and the next build uses it; <code>compile.bat</code> also exports them all first when <code>WinASM65.Designer</code> is on the <code>PATH</code> (<code>WinASM65.Designer export gfx</code>).</p>
-    <p><code>tools/example_art.py</code> drew the tiles and wrote the first version of the assets: the pictures are rows of characters in the script, one a pixel. Run it again to start them over; after that, the designer is the place to edit them.</p>
+    <p>A script drew the tiles and wrote the first version of the assets; the designer is the place to edit them.</p>
 
     <h3 id="tiles">Tiles</h3>
     <p>The NES draws everything from 8×8 tiles stored in the cartridge's character ROM. Each pixel of a tile is a number from 0 to 3; the palette the tile is shown with turns that number into a colour, and 0 is transparent (or the background colour). A tile takes 16 bytes: eight bytes that hold bit 0 of each pixel, one byte per row with the leftmost pixel in bit 7, then eight bytes that hold bit 1. The Tile Set editor reads and writes <code>chr/tiles.chr</code> in that form. Tile <em>n</em> is at offset <em>n</em> × 16. The game draws the background and the sprites from pattern table 0 (<code>PPUCTRL</code> is <code>%10000000</code>: NMI on, both from table 0); the same file fills table 1, unused.</p>
@@ -637,7 +636,7 @@ hit_rocks:
     </div>
 
     <footer>
-      <p>Addresses and byte counts on this page come from building the game with the Release assembler (<code>src/game.symb</code>); the pictures are taken by <code>tools/screenshots/shoot-game.ps1</code>.</p>
+      <p>Addresses and byte counts on this page come from building the game with the Release assembler (<code>src/game.symb</code>).</p>
     </footer>
   </main>
 

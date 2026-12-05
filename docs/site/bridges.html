@@ -29,7 +29,6 @@
         <li><a href="../../WinASM65.Monitor.Core/Emulators/EmulatorConfiguration.cs"><code>Emulators/EmulatorConfiguration.cs</code></a></li>
         <li><a href="../../WinASM65.Monitor.Core/Emulators/EmulatorAdapters.cs"><code>Emulators/EmulatorAdapters.cs</code></a></li>
         <li><a href="../../WinASM65.Systems/SystemDefinition.cs"><code>WinASM65.Systems</code></a></li>
-        <li><a href="../../tools/mesen2-bridge-check.py"><code>tools/mesen2-bridge-check.py</code></a></li>
       </ul>
     </aside>
 
@@ -149,7 +148,7 @@ OK protocol=2 name=Mesen2 version=2.1.1 system=nes caps=memory,cpu,pause,resume,
     </ol>
 
     <h2 id="check">Checking a bridge</h2>
-    <p><code>python tools/mesen2-bridge-check.py &lt;Mesen.exe&gt; &lt;rom.nes&gt; &lt;address&gt;</code> runs the Mesen2 bridge against a real Mesen2 and checks every command: HELLO and the memory spaces, then a breakpoint that stops before its instruction, a step, removal, pause and resume. It is the model for checking another bridge.</p>
+    <p>A bridge is checked against the real emulator, command by command: HELLO and the memory spaces, then a breakpoint that stops before its instruction, a step, removal, pause and resume. The Mesen2 bridge gives:</p>
 <pre><code>PASS HELLO describes the bridge: OK protocol=2 name=Mesen2 version=2.1.1 system=nes caps=… spaces=PPU,PAL,OAM,CHR
 PASS READ PAL reads the 32 palette bytes
 PASS WRITE PAL changes a colour

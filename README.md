@@ -5,7 +5,7 @@ by CodewinBzn.
 
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
 
-**Documentation:** open [docs/site/index.html](docs/site/index.html), a website that explains every module of the solution, with screenshots (retaken by `tools/screenshots/shoot-all.ps1`).
+**Documentation:** open [docs/site/index.html](docs/site/index.html), a website that explains every module of the solution, with screenshots.
 
 **Example:** [`example_rock_patrol/`](example_rock_patrol/README.md) is a small original NES game, code and graphics, built with WinASM65 and used throughout the documentation.
 
@@ -59,13 +59,6 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix
 ```
 
 To try the extension from the repository without packaging it, open `vscode-extension/` in VS Code and press F5. It uses the debug build of `WinASM65.Tooling`.
-
-Two scripts check the parts that only a real emulator can test. Close any open Mesen2 first, because it runs as a single instance:
-
-```bash
-python tools/mesen2-bridge-check.py <Mesen.exe> example_rock_patrol/rock_patrol.nes C0DF   # the NMI of the built game
-python tools/dap-smoke.py WinASM65.Tooling/bin/Debug/net8.0/WinASM65.Tooling.dll <config.json> <source> <line>
-```
 
 ------------------------------
 ## Graphics Designer

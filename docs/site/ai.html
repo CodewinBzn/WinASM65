@@ -26,7 +26,6 @@
         <li><a href="../../WinASM65.Tooling/Mcp/CodeTools.cs"><code>Mcp/CodeTools.cs</code></a></li>
         <li><a href="../../WinASM65.Tooling/Mcp/DebugTools.cs"><code>Mcp/DebugTools.cs</code></a></li>
         <li><a href="../../vscode-extension/src/mcp.ts"><code>vscode-extension/src/mcp.ts</code></a></li>
-        <li><a href="../../tools/mcp-smoke.py"><code>tools/mcp-smoke.py</code></a></li>
         <li><a href="../../WinASM65.Tooling.Tests/McpServerTests.cs"><code>McpServerTests.cs</code></a></li>
       </ul>
     </aside>
@@ -124,7 +123,7 @@
     </div>
 
     <h2 id="example">An example session</h2>
-    <p>What an assistant sees when it debugs the <a href="example.html">example game</a> (output of <code>tools/mcp-smoke.py</code> against the real Mesen2):</p>
+    <p>What an assistant sees when it debugs the <a href="example.html">example game</a> (against the real Mesen2):</p>
 <pre><code>build_project {"config": "example_rock_patrol/config.json"}
   Build succeeded.
   Image: …\example_rock_patrol\rock_patrol.nes (40976 bytes)
@@ -150,7 +149,7 @@ read_memory {"space": "PAL", "address": "$00", "length": 32}
     </ul>
 
     <h2 id="checking">Checking the server</h2>
-    <p><code>python tools/mcp-smoke.py &lt;WinASM65.Tooling.exe|.dll&gt; &lt;config.json&gt; &lt;source&gt; &lt;line&gt; [&lt;Mesen.exe&gt;]</code> plays an assistant: it initializes, lists the tools, builds, lists a line, launches the debugger with a breakpoint on that line, waits for the stop, reads the registers and the palette memory, and stops. <code>McpServerTests</code> covers the protocol and every tool against a fake machine.</p>
+    <p><code>McpServerTests</code> covers the protocol and every tool against a fake machine.</p>
 
     <footer>
       <p>The asset formats are described on the <a href="graphics.html">graphics designer</a> page.</p>

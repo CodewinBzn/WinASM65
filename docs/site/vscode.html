@@ -368,12 +368,11 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
     <ul>
       <li><strong>Run from source.</strong> Open <code>vscode-extension/</code> in VS Code and press F5. The <em>Run the extension</em> configuration runs the <code>compile</code> task (<code>npm run compile &amp;&amp; dotnet build ../WinASM65.Tooling</code>) and opens <code>example_rock_patrol</code>, the <a href="example.html">example game</a>, in an Extension Development Host (replace that folder in <code>.vscode/launch.json</code> to work on another project). No package is needed: <code>resolveTooling</code> finds the debug build of the Tooling.</li>
       <li><strong>Tests.</strong> <code>npm test</code> compiles, then <code>@vscode/test-electron</code> starts VS Code with the extension on <code>example_nes_game</code> and runs <code>src/test/suite.ts</code> inside it. Set <code>VSCODE_EXECUTABLE</code> to an installed VS Code to avoid a download.</li>
-      <li><strong>Screenshots.</strong> The images on this page come from <code>tools/screenshots/shoot-all.ps1</code>.</li>
     </ul>
     <p>The protocol side (adapter, language server, build mode) is tested in .NET: see <a href="tooling.html#tests">Tooling › Tests</a>.</p>
 
     <footer>
-      <p>Screenshots are taken from the real programs by <code>tools/screenshots/shoot-all.ps1</code>; run it again after a UI change. This page replaces the French <code>docs/vscode-architecture.html</code>.</p>
+      <p>This page replaces the French <code>docs/vscode-architecture.html</code>.</p>
     </footer>
   </main>
 

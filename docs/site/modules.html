@@ -124,7 +124,7 @@
     <p>A declared import is what lets a module assemble on its own: when the unit ends, a name that is still undefined is an error (“Undefined symbol: x. Define it, or declare it with .import when another module provides it.”) unless an <code>.import</code> declared it. The expected module name is advisory: the linker resolves by symbol name alone, and the viewer shows the name in its “expected from” column.</p>
 
     <h2 id="building">Building a module</h2>
-    <p>Choosing the output format <code>w65</code> writes a module instead of an executable. The two sample sources used for the screenshots, from <code>tools/screenshots/samples/</code>:</p>
+    <p>Choosing the output format <code>w65</code> writes a module instead of an executable. The two sample sources used for the screenshots:</p>
     <div class="grid-2">
 <pre><code>; A tiny library: prints the zero-terminated string at (ptr) on a C64.
 CHROUT = $FFD2
@@ -405,7 +405,7 @@ Line 0  - File  - Type Unsatisfied import 'clear_screen' in app. No module on th
     </figure>
 
     <footer>
-      <p>The commands and outputs on this page were run on the samples in <code>tools/screenshots/samples/</code>; the screenshots are made by <code>tools/screenshots/shoot-all.ps1</code>.</p>
+      <p>The commands and outputs on this page were run on the samples above.</p>
     </footer>
   </main>
 
