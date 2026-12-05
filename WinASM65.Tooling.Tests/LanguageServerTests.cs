@@ -383,7 +383,8 @@ namespace WinASM65.Tooling.Tests
 
                 h.Open(main);
                 JsonArray mine = Listing(h, main);
-                Assert.AreEqual(0xC000, (int)mine[0]["address"]);
+                JsonObject instruction = (JsonObject)mine.First(row => (string)row["kind"] == "instruction");
+                Assert.AreEqual(0xC000, (int)instruction["address"]);
             }
         }
 

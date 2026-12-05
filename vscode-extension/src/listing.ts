@@ -3,7 +3,8 @@ import { LanguageClient } from 'vscode-languageclient/node';
 
 type ListingRow =
   | { line: number; kind: 'instruction'; address: number; bytes: string; more: boolean }
-  | { line: number; kind: 'constant'; value: number };
+  | { line: number; kind: 'constant'; value: number }
+  | { line: number; kind: 'reserve'; value: number };
 
 const LANGUAGE = 'winasm65';
 const CONTEXT_KEY = 'winasm65.listingVisible';
@@ -147,7 +148,7 @@ export class ListingColumn implements vscode.Disposable {
 }
 
 export function format(row: ListingRow): string {
-  if (row.kind === 'constant') {
+  if (row.kind === 'constant' || row.kind === 'reserve') {
     const digits = Math.abs(row.value).toString(16).toUpperCase().padStart(4, '0');
     const value = row.value < 0 ? '-$' + digits : '$' + digits;
     const text = '= ' + value;
