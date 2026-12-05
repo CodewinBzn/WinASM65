@@ -36,12 +36,34 @@ export interface PaletteEntry {
 }
 
 /** `*.pal.json`: the background palettes, then the sprite palettes. */
+/** Colours first..last of a palette turned round by one every `frames` frames. */
+export interface PaletteCycle {
+  name: string;
+  palette: number;
+  first: number;
+  last: number;
+  frames: number;
+}
+
 export interface PaletteAsset {
   version: number;
   system: string;
   name: string;
   prefix: string;
   palettes: PaletteEntry[];
+  cycles?: PaletteCycle[];
+}
+
+/** A palette's colours after a number of steps of a cycle: each takes the colour of the one before it, the first that of the last. */
+export function cycledColours(colours: number[], cycle: PaletteCycle, steps: number): number[] {
+  const out = colours.slice();
+  const count = cycle.last - cycle.first + 1;
+  if (count < 2) return out;
+  const shift = ((steps % count) + count) % count;
+  for (let i = 0; i < count; i++) {
+    out[cycle.first + (i + shift) % count] = colours[cycle.first + i];
+  }
+  return out;
 }
 
 /** `*.screen.json`: a tile per cell and a background palette per attribute block, both row-major. */
@@ -89,16 +111,35 @@ export interface MetaspriteTile {
   behind: boolean;
 }
 
+/** A rectangle from a metasprite's origin: the box the game tests for collisions. */
+export interface Hitbox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface Metasprite {
   name: string;
   originX: number;
   originY: number;
   tiles: MetaspriteTile[];
+  hitbox?: Hitbox;
 }
 
+/**
+ * A metasprite shown for a number of frames. The optional fields change how it
+ * is shown without changing it: moved from the origin (dx, dy), mirrored about
+ * the origin (flipH, flipV), every tile in one sprite palette (palette).
+ */
 export interface AnimationFrame {
   metasprite: string;
   duration: number;
+  dx?: number;
+  dy?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  palette?: number;
 }
 
 export interface MetaspriteAnimation {
@@ -203,4 +244,40 @@ export function removeMetatile(map: MapAsset, index: number): MapAsset {
   const metatiles = map.metatiles.filter((_, i) => i !== index);
   const cells = map.cells.map(cell => (cell === index ? 0 : cell > index ? cell - 1 : cell));
   return { ...map, metatiles, cells };
+}
+
+/** Whether a frame shows its metasprite otherwise than as drawn. */
+export function frameChangesSprite(frame: AnimationFrame): boolean {
+  return (frame.dx ?? 0) !== 0 || (frame.dy ?? 0) !== 0 || frame.flipH === true || frame.flipV === true || frame.palette !== undefined;
+}
+
+/**
+ * The metasprite as a frame shows it: moved, mirrored about the origin, in the
+ * frame's palette (its origin then at 0, 0). The sprite itself when the frame
+ * changes nothing. The same rule as the designer's MetaspriteAsset.Framed.
+ */
+export function framedMetasprite(sprite: Metasprite, frame: AnimationFrame, tileWidth: number, tileHeight: number): Metasprite {
+  if (!frameChangesSprite(frame)) return sprite;
+  const flipH = frame.flipH === true;
+  const flipV = frame.flipV === true;
+  return {
+    name: sprite.name,
+    originX: 0,
+    originY: 0,
+    hitbox: sprite.hitbox,
+    tiles: sprite.tiles.map(tile => {
+      let dx = tile.x - sprite.originX;
+      let dy = tile.y - sprite.originY;
+      if (flipH) dx = -dx - tileWidth;
+      if (flipV) dy = -dy - tileHeight;
+      return {
+        ...tile,
+        x: dx + (frame.dx ?? 0),
+        y: dy + (frame.dy ?? 0),
+        palette: frame.palette ?? tile.palette,
+        flipH: tile.flipH !== flipH,
+        flipV: tile.flipV !== flipV
+      };
+    })
+  };
 }

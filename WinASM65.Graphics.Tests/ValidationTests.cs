@@ -130,5 +130,23 @@ namespace WinASM65.Graphics.Tests
                 Assert.AreEqual(30, lines.Count(l => l.StartsWith("    0, 0") && l.Split(',').Length >= 32), "one line per row of 32 tiles");
             }
         }
+
+        [TestMethod]
+        public void FrameEffectsAndHitboxesAreChecked()
+        {
+            MetaspriteAsset asset = new MetaspriteAsset();
+            asset.Metasprites.Add(new Metasprite { Name = "ship", Hitbox = new Hitbox { X = 0, Y = 0, Width = 0, Height = 8 } });
+            asset.Animations.Add(new MetaspriteAnimation
+            {
+                Name = "fly",
+                Frames = { new AnimationFrame { Metasprite = "ship", Duration = 4, Dx = 200, Palette = 4 } },
+            });
+
+            string[] paths = asset.Validate("game.msprite.json").Select(d => d.Path).ToArray();
+
+            CollectionAssert.Contains(paths, "$.metasprites[0].hitbox.width");
+            CollectionAssert.Contains(paths, "$.animations[0].frames[0].dx");
+            CollectionAssert.Contains(paths, "$.animations[0].frames[0].palette");
+        }
     }
 }

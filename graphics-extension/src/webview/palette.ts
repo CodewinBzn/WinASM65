@@ -1,7 +1,7 @@
-import { PaletteAsset } from '../shared/assets.js';
+import { PaletteAsset, PaletteCycle, cycledColours } from '../shared/assets.js';
 import { HostMessage } from '../shared/protocol.js';
 import { GraphicsSystem, hex2 } from '../shared/system.js';
-import { Banner, LiveToggle, StatusBar, button, el, post, setInputValue, start, textInput, typing } from './common.js';
+import { Banner, LiveToggle, StatusBar, button, el, post, selectBox, setInputValue, start, textInput, typing } from './common.js';
 import { contrastOf, cssOf, masterRgb } from './render.js';
 
 /**
@@ -24,6 +24,11 @@ const prefixInput = textInput('', 'none', value => edit('Change the prefix', a =
 const palettesBox = el('div', { className: 'palettes' });
 const masterBox = el('div', { className: 'master' });
 const selectedInfo = el('div', { className: 'hint' });
+const cyclesBox = el('div', { className: 'cycles' });
+const cyclePlay = el('button', { type: 'button', text: '▶ Play cycles', title: 'Turn the cycles at 60 frames a second in the swatches above' });
+/** Video frames since the cycles started playing; undefined when stopped. */
+let cycleTick: number | undefined;
+let cycleTimer: number | undefined;
 
 function edit(label: string, change: (asset: PaletteAsset) => void): void {
   if (!asset) return;
@@ -49,7 +54,12 @@ function build(): void {
   const body = el('div', { className: 'body palette-body' },
     el('div', { className: 'main' },
       el('div', { className: 'palette-layout' },
-        el('section', {}, el('h3', { text: 'Palettes' }), palettesBox),
+        el('section', {}, el('h3', { text: 'Palettes' }), palettesBox,
+          el('div', { className: 'row spread' }, el('h3', { text: 'Cycles' }),
+            el('span', { className: 'group' },
+              el('button', { type: 'button', text: '+ Cycle', title: 'Turn colours of the selected palette round (water, lights); exported as palette_cycles', onclick: addCycle }),
+              cyclePlay)),
+          cyclesBox),
         el('section', {},
           el('h3', { text: 'Master palette' }),
           masterBox,
@@ -65,6 +75,91 @@ function build(): void {
   );
   app.append(toolbar, banner.element, body, status.element);
   document.addEventListener('keydown', onKey);
+  cyclePlay.addEventListener('click', toggleCycles);
+}
+
+function addCycle(): void {
+  if (!asset || !system) return;
+  const names = new Set((asset.cycles ?? []).map(c => c.name.toLowerCase()));
+  let n = 1;
+  while (names.has('cycle' + n)) n++;
+  const palette = selected.palette;
+  edit('Add a cycle', a => {
+    a.cycles = [...(a.cycles ?? []), { name: 'cycle' + n, palette, first: 1, last: system!.colorsPerPalette - 1, frames: 8 }];
+  });
+}
+
+function toggleCycles(): void {
+  if (cycleTick !== undefined) {
+    cycleTick = undefined;
+    if (cycleTimer !== undefined) cancelAnimationFrame(cycleTimer);
+    cycleTimer = undefined;
+    render();
+    return;
+  }
+  cycleTick = 0;
+  const begin = performance.now();
+  let lastSteps = '';
+  const step = (now: number) => {
+    if (cycleTick === undefined) return;
+    cycleTick = Math.floor((now - begin) / (1000 / 60));
+    // Redrawn only when a cycle moved on.
+    const steps = (asset?.cycles ?? []).map(c => Math.floor(cycleTick! / Math.max(1, c.frames))).join(',');
+    if (steps !== lastSteps) {
+      lastSteps = steps;
+      render();
+    }
+    cycleTimer = requestAnimationFrame(step);
+  };
+  cycleTimer = requestAnimationFrame(step);
+}
+
+/** A palette's colours as shown: turned by the playing cycles. */
+function shownColours(p: number): number[] {
+  let colours = asset?.palettes[p]?.colors ?? [];
+  if (cycleTick === undefined) return colours;
+  for (const cycle of asset?.cycles ?? []) {
+    if (cycle.palette === p) colours = cycledColours(colours, cycle, Math.floor(cycleTick / Math.max(1, cycle.frames)));
+  }
+  return colours;
+}
+
+function renderCycles(): void {
+  if (!asset || !system) return;
+  const sys = system;
+  cyclesBox.textContent = '';
+  const cycles = asset.cycles ?? [];
+  cyclePlay.textContent = cycleTick !== undefined ? '❚❚ Stop' : '▶ Play cycles';
+  cyclePlay.disabled = cycles.length === 0;
+  if (cycles.length === 0) {
+    cyclesBox.append(el('div', { className: 'hint', text: 'No cycle: colours that turn round, as water or blinking lights.' }));
+    return;
+  }
+  const paletteOptions = asset.palettes.map((entry, p) => ({
+    value: p,
+    label: (p < sys.backgroundPaletteCount ? 'bg ' + p : 'sprite ' + (p - sys.backgroundPaletteCount)) + (entry.name ? ' ' + entry.name : '')
+  }));
+  const colourOptions = Array.from({ length: sys.colorsPerPalette }, (_, c) => ({ value: c, label: 'colour ' + c }));
+  cycles.forEach((cycle, k) => {
+    const change = (label: string, apply: (c: PaletteCycle) => void) => edit(label, a => { apply(a.cycles![k]); });
+    const name = textInput(cycle.name, 'name', value => change('Rename a cycle', c => { c.name = value; }));
+    const frames = el('input', { type: 'number', min: 1, max: 255, value: String(cycle.frames), title: 'Video frames between two steps (1/60 s each)' });
+    frames.addEventListener('change', () => {
+      const value = Math.min(255, Math.max(1, Math.round(Number(frames.value)) || 1));
+      change('Change a cycle\'s speed', c => { c.frames = value; });
+    });
+    cyclesBox.append(el('div', { className: 'cycle-row' },
+      name,
+      selectBox(paletteOptions, cycle.palette, value => change('Move a cycle', c => { c.palette = value; }), 'The palette whose colours turn'),
+      selectBox(colourOptions, cycle.first, value => change('Change a cycle', c => { c.first = value; if (c.last <= value) c.last = Math.min(sys.colorsPerPalette - 1, value + 1); }), 'The first colour that turns'),
+      el('span', { text: 'to' }),
+      selectBox(colourOptions, cycle.last, value => change('Change a cycle', c => { c.last = value; if (c.first >= value) c.first = Math.max(0, value - 1); }), 'The last colour that turns'),
+      el('label', {}, 'every', frames, 'frames'),
+      el('button', { type: 'button', text: '✕', title: 'Remove this cycle', onclick: () => edit('Remove a cycle', a => {
+        a.cycles!.splice(k, 1);
+        if (a.cycles!.length === 0) delete a.cycles;
+      }) })));
+  });
 }
 
 function shareColourZero(): void {
@@ -124,8 +219,9 @@ function render(): void {
     const nameField = textInput(entry.name ?? '', 'name', value => edit('Rename palette ' + p, a => { a.palettes[p].name = value; }));
     nameField.className = 'palette-name';
     const swatches = el('div', { className: 'swatches' });
+    const colours = shownColours(p);
     for (let c = 0; c < sys.colorsPerPalette; c++) {
-      const index = entry.colors?.[c] ?? 0;
+      const index = colours[c] ?? 0;
       const rgb = masterRgb(sys, index);
       const swatch = el('button', {
         type: 'button',
@@ -175,6 +271,7 @@ function render(): void {
       + ' "' + (entry.name ?? '') + '", colour ' + selected.color + ' = ' + hex2(current ?? 0) + '. Click a colour to set it.'
     : '';
   status.info(asset.palettes.length + ' palettes · ' + sys.displayName);
+  renderCycles();
 }
 
 start((message: HostMessage) => {

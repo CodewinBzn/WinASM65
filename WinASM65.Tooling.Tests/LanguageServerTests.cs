@@ -195,6 +195,67 @@ namespace WinASM65.Tooling.Tests
             }
         }
 
+        private static JsonArray Complete(Harness h, string source, int line, int character)
+        {
+            JsonObject reply = h.Request("textDocument/completion", new JsonObject
+            {
+                ["textDocument"] = new JsonObject { ["uri"] = Harness.Uri(source) },
+                ["position"] = new JsonObject { ["line"] = line, ["character"] = character }
+            });
+            return (JsonArray)reply["result"]["items"];
+        }
+
+        private static string[] Labels(JsonArray items)
+        {
+            return items.Select(i => (string)i["label"]).ToArray();
+        }
+
+        [TestMethod]
+        public void AtAStatementCompletionOffersTheMnemonicsAndTheDirectives()
+        {
+            using (Harness h = new Harness())
+            {
+                string source = h.Write("alone.asm", ".org $8000\n  ld\nstart:  .by\n");
+                h.Open(source);
+                h.Diagnostics(source);
+
+                JsonArray items = Complete(h, source, 1, 4);
+                CollectionAssert.Contains(Labels(items), "lda");
+                CollectionAssert.Contains(Labels(items), ".byte");
+                JsonObject lda = (JsonObject)items.First(i => (string)i["label"] == "lda");
+                Assert.AreEqual("Load A", (string)lda["detail"]);
+                StringAssert.Contains((string)lda["documentation"]["value"], "Loads A with a byte.");
+                Assert.AreEqual(2, (int)lda["textEdit"]["range"]["start"]["character"]);
+
+                // After a label, ".by": the directives, the dot replaced with the word.
+                JsonArray afterLabel = Complete(h, source, 2, 11);
+                CollectionAssert.Contains(Labels(afterLabel), ".byte");
+                CollectionAssert.DoesNotContain(Labels(afterLabel), "lda");
+                Assert.AreEqual(8, (int)afterLabel.First(i => (string)i["label"] == ".byte")["textEdit"]["range"]["start"]["character"]);
+            }
+        }
+
+        [TestMethod]
+        public void InAnOperandCompletionOffersTheNamesWithTheirValues()
+        {
+            using (Harness h = new Harness())
+            {
+                string source = h.Write("alone.asm", "speed = $10\n.org $8000\nloop:\n  lda sp\n  jmp lo ; lo\n");
+                h.Open(source);
+                h.Diagnostics(source);
+
+                JsonArray items = Complete(h, source, 3, 8);
+                CollectionAssert.Contains(Labels(items), "speed");
+                CollectionAssert.Contains(Labels(items), "loop");
+                CollectionAssert.DoesNotContain(Labels(items), "lda");
+                Assert.AreEqual("$10", (string)items.First(i => (string)i["label"] == "speed")["detail"]);
+                Assert.AreEqual("$8000", (string)items.First(i => (string)i["label"] == "loop")["detail"]);
+
+                // In a comment: nothing.
+                Assert.AreEqual(0, Complete(h, source, 4, 13).Count);
+            }
+        }
+
         [TestMethod]
         public void HoverOnANameShowsItsValueAndTheLine()
         {

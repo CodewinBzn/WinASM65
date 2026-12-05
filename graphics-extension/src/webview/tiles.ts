@@ -12,9 +12,13 @@ import { Rgb, TileCache, TileSheet, ZoomCanvas, contrastOf, cssOf, drawPixels, g
  * the tile selected there (or the 2x2 block it starts) is drawn big on the
  * right. A stroke is drawn on a copy of the block and written into the tile
  * data when the mouse is released: one stroke, one undo step.
+ *
+ * The select tool frames a rectangle of pixels in the block; dragging inside it
+ * moves them (what they leave is colour 0), the arrows nudge them, Delete
+ * clears them, Escape lets go.
  */
 
-type Tool = 'pencil' | 'fill' | 'line' | 'rect' | 'picker';
+type Tool = 'pencil' | 'eraser' | 'fill' | 'line' | 'rect' | 'picker' | 'select';
 
 const state = loadState({
   tool: 'pencil' as Tool,
@@ -38,6 +42,13 @@ let clipboard: { columns: number; rows: number; tiles: Uint8Array[] } | undefine
 
 /** The block being drawn: tiles of the editor, their pixels while a stroke is in progress. */
 let stroke: { base: Uint8Array; pixels: Uint8Array; start: { x: number; y: number }; last: { x: number; y: number }; colour: number } | undefined;
+
+/** The select tool's rectangle, in block pixels (inclusive), if any. */
+let marquee: { x0: number; y0: number; x1: number; y1: number } | undefined;
+/** Pixels being moved: lifted from the marquee, the block without them, and how far they went. */
+let moving: { lifted: Uint8Array; hole: Uint8Array; width: number; height: number; dx: number; dy: number; grab: { x: number; y: number } } | undefined;
+/** The marquee being drawn (the press point). */
+let framing: { x: number; y: number } | undefined;
 
 const app = document.getElementById('app')!;
 const banner = new Banner();
@@ -129,11 +140,13 @@ function build(): void {
   app.textContent = '';
   tools = new Choice<Tool>([
     { value: 'pencil', label: 'Pencil', title: 'Draw pixels (B). Right button: pick a colour' },
-    { value: 'fill', label: 'Fill', title: 'Fill an area of one colour, within the tile (G)' },
+    { value: 'eraser', label: 'Eraser', title: 'Draw colour 0, the background, transparent in sprites (E)' },
+    { value: 'fill', label: 'Fill', title: 'Fill an area of one colour, across the tiles of the block (G)' },
     { value: 'line', label: 'Line', title: 'Draw a line (L)' },
     { value: 'rect', label: 'Rectangle', title: 'Draw a rectangle (R); Shift: filled' },
-    { value: 'picker', label: 'Picker', title: 'Pick a colour from the tile (I)' }
-  ], state.tool, tool => { state.tool = tool; save(); });
+    { value: 'picker', label: 'Picker', title: 'Pick a colour from the tile (I)' },
+    { value: 'select', label: 'Select', title: 'Frame pixels, then drag them, nudge them with the arrows, Delete clears them, Escape lets go (S)' }
+  ], state.tool, tool => { state.tool = tool; if (tool !== 'select') dropMarquee(); save(); });
 
   views = new Choice<number>([
     { value: 1, label: '1×1', title: 'Edit one tile' },
@@ -182,6 +195,7 @@ function build(): void {
     down: (p, event) => {
       const tile = sheet.tileAt(p);
       if (tile === undefined) return;
+      dropMarquee();
       if (event.shiftKey) {
         state.selection = { from: state.anchor, to: tile };
       } else {
@@ -284,7 +298,7 @@ function render(): void {
   sheet.render();
   fitEditor();
   const b = block();
-  const pixels = stroke ? stroke.pixels : blockPixels();
+  const pixels = moving ? movedPixels(moving) : stroke ? stroke.pixels : blockPixels();
   editor.image.data.fill(0);
   drawPixels(editor.image, pixels, b.width, b.height, 0, 0, colours);
   // Beyond the tile set: left transparent (the checkerboard shows).
@@ -311,6 +325,101 @@ function drawEditorOverlay(ctx: CanvasRenderingContext2D, zoom: number): void {
   }
   // Tile edges of a 2x2 block.
   grid(ctx, zoom, editor.width, editor.height, system.tileWidth, system.tileHeight, 'rgba(255,255,255,0.55)', 2);
+  const box = shownMarquee();
+  if (box) {
+    ctx.save();
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+    ctx.strokeRect(box.x0 * zoom + 1, box.y0 * zoom + 1, (box.x1 - box.x0 + 1) * zoom - 2, (box.y1 - box.y0 + 1) * zoom - 2);
+    ctx.lineDashOffset = 4;
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.strokeRect(box.x0 * zoom + 1, box.y0 * zoom + 1, (box.x1 - box.x0 + 1) * zoom - 2, (box.y1 - box.y0 + 1) * zoom - 2);
+    ctx.restore();
+  }
+}
+
+/** The marquee where it is drawn: moved along while its pixels are. */
+function shownMarquee(): { x0: number; y0: number; x1: number; y1: number } | undefined {
+  if (!marquee) return undefined;
+  const dx = moving?.dx ?? 0;
+  const dy = moving?.dy ?? 0;
+  return { x0: marquee.x0 + dx, y0: marquee.y0 + dy, x1: marquee.x1 + dx, y1: marquee.y1 + dy };
+}
+
+function dropMarquee(): void {
+  marquee = undefined;
+  moving = undefined;
+  framing = undefined;
+}
+
+/** The block with the marquee's pixels lifted (left colour 0) and put back moved by dx, dy (clipped to the block). */
+function movedPixels(m: NonNullable<typeof moving>): Uint8Array {
+  const b = block();
+  const out = m.hole.slice();
+  const box = marquee!;
+  for (let y = 0; y < m.height; y++) {
+    for (let x = 0; x < m.width; x++) {
+      const tx = box.x0 + x + m.dx;
+      const ty = box.y0 + y + m.dy;
+      if (tx < 0 || ty < 0 || tx >= b.width || ty >= b.height) continue;
+      out[ty * b.width + tx] = m.lifted[y * m.width + x];
+    }
+  }
+  return out;
+}
+
+function liftMarquee(grab: { x: number; y: number }): void {
+  const b = block();
+  const box = marquee!;
+  const width = box.x1 - box.x0 + 1;
+  const height = box.y1 - box.y0 + 1;
+  const base = blockPixels();
+  const lifted = new Uint8Array(width * height);
+  const hole = base.slice();
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = (box.y0 + y) * b.width + box.x0 + x;
+      lifted[y * width + x] = base[at];
+      hole[at] = 0;
+    }
+  }
+  moving = { lifted, hole, width, height, dx: 0, dy: 0, grab };
+}
+
+/** Moves the marquee's pixels by dx, dy now: one undo step. */
+function nudge(dx: number, dy: number): void {
+  if (!marquee) return;
+  liftMarquee({ x: 0, y: 0 });
+  moving!.dx = dx;
+  moving!.dy = dy;
+  finishMove('Nudge pixels');
+}
+
+function finishMove(label: string): void {
+  const m = moving;
+  moving = undefined;
+  if (!m || !marquee) return;
+  const b = block();
+  const next = movedPixels(m);
+  marquee = {
+    x0: clamp(marquee.x0 + m.dx, 0, b.width - 1), y0: clamp(marquee.y0 + m.dy, 0, b.height - 1),
+    x1: clamp(marquee.x1 + m.dx, 0, b.width - 1), y1: clamp(marquee.y1 + m.dy, 0, b.height - 1)
+  };
+  if (m.dx !== 0 || m.dy !== 0) {
+    commit(writeBlock(next), label + ' in tile ' + hex2(editTile()));
+  } else {
+    render();
+  }
+}
+
+/** Sets the marquee's pixels to colour 0: one undo step. */
+function clearMarquee(): void {
+  if (!marquee) return;
+  liftMarquee({ x: 0, y: 0 });
+  const hole = moving!.hole;
+  moving = undefined;
+  commit(writeBlock(hole), 'Clear pixels in tile ' + hex2(editTile()));
 }
 
 function editorHover(p: { x: number; y: number } | undefined): void {
@@ -342,16 +451,30 @@ function strokeDown(p: { x: number; y: number }, event: PointerEvent): void {
     updateColours();
     return;
   }
-  stroke = { base, pixels: base.slice(), start: p, last: p, colour: state.colour };
+  if (state.tool === 'select') {
+    const box = marquee;
+    if (box && p.x >= box.x0 && p.x <= box.x1 && p.y >= box.y0 && p.y <= box.y1) {
+      liftMarquee(p);
+    } else {
+      framing = p;
+      marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+    }
+    render();
+    return;
+  }
+  stroke = { base, pixels: base.slice(), start: p, last: p, colour: state.tool === 'eraser' ? 0 : state.colour };
   if (state.tool === 'fill') {
-    // Within the tile under the click only.
+    // Across the tiles of the block; the parts beyond the tile set stop it.
     const sys = system;
-    const ox = Math.floor(p.x / sys.tileWidth) * sys.tileWidth;
-    const oy = Math.floor(p.y / sys.tileHeight) * sys.tileHeight;
-    const tile = new Uint8Array(sys.tileWidth * sys.tileHeight);
-    for (let y = 0; y < sys.tileHeight; y++) for (let x = 0; x < sys.tileWidth; x++) tile[y * sys.tileWidth + x] = base[(oy + y) * b.width + ox + x];
-    floodFill(tile, sys.tileWidth, sys.tileHeight, p.x - ox, p.y - oy, state.colour);
-    for (let y = 0; y < sys.tileHeight; y++) for (let x = 0; x < sys.tileWidth; x++) stroke.pixels[(oy + y) * b.width + ox + x] = tile[y * sys.tileWidth + x];
+    const area = base.slice();
+    b.tiles.forEach((tile, i) => {
+      if (tile >= 0) return;
+      const ox = (i % b.size) * sys.tileWidth;
+      const oy = Math.floor(i / b.size) * sys.tileHeight;
+      for (let y = 0; y < sys.tileHeight; y++) for (let x = 0; x < sys.tileWidth; x++) area[(oy + y) * b.width + ox + x] = 255;
+    });
+    floodFill(area, b.width, b.height, p.x, p.y, state.colour);
+    for (let i = 0; i < area.length; i++) if (area[i] !== 255) stroke.pixels[i] = area[i];
   } else {
     plot(stroke.pixels, [[p.x, p.y]]);
   }
@@ -366,9 +489,20 @@ function plot(pixels: Uint8Array, points: Array<[number, number]>): void {
 }
 
 function strokeMove(p: { x: number; y: number }, event: PointerEvent): void {
-  if (!stroke) return;
   const q = { x: clamp(p.x, 0, editor.width - 1), y: clamp(p.y, 0, editor.height - 1) };
-  if (state.tool === 'pencil') {
+  if (framing) {
+    marquee = { x0: Math.min(framing.x, q.x), y0: Math.min(framing.y, q.y), x1: Math.max(framing.x, q.x), y1: Math.max(framing.y, q.y) };
+    editor.present();
+    return;
+  }
+  if (moving) {
+    moving.dx = p.x - moving.grab.x;
+    moving.dy = p.y - moving.grab.y;
+    render();
+    return;
+  }
+  if (!stroke) return;
+  if (state.tool === 'pencil' || state.tool === 'eraser') {
     plot(stroke.pixels, linePoints(stroke.last.x, stroke.last.y, q.x, q.y));
   } else if (state.tool === 'line') {
     stroke.pixels = stroke.base.slice();
@@ -382,6 +516,15 @@ function strokeMove(p: { x: number; y: number }, event: PointerEvent): void {
 }
 
 function strokeUp(): void {
+  if (framing) {
+    framing = undefined;
+    render();
+    return;
+  }
+  if (moving) {
+    finishMove('Move pixels');
+    return;
+  }
   if (!stroke) return;
   const done = stroke;
   stroke = undefined;
@@ -389,7 +532,7 @@ function strokeUp(): void {
     render();
     return;
   }
-  const labels: Record<Tool, string> = { pencil: 'Draw', fill: 'Fill', line: 'Line', rect: 'Rectangle', picker: 'Pick' };
+  const labels: Record<Tool, string> = { pencil: 'Draw', eraser: 'Erase', fill: 'Fill', line: 'Line', rect: 'Rectangle', picker: 'Pick', select: 'Move' };
   commit(writeBlock(done.pixels), labels[state.tool] + ' in tile ' + hex2(editTile()));
 }
 
@@ -491,10 +634,20 @@ function onKey(event: KeyboardEvent): void {
   if (ctrl && key === 'c') { copy(); event.preventDefault(); return; }
   if (ctrl && key === 'v') { paste(); event.preventDefault(); return; }
   if (ctrl || event.altKey) return;
-  const toolKeys: Record<string, Tool> = { b: 'pencil', p: 'pencil', g: 'fill', l: 'line', r: 'rect', i: 'picker' };
-  if (toolKeys[key]) {
+  const toolKeys: Record<string, Tool> = { b: 'pencil', p: 'pencil', e: 'eraser', g: 'fill', l: 'line', r: 'rect', i: 'picker', s: 'select' };
+  if (marquee && key === 'escape') {
+    dropMarquee();
+    render();
+  } else if (marquee && (key === 'delete' || key === 'backspace')) {
+    clearMarquee();
+  } else if (marquee && key.startsWith('arrow')) {
+    const step = event.shiftKey ? 8 : 1;
+    nudge(key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0, key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0);
+    event.preventDefault();
+  } else if (toolKeys[key]) {
     state.tool = toolKeys[key];
     tools.set(state.tool);
+    if (state.tool !== 'select') dropMarquee();
     save();
   } else if (key >= '1' && key <= String(colorsPerTile(system))) {
     state.colour = Number(key) - 1;
@@ -549,6 +702,16 @@ start((message: HostMessage) => {
       updatePaletteControls();
       render();
       break;
+    case 'selectTile': {
+      const tile = clamp(message.tile, 0, Math.max(0, (cache?.count ?? 1) - 1));
+      dropMarquee();
+      state.anchor = tile;
+      state.selection = { from: tile, to: tile };
+      save();
+      render();
+      status.show('Tile ' + hex2(tile) + ', from the metasprite');
+      break;
+    }
     case 'notice':
       status.show(message.text, message.level);
       break;

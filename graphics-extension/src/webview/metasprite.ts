@@ -1,4 +1,4 @@
-import { AnimationFrame, Metasprite, MetaspriteAnimation, MetaspriteAsset, MetaspriteTile } from '../shared/assets.js';
+import { AnimationFrame, Metasprite, MetaspriteAnimation, MetaspriteAsset, MetaspriteTile, framedMetasprite } from '../shared/assets.js';
 import { flipH, flipV } from '../shared/chr.js';
 import { HostMessage } from '../shared/protocol.js';
 import { GraphicsSystem, hex2 } from '../shared/system.js';
@@ -65,11 +65,17 @@ const flipHButton = button('Flip H', 'Mirror the selected tile left to right (H)
 const flipVButton = button('Flip V', 'Mirror the selected tile top to bottom (V)', () => toggleTile('flipV', 'Flip vertically'));
 const behindButton = button('Behind', 'Draw the selected tile behind the background\'s opaque pixels (B)', () => toggleTile('behind', 'Behind the background'));
 const deleteButton = button('Delete', 'Remove the selected tile (Delete; or right-click it)', () => deleteTile());
+const editTileButton = button('Edit tile', 'Draw the selected tile in the tile set editor, opened beside (or double-click the tile)', () => editSelectedTile());
 const spriteList = el('div', { className: 'list' });
 const spriteName = textInput('', 'name', value => renameSprite(value));
 const originX = el('input', { type: 'number', min: -999, max: 999, title: 'X of the origin, in the pixels of the drawing' });
 const originY = el('input', { type: 'number', min: -999, max: 999, title: 'Y of the origin' });
 const stats = el('div', { className: 'stats' });
+const hitboxBox = el('input', { type: 'checkbox', title: 'Give this metasprite a hitbox (exported as name_hitbox: x, y, width, height from the origin)' });
+const hitboxInputs = ['x', 'y', 'width', 'height'].map(field => el('input', {
+  type: 'number', min: field === 'width' || field === 'height' ? 1 : -128, max: field === 'width' || field === 'height' ? 255 : 127,
+  title: field === 'x' || field === 'y' ? 'Hitbox ' + field + ' from the origin' : 'Hitbox ' + field
+}));
 const animationList = el('div', { className: 'list' });
 const animationName = textInput('', 'name', value => renameAnimation(value));
 const loopBox = el('input', { type: 'checkbox' });
@@ -252,7 +258,7 @@ function build(): void {
     separator(),
     el('label', {}, 'Palette', palettes),
     separator(),
-    flipHButton, flipVButton, behindButton, deleteButton,
+    flipHButton, flipVButton, behindButton, deleteButton, editTileButton,
     separator(),
     live.element
   );
@@ -270,9 +276,28 @@ function build(): void {
       editSprite('Move the origin', s => { s.originX = x; s.originY = y; });
     });
   }
+  hitboxBox.addEventListener('change', () => {
+    editSprite(hitboxBox.checked ? 'Add a hitbox' : 'Remove the hitbox', s => {
+      if (!hitboxBox.checked) { delete s.hitbox; return; }
+      // Around the tiles, from the origin (or 8x8 at it).
+      const box = bounds([s]);
+      s.hitbox = s.tiles.length === 0 ? { x: -4, y: -8, width: 8, height: 8 }
+        : { x: box.minX, y: box.minY, width: Math.max(1, box.maxX - box.minX), height: Math.max(1, box.maxY - box.minY) };
+    });
+  });
+  for (const input of hitboxInputs) {
+    input.addEventListener('change', () => {
+      const [x, y, w, h] = hitboxInputs.map(i => Math.round(Number(i.value)));
+      if (![x, y, w, h].every(Number.isFinite)) return;
+      editSprite('Change the hitbox', s => {
+        s.hitbox = { x: clamp(x, -128, 127), y: clamp(y, -128, 127), width: clamp(w, 1, 255), height: clamp(h, 1, 255) };
+      });
+    });
+  }
   const props = el('div', { className: 'props' },
     el('span', { text: 'Name' }), spriteName, el('span'),
-    el('span', { text: 'Origin' }), el('span', { className: 'row' }, originX, originY), el('span'));
+    el('span', { text: 'Origin' }), el('span', { className: 'row' }, originX, originY), el('span'),
+    el('span', { text: 'Hitbox' }), el('span', { className: 'row' }, hitboxBox, ...hitboxInputs), el('span'));
   fields = new AssetFields(['prefix'], (field, value) => edit('Change ' + field, a => {
     const record = a as unknown as Record<string, unknown>;
     if (value || field === 'prefix') record[field] = value;
@@ -288,6 +313,7 @@ function build(): void {
   canvas.setZoom(state.zoom);
   canvas.frame.classList.add('checker');
   onPointer(canvas, { down: onDown, drag: onDrag, up: onUp, hover: onHover });
+  canvas.canvas.addEventListener('dblclick', () => editSelectedTile());
   const main = el('div', { className: 'main ms-main' }, canvas.frame, stats,
     el('div', {
       className: 'hint',
@@ -449,6 +475,16 @@ function renameSprite(value: string): void {
       }
     }
   });
+}
+
+/** Opens the tile set beside, on the selected tile, to draw it. */
+function editSelectedTile(): void {
+  const sprite = currentSprite();
+  if (!asset?.chr || !sprite || selected === undefined || !sprite.tiles[selected]) {
+    status.show(asset?.chr ? 'Select a tile of the metasprite first.' : 'The file names no tile set (chr).', 'error');
+    return;
+  }
+  post({ type: 'openFile', path: asset.chr, tile: sprite.tiles[selected].tile });
 }
 
 function editAnimation(label: string, change: (a: MetaspriteAnimation) => void): void {
@@ -734,6 +770,15 @@ function drawOverlay(ctx: CanvasRenderingContext2D, zoom: number): void {
     outline(ctx, zoom, tile.x - view.left, tile.y - view.top, sys.tileWidth, sys.tileHeight, accent(), 2);
   }
 
+  // The hitbox, from the origin.
+  if (sprite.hitbox) {
+    const hb = sprite.hitbox;
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    outline(ctx, zoom, sprite.originX + hb.x - view.left, sprite.originY + hb.y - view.top, hb.width, hb.height, 'rgba(80,255,120,0.9)', 1.5);
+    ctx.restore();
+  }
+
   // The origin: a cross.
   const ox = (sprite.originX - view.left) * zoom;
   const oy = (sprite.originY - view.top) * zoom;
@@ -798,6 +843,13 @@ function renderSelection(): void {
   setInputValue(spriteName, sprite?.name ?? '');
   spriteName.disabled = !sprite;
   if (document.activeElement !== originX) originX.value = sprite ? String(sprite.originX) : '';
+  hitboxBox.checked = !!sprite?.hitbox;
+  hitboxBox.disabled = !sprite;
+  const hb = sprite?.hitbox;
+  hitboxInputs.forEach((input, i) => {
+    input.disabled = !hb;
+    if (document.activeElement !== input) input.value = hb ? String([hb.x, hb.y, hb.width, hb.height][i]) : '';
+  });
   if (document.activeElement !== originY) originY.value = sprite ? String(sprite.originY) : '';
   originX.disabled = originY.disabled = !sprite;
 
@@ -807,6 +859,7 @@ function renderSelection(): void {
     b.setAttribute('aria-pressed', String(!!on));
   }
   deleteButton.disabled = !tile;
+  editTileButton.disabled = !tile || !asset?.chr;
   const palette = tile ? tile.palette : state.palette;
   paletteButtons.forEach((b, p) => {
     b.paint(paletteColours(sys, sources.palettes, sys.backgroundPaletteCount + p));
@@ -868,13 +921,37 @@ function renderAnimations(): void {
       save();
       renderPreview();
     };
+    const number = (field: 'dx' | 'dy', title: string) => {
+      const input = el('input', { type: 'number', min: -128, max: 127, value: String(frame[field] ?? 0), title, className: 'small' });
+      input.addEventListener('change', () => {
+        const value = clamp(Math.round(Number(input.value)) || 0, -128, 127);
+        editAnimation('Move a frame\'s metasprite', a => { if (value) a.frames[f][field] = value; else delete a.frames[f][field]; });
+      });
+      return input;
+    };
+    const toggle = (field: 'flipH' | 'flipV', label: string, title: string) => {
+      const b = button(label, title, () => editAnimation('Mirror a frame', a => {
+        if (a.frames[f][field]) delete a.frames[f][field]; else a.frames[f][field] = true;
+      }));
+      b.setAttribute('aria-pressed', String(!!frame[field]));
+      b.classList.toggle('pressed', !!frame[field]);
+      return b;
+    };
+    const paletteChoice = selectBox([{ value: -1, label: 'own' }, ...[0, 1, 2, 3].map(p => ({ value: p, label: 'pal ' + p }))],
+      frame.palette ?? -1, value => editAnimation('Recolour a frame', a => {
+        if (value < 0) delete a.frames[f].palette; else a.frames[f].palette = value;
+      }), 'Every tile of the frame in this sprite palette (own: as drawn)');
     const up = button('↑', 'Earlier', move(f - 1));
     const down = button('↓', 'Later', move(f + 1));
     up.disabled = f === 0;
     down.disabled = f === animation.frames.length - 1;
     framesBox.append(el('div', { className: 'frame-row' + (f === state.frame ? ' current' : '') },
       el('span', { className: 'index', text: String(f), title: 'Show this frame in the preview', onclick: () => { stop(); state.frame = f; save(); renderAnimations(); } }),
-      sprite, duration, up, down,
+      sprite, duration,
+      number('dx', 'Moved right of the origin (-128..127)'), number('dy', 'Moved down (-128..127)'),
+      toggle('flipH', '↔', 'Mirror the whole metasprite left to right about the origin'),
+      toggle('flipV', '↕', 'Mirror it top to bottom'),
+      paletteChoice, up, down,
       button('✕', 'Remove this frame', () => {
         editAnimation('Remove a frame', a => { a.frames.splice(f, 1); });
       })));
@@ -885,9 +962,11 @@ function renderAnimations(): void {
   renderPreview();
 }
 
+/** The metasprite a frame shows, as it shows it (moved, mirrored, recoloured). */
 function frameSprite(animation: MetaspriteAnimation, f: number): Metasprite | undefined {
   const frame = animation.frames[f];
-  return frame ? asset?.metasprites.find(m => key(m.name) === key(frame.metasprite)) : undefined;
+  const sprite = frame ? asset?.metasprites.find(m => key(m.name) === key(frame.metasprite)) : undefined;
+  return sprite && system ? framedMetasprite(sprite, frame, system.tileWidth, system.tileHeight) : sprite;
 }
 
 /** The preview: the current frame, the previous one faintly under it; the box holds every frame, origin fixed. */

@@ -20,6 +20,9 @@ namespace WinASM65.Graphics.Assets
         public string Prefix { get; set; } = string.Empty;
         public List<PaletteEntry> Palettes { get; set; } = new List<PaletteEntry>();
 
+        /// <summary>Colours that turn round (water, lights): none if null.</summary>
+        public List<PaletteCycle> Cycles { get; set; }
+
         /// <summary>
         /// The palettes of a system all set to one colour, named <c>bg0</c>.. and
         /// <c>sprite0</c>..: the starting point of a new file and of an import.
@@ -107,6 +110,22 @@ namespace WinASM65.Graphics.Assets
                 for (int c = 0; c < entry.Colors.Count; c++)
                     check.Range(at + ".colors[" + c + "]", entry.Colors[c], 0, system.MasterPalette.Count - 1, "colour");
             }
+            HashSet<string> cycleNames = new HashSet<string>();
+            for (int k = 0; Cycles != null && k < Cycles.Count; k++)
+            {
+                string at = "$.cycles[" + k + "]";
+                PaletteCycle cycle = Cycles[k];
+                if (cycle == null)
+                {
+                    check.Error(at, "missing cycle");
+                    continue;
+                }
+                check.Name(at + ".name", cycle.Name, cycleNames, "cycle");
+                check.Range(at + ".palette", cycle.Palette, 0, Palettes.Count - 1, "palette");
+                check.Range(at + ".first", cycle.First, 0, system.ColorsPerPalette - 1, "colour");
+                check.Range(at + ".last", cycle.Last, cycle.First + 1, system.ColorsPerPalette - 1, "colour after first");
+                check.Range(at + ".frames", cycle.Frames, 1, 255, "frames");
+            }
             return check.Diagnostics;
         }
     }
@@ -116,5 +135,24 @@ namespace WinASM65.Graphics.Assets
     {
         public string Name { get; set; }
         public List<int> Colors { get; set; } = new List<int>();
+    }
+
+    /// <summary>
+    /// Colours <c>first</c> to <c>last</c> of a palette turned round by one every
+    /// <c>frames</c> video frames: each takes the colour of the one before it,
+    /// the first that of the last.
+    /// </summary>
+    public sealed class PaletteCycle
+    {
+        public string Name { get; set; }
+
+        /// <summary>The palette, its index in the file.</summary>
+        public int Palette { get; set; }
+
+        public int First { get; set; } = 1;
+        public int Last { get; set; } = 3;
+
+        /// <summary>Video frames between two steps, 1 to 255.</summary>
+        public int Frames { get; set; } = 8;
     }
 }

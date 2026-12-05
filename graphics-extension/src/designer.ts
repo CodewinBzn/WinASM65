@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import { AssetDiagnostic, AssetKind } from './shared/assets';
 import { formatAsset } from './shared/json';
-import { GraphicsSystem, NES_FALLBACK } from './shared/system';
+import * as fs from 'fs';
+import * as path from 'path';
+import { GraphicsSystem, NES_FALLBACK, masterPaletteFromPal } from './shared/system';
 import { DesignerClient } from './server';
 
 export interface ExportResult {
@@ -19,8 +21,29 @@ export class Designer {
 
   constructor(readonly client: DesignerClient, private readonly log: vscode.OutputChannel) {}
 
-  /** The machine an asset is drawn for, asked once per id. */
-  system(id = 'nes'): Promise<{ system: GraphicsSystem; note?: string }> {
+  /**
+   * The machine an asset is drawn for, asked once per id; its colours replaced
+   * by the palette file of the setting winasm65Graphics.masterPaletteFile, when
+   * one is set (read each time, so a new file shows in editors opened after).
+   */
+  async system(id = 'nes'): Promise<{ system: GraphicsSystem; note?: string }> {
+    const described = await this.describedSystem(id);
+    const setting = vscode.workspace.getConfiguration('winasm65Graphics').get<string>('masterPaletteFile', '').trim();
+    if (!setting) return described;
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const file = path.isAbsolute(setting) || !folder ? setting : path.join(folder, setting);
+    try {
+      const colours = masterPaletteFromPal(fs.readFileSync(file), described.system.masterPalette.length);
+      if (!colours) {
+        return { ...described, note: 'winasm65Graphics.masterPaletteFile: ' + file + ' holds fewer than ' + described.system.masterPalette.length + ' colours' };
+      }
+      return { system: { ...described.system, masterPalette: colours }, note: described.note };
+    } catch (error) {
+      return { ...described, note: 'winasm65Graphics.masterPaletteFile: ' + (error instanceof Error ? error.message : String(error)) };
+    }
+  }
+
+  private describedSystem(id: string): Promise<{ system: GraphicsSystem; note?: string }> {
     const key = id.toLowerCase();
     let found = this.systems.get(key);
     if (!found) {

@@ -167,17 +167,19 @@ namespace WinASM65.Graphics.Rendering
                 throw new ArgumentException("no animation named '" + animation + "'", nameof(animation));
             if (frame < 0 || frame >= found.Frames.Count)
                 throw new ArgumentOutOfRangeException(nameof(frame), "animation '" + animation + "' has " + found.Frames.Count + " frames");
+            IGraphicsSystem system = SystemOf(asset.System);
             List<Metasprite> all = new List<Metasprite>();
             foreach (AnimationFrame f in found.Frames)
             {
                 int index = asset.IndexOf(f.Metasprite);
                 if (index >= 0)
-                    all.Add(asset.Metasprites[index]);
+                    all.Add(MetaspriteAsset.Framed(asset.Metasprites[index], f, system.TileWidth, system.TileHeight));
             }
-            int shown = asset.IndexOf(found.Frames[frame].Metasprite);
+            AnimationFrame current = found.Frames[frame];
+            int shown = asset.IndexOf(current.Metasprite);
             if (shown < 0)
                 throw new ArgumentException("frame " + frame + " names no metasprite of the file");
-            return DrawSprites(asset, all, asset.Metasprites[shown], chr, palettes, scale, markOrigin);
+            return DrawSprites(asset, all, MetaspriteAsset.Framed(asset.Metasprites[shown], current, system.TileWidth, system.TileHeight), chr, palettes, scale, markOrigin);
         }
 
         #endregion

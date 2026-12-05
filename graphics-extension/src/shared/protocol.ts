@@ -47,7 +47,8 @@ export type HostMessage =
   /** A one-line message for the status area. */
   | { type: 'notice'; text: string; level: 'info' | 'error' }
   /** The Live toggle: whether it can be used (a WinASM65 debug session runs), whether it is on, and its tooltip. */
-  | { type: 'live'; state: LiveState };
+  | { type: 'live'; state: LiveState }
+  | { type: 'selectTile'; tile: number };
 
 /** What the Live toggle of an editor shows. */
 export interface LiveState {
@@ -71,7 +72,7 @@ export type WebviewMessage =
   /** Ask the host to let the user choose a file for a field of the asset (`chr`, `palettes`). */
   | { type: 'chooseFile'; field: 'chr' | 'palettes' }
   /** Open a file the asset names, in its own editor. */
-  | { type: 'openFile'; path: string }
+  | { type: 'openFile'; path: string; tile?: number }
   /** Open the asset as text. */
   | { type: 'openAsText' }
   /** Turn the Live preview on or off. */

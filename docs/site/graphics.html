@@ -59,19 +59,19 @@
     <h3 id="palettes">Palettes</h3>
     <figure class="shot">
       <a href="img/designer-palettes.png"><img src="img/designer-palettes.png" alt="The Palettes editor on game.pal.json: four background palettes named text, sky, moon and unused, four sprite palettes named ship, shot, rock and burst, each of four swatches with its hexadecimal colour; a ≠ mark on the colour 0 of the palettes that differ from the universal background colour; the NES master palette of 64 colours on the right, with $0D and the repeated blacks crossed out"></a>
-      <figcaption>Choose a colour of a palette, then a colour of the master palette. Colour 0 of every palette is drawn as the universal background colour, as the hardware does: a ≠ marks the ones that differ, and <em>Share colour 0</em> sets them all. Colours that repeat black, or <code>$0D</code>, which some televisions take for a sync signal, are crossed out.</figcaption>
+      <figcaption>Choose a colour of a palette, then a colour of the master palette. Colour 0 of every palette is drawn as the universal background colour, as the hardware does: a ≠ marks the ones that differ, and <em>Share colour 0</em> sets them all. Colours that repeat black, or <code>$0D</code>, which some televisions take for a sync signal, are crossed out. <em>+ Cycle</em> makes colours of a palette turn round (water, lights): colours first to last, one step every so many frames, previewed with <em>Play cycles</em> and exported as <code>palette_cycles</code>, a row <code>.byte offset, count, frames</code> per cycle (the offset of its first colour in palette RAM), with <code>CYCLE_name</code> and <code>PALETTE_CYCLE_COUNT</code>.</figcaption>
     </figure>
 
     <h3 id="tiles">Tile Set</h3>
     <figure class="shot">
       <a href="img/designer-tiles.png"><img src="img/designer-tiles.png" alt="The Tile Set editor on tiles.chr: the sheet of tiles on the left (the ship, the shot, two stars, the rock and the rock turned, two bursts, the heart, the moon and dust, then the digits and letters), the ship's four tiles selected as a 2x2 block and drawn big on the right in white and two blues, the colours of the sprite palette ship of gfx/game.pal.json chosen in the toolbar; tools Pencil, Fill, Line, Rectangle, Picker, Copy, Paste, Flip H, Flip V, Rotate, Clear and Import PNG"></a>
-      <figcaption>The sheet on the left, the selected tile (or 2×2 block) drawn big on the right, with pencil, fill, line, rectangle and picker. Tiles hold colour numbers, not colours: they are shown in any palette of a palette file, here the ship's. <em>Import PNG…</em> appends a picture's tiles.</figcaption>
+      <figcaption>The sheet on the left, the selected tile (or 2×2 block) drawn big on the right, with pencil, eraser (E), fill (across the tiles of a 2×2 block), line, rectangle, picker and select (S: frame pixels, drag them or nudge them with the arrows, Delete clears them, Escape lets go). Tiles hold colour numbers, not colours: they are shown in any palette of a palette file, here the ship's. <em>Import PNG…</em> appends a picture's tiles.</figcaption>
     </figure>
 
     <h3 id="metasprites">Metasprites and animations</h3>
     <figure class="shot">
       <a href="img/designer-metasprites.png"><img src="img/designer-metasprites.png" alt="The Metasprites editor on objects.msprite.json: the list of seven metasprites on the left (ship, shot, rock, rock turned, burst, burst wide and heart) with the ship selected, its prefix spr_, tile set ../chr/tiles.chr and palettes game.pal.json; the ship's four sprites in the middle with the magenta origin cross; statistics: 4 tiles, max 2 on one scanline (limit 8), size 17x17 px; on the right the tile sheet and the animation rock, two frames rock and rock turned of 12 frames each, looping, with Play and onion skin"></a>
-      <figcaption>A metasprite is placed tile by tile around an origin (the magenta cross), each tile with its sprite palette and flips. Under the drawing, the most sprites on one scanline against the system's limit (8 on the NES). An animation is a list of metasprites and durations in video frames, played at 60 frames a second with an onion skin.</figcaption>
+      <figcaption>A metasprite is placed tile by tile around an origin (the magenta cross), each tile with its sprite palette and flips. Under the drawing, the most sprites on one scanline against the system's limit (8 on the NES). An animation is a list of metasprites and durations in video frames, played at 60 frames a second with an onion skin. A frame can also move its metasprite (dx, dy), mirror it about the origin (↔, ↕) or show it in another sprite palette; the export then adds a table <code>name_anim_fx</code> of <code>.byte dx, dy, flags</code> per frame (flags as OAM attributes: bit 7 flip V, bit 6 flip H, bit 4 set when bits 0-1 give the palette). <em>Edit tile</em> (or a double-click on a tile) opens the tile set beside, on that tile, to draw it. A metasprite can have a hitbox (green, dashed), exported as <code>name_hitbox: .byte x, y, width, height</code> from the origin.</figcaption>
     </figure>
 
     <h3 id="screens">Screens</h3>
@@ -145,6 +145,7 @@
       <tbody>
         <tr><td><code>winasm65Graphics.designerPath</code></td><td><em>empty</em></td><td>The WinASM65.Designer executable (or <code>.dll</code>, run with <code>dotnet</code>); empty: the copy shipped with the extension.</td></tr>
         <tr><td><code>winasm65Graphics.exportOnSave</code></td><td><code>true</code></td><td>Export an asset when it is saved, and report its problems.</td></tr>
+        <tr><td><code>winasm65Graphics.masterPaletteFile</code></td><td><code>""</code></td><td>An emulator palette file (<code>.pal</code>, 64 RGB triplets), absolute or relative to the workspace folder, whose colours the editors show instead of the built-in NES ones. Assets keep colour numbers; hover pictures keep the built-in colours.</td></tr>
         <tr><td><code>winasm65Graphics.hoverPictures</code></td><td><code>true</code></td><td>Pictures when hovering exported labels and <code>.incbin</code>/<code>.include</code> lines.</td></tr>
       </tbody>
     </table>
