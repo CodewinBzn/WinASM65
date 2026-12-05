@@ -1,7 +1,7 @@
 {
   "name": "winasm65",
   "displayName": "WinASM65",
-  "description": "6502 assembly for WinASM65 projects: build, debug in any emulator with a WinASM65 bridge (Mesen2 included) with source breakpoints, live diagnostics.",
+  "description": "6502 assembly for WinASM65 projects: build, debug in any emulator with a WinASM65 bridge (Mesen2 and MesenCE built in, VICE or others through a custom bridge) with source breakpoints, live diagnostics.",
   "icon": "images/icon.png",
   "version": "0.4.5",
   "publisher": "codewinbzn",
@@ -21,7 +21,9 @@
     "6502",
     "nes",
     "assembly",
+    "c64",
     "mesen",
+    "vice",
     "emulator",
     "retro"
   ],

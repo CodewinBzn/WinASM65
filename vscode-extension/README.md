@@ -2,7 +2,7 @@
 
 6502 assembly for [WinASM65](https://github.com/CodewinBzn/WinASM65) projects.
 
-- **Debug on Mesen2.** Press F5 in a folder that has a project configuration. The project is built, Mesen2 starts with the WinASM65 bridge, and you debug in your `.nas` / `.asm` sources:
+- **Debug in any emulator.** Press F5 in a folder that has a project configuration. The project is built, the emulator the configuration names starts with its WinASM65 bridge, and you debug in your `.nas` / `.asm` sources. Mesen2 and MesenCE are built in; any other emulator (VICE for the C64, say) works through a custom adapter and a bridge script:
   - breakpoints in the gutter
   - continue, step over (steps over `JSR` calls), step into, step out and pause
   - registers, flags and the zero page in the Variables view
@@ -21,10 +21,27 @@
 
 ## Requirements
 
-- **Mesen2 2.1.1.** Set its path in one of these places:
+- **An emulator with a WinASM65 bridge.** Set its path in one of these places:
   - `Emulator.Path` in `config.json`
   - `"emulatorPath"` in `launch.json`
   - the `winasm65.emulatorPath` setting
+
+  `Emulator.Name` chooses the adapter: `mesen2` and `mesence` are built in; any other name is a custom emulator, started with `Emulator.Arguments` (`{rom}`, `{script}` and `{port}` are replaced) and its own `Emulator.Bridge` script:
+
+  ```json
+  "Emulator": {
+    "Name": "vice",
+    "Path": "C:\\Emulators\\VICE\\bin\\x64sc.exe",
+    "Bridge": "bridges/my_vice_bridge.lua",
+    "Arguments": "-autostart {rom}"
+  }
+  ```
+
+  A bridge answers the WinASM65 line protocol on a TCP port and reports what the emulator can do; the debugger adapts to it. See the documentation's *Emulator bridges* page.
+
+### With Mesen2
+
+- **Mesen2 2.1.1** is the emulator the NES examples are tested with.
 - **Single instance.** Mesen2 runs as a single instance, so close any open Mesen2 window before you debug.
 - **Mesen2 settings.** The first launch writes the `settings.json` entries the bridge needs to open a socket.
 
@@ -34,13 +51,13 @@
 {
   "type": "winasm65",
   "request": "launch",
-  "name": "Debug on Mesen2",
+  "name": "Debug WinASM65 project",
   "config": "${workspaceFolder}/config.json",
   "stopOnEntry": false
 }
 ```
 
-To use a Mesen2 that is already running the bridge, use `"request": "attach"` with its `"port"`.
+To use an emulator that is already running its bridge, use `"request": "attach"` with its `"port"`.
 
 ## Banks
 

@@ -39,7 +39,7 @@ dotnet run --project WinASM65.Monitor -- --tui --emulator-path "C:\...\Mesen.exe
 ## VS Code
 
 `vscode-extension/` is a VS Code extension for WinASM65 projects:
-- Press F5 to build the project, start the emulator `config.json` names (Mesen2 2.1.1 for the NES examples), and debug in the sources: breakpoints, step, registers, and the Memory panel, whose views (RAM, and on the NES the palettes, nametables, OAM and tiles) come from the machine.
+- Press F5 to build the project, start the emulator `config.json` names (any emulator with a WinASM65 bridge: Mesen2 and MesenCE are built in, others such as VICE plug in through a custom adapter and bridge script; the NES examples use Mesen2 2.1.1), and debug in the sources: breakpoints, step, registers, and the Memory panel, whose views (RAM, and on the NES the palettes, nametables, OAM and tiles) come from the machine.
 - Errors are reported as you type; hovers describe instructions and names, with their cycles.
 - A build task fills the Problems panel.
 - Sources get syntax highlighting.
