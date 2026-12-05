@@ -35,7 +35,7 @@
     <ul>
       <li><strong>WinASM65.Graphics</strong>, a .NET library with no reference to the assembler: the asset files, the graphics of each system (<code>IGraphicsSystem</code>; <code>NesGraphics</code> today), the exporter, a renderer to PNG and a PNG importer.</li>
       <li><strong>WinASM65.Designer</strong>, its program. <code>WinASM65.Designer export gfx</code> exports every asset of a folder, <code>render</code> draws one to a PNG, <code>import</code> turns a picture into assets, <code>systems</code> describes the systems. With <code>--server</code> it answers JSON-RPC on its standard input and output (<code>describe</code>, <code>load</code>, <code>validate</code>, <code>format</code>, <code>export</code>, <code>render</code>, <code>import</code>).</li>
-      <li><strong>The extension</strong> “WinASM65 Graphics Designer” (<code>codewinbzn.winasm65-graphics-designer</code>), which depends on the WinASM65 extension for the <code>winasm65</code> language and debugger. It opens each asset in its own editor, runs the designer server, exports on save, adds the hover pictures and the live preview.</li>
+      <li><strong>The extension</strong> “WinASM65 NES Graphics Workbench by CodewinBzn” (<code>codewinbzn.winasm65-nes-graphics-workbench</code>), which depends on the WinASM65 extension for the <code>winasm65</code> language and debugger. It opens each asset in its own editor, runs the designer server, exports on save, adds the hover pictures and the live preview.</li>
     </ul>
     <p>The same operations are tools of the <a href="ai.html">MCP server</a> (<code>render_asset</code>, <code>edit_tiles</code>, <code>import_png</code>, <code>export_assets</code>…), so an AI assistant can draw with them too.</p>
 

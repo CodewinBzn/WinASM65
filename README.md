@@ -81,7 +81,7 @@ dotnet run --project WinASM65.Designer -- export example_rock_patrol/gfx
 cd graphics-extension
 npm install
 npm run package        # publishes WinASM65.Designer into bin/ and builds the .vsix
-code --install-extension winasm65-graphics-designer-win32-x64-0.2.0.vsix
+code --install-extension winasm65-nes-graphics-workbench-win32-x64-0.2.1.vsix
 ```
 
 ------------------------------

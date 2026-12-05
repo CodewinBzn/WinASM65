@@ -23,7 +23,7 @@ export async function run(): Promise<void> {
   const file = (name: string) => vscode.Uri.file(path.join(folder.uri.fsPath, name));
 
   assert.ok(vscode.extensions.getExtension('codewinbzn.winasm65'), 'the WinASM65 extension it depends on is there');
-  const extension = vscode.extensions.getExtension<GraphicsApi>('codewinbzn.winasm65-graphics-designer');
+  const extension = vscode.extensions.getExtension<GraphicsApi>('codewinbzn.winasm65-nes-graphics-workbench');
   assert.ok(extension, 'the extension is loaded');
   const api = await extension.activate();
 
