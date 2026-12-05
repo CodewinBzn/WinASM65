@@ -392,3 +392,6 @@ WinASM65_UnitTest/*
 test_suite.asm
 # Local tooling
 .kilo/
+
+# Local developer tools (not published)
+/tools/
