@@ -23,9 +23,11 @@ build.ps1      WinASM65 -> build\c64asm.prg, then build\c64asm.d64 with the
 run.ps1        VICE, autostarting the D64
 ```
 
-`config.json` names the VICE executable in its `Emulator` section; `c1541.exe`
-is taken from the same folder. `WINASM65_EXE` can name the assembler when it
-is not on the PATH.
+Set `VICE_PATH` to your local `x64sc.exe` before running `build.ps1` or
+`run.ps1`; `c1541.exe` is taken from the same folder. For VS Code debugging,
+set the user setting `winasm65.emulatorPath` to that executable. Keep local
+executable paths out of the tracked `config.json`. `WINASM65_EXE` can name the
+assembler when it is not on the PATH.
 
 ## The editor
 

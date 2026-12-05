@@ -4,7 +4,15 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 New-Item -ItemType Directory -Force build | Out-Null
 
-$vice = (Get-Content config.json | ConvertFrom-Json).Emulator.Path | Split-Path
+$vicePath = $env:VICE_PATH
+if ([string]::IsNullOrWhiteSpace($vicePath)) {
+    $viceCommand = Get-Command x64sc.exe -ErrorAction SilentlyContinue
+    if ($viceCommand) { $vicePath = $viceCommand.Source }
+}
+if ([string]::IsNullOrWhiteSpace($vicePath) -or -not (Test-Path -LiteralPath $vicePath)) {
+    throw 'Set VICE_PATH to the full path of x64sc.exe, or add x64sc.exe to PATH.'
+}
+$vice = Split-Path -Parent $vicePath
 $c1541 = Join-Path $vice 'c1541.exe'
 if (-not (Test-Path $c1541)) { throw "c1541 not found beside the emulator: $c1541" }
 

@@ -10,6 +10,14 @@
 -- absence would suggest the bridge is written when it does not work.
 
 local report = {}
+local scriptFolder
+
+local function script_data_path(name)
+  if scriptFolder and scriptFolder ~= "" and scriptFolder ~= "nil" then
+    return scriptFolder .. "/" .. name
+  end
+  return name
+end
 
 local function note(key, value)
   local line = key .. " = " .. tostring(value)
@@ -56,12 +64,12 @@ probe("io_available", function()
 end)
 probe("os_available", function() return type(os) end)
 probe("require_callable", function() return type(require) end)
+scriptFolder = probe("script_folder", function() return tostring(emu.getScriptDataFolder()) end)
 probe("io_open_result", function()
-  local f, err = io.open("spike-m0-io.txt", "w")
+  local f, err = io.open(script_data_path("spike-m0-io.txt"), "w")
   if f then f:close() return "WRITING ALLOWED" end
   return "REFUSED: " .. tostring(err)
 end)
-probe("script_folder", function() return tostring(emu.getScriptDataFolder()) end)
 
 -- 3. LuaSocket, the gateway. Without it the whole protocol falls.
 for _, name in ipairs({ "socket.core", "socket", "socket.http" }) do
@@ -135,7 +143,7 @@ note("emu_getState", type(emu and emu.getState))
 note("emu_setState", type(emu and emu.setState))
 
 -- Report to disk.
-local path = "spike-m0-rapport.txt"
+local path = script_data_path("spike-m0-rapport.txt")
 local file, err = io.open(path, "w")
 if file then
   file:write(table.concat(report, "\n"))
