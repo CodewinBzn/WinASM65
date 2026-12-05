@@ -39,6 +39,12 @@ namespace WinASM65.Projects
         /// </summary>
         public string SideFileDirectory { get; set; }
 
+        /// <summary>
+        /// Unsaved source buffers to use instead of disk while assembling this
+        /// project. Keys are source paths, including included files.
+        /// </summary>
+        public IDictionary<string, string> SourceOverrides { get; set; }
+
         /// <summary>Overrides the configuration's system, as <c>-t</c> does.</summary>
         public string System { get; set; }
 
@@ -249,6 +255,7 @@ namespace WinASM65.Projects
         private readonly IAssemblerFactory _assemblerFactory;
         private readonly IBinaryCombiner _binaryCombiner;
         private readonly IExecutablePublisher _publisher;
+        private IReadOnlyList<ProjectUnitResult> _builtUnits;
 
         private ProjectSession(ConfigFile configuration, string baseDirectory,
             IConfigurationReader configurationReader, IAssemblerFactory assemblerFactory,
@@ -261,6 +268,7 @@ namespace WinASM65.Projects
             _binaryCombiner = binaryCombiner ?? new BinaryCombiner();
             _publisher = publisher ?? new ExecutablePublisher();
             ProjectSymbols = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            _builtUnits = new List<ProjectUnitResult>();
         }
 
         /// <summary>The configuration as it was read.</summary>
@@ -421,6 +429,7 @@ namespace WinASM65.Projects
                         ListingService = options.CaptureListing ? new InMemoryListingService() : null,
                         DefaultOrigin = target.LoadAddress,
                         SideFileDirectory = sideFiles,
+                        SourceOverrides = options.SourceOverrides,
 
                         // The one place a name may legitimately be unknown while a
                         // source is being read: this file is one unit of a build and a
@@ -542,7 +551,8 @@ namespace WinASM65.Projects
             catch (ArgumentException)
             {
             }
-            foreach (KeyValuePair<string, long> pair in ProjectSymbols)
+            IDictionary<string, long> listingSymbols = SymbolsForListing(name);
+            foreach (KeyValuePair<string, long> pair in listingSymbols)
                 predefined[pair.Key] = pair.Value;
 
             IAssembler assembler = _assemblerFactory.Create(new AssemblerOptions
@@ -665,6 +675,41 @@ namespace WinASM65.Projects
                 }
             }
             ProjectSymbols = merged;
+            _builtUnits = new List<ProjectUnitResult>(units);
+        }
+
+        private IDictionary<string, long> SymbolsForListing(string sourceName)
+        {
+            string sourcePath = Resolve(sourceName);
+            ProjectUnitResult sourceUnit = null;
+            for (int i = 0; i < _builtUnits.Count; i++)
+            {
+                if (string.Equals(_builtUnits[i].SourceFile, sourcePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    sourceUnit = _builtUnits[i];
+                    break;
+                }
+            }
+
+            if (sourceUnit == null)
+                return ProjectSymbols;
+
+            Dictionary<string, long> symbols = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            for (int dependencyIndex = 0; dependencyIndex < sourceUnit.Dependencies.Count; dependencyIndex++)
+            {
+                string dependency = sourceUnit.Dependencies[dependencyIndex];
+                for (int unitIndex = 0; unitIndex < _builtUnits.Count; unitIndex++)
+                {
+                    ProjectUnitResult provider = _builtUnits[unitIndex];
+                    if (!string.Equals(provider.SourceFile, dependency, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    foreach (KeyValuePair<string, long> pair in provider.Symbols)
+                        symbols[pair.Key] = pair.Value;
+                    break;
+                }
+            }
+            return symbols;
         }
 
         private bool TryBuildMemoryMap(out MemoryMap map, out IReadOnlyList<Diagnostic> errors)

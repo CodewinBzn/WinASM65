@@ -150,6 +150,29 @@ namespace WinASM65.Tooling.Tests
         }
 
         [TestMethod]
+        public void ANameFromAUnitWithoutADependencyIsUndefinedWhileTyping()
+        {
+            using (Harness h = new Harness())
+            {
+                string main = h.Write("main.asm", ".org $8000\n  rts\n");
+                h.Write("lib.asm", ".org $9000\nhelper:\n  rts\n");
+                h.Write("config.json", "{ \"Input\": [ { \"FileName\": \"lib.asm\", \"Dependencies\": [] },"
+                    + " { \"FileName\": \"main.asm\", \"Dependencies\": [] } ],"
+                    + " \"Output\": { \"ObjectFile\": \"out.bin\", \"Files\": [ { \"FileName\": \"main.o\" } ] } }");
+
+                h.Open(main);
+                Assert.AreEqual(0, h.Diagnostics(main).Count, "the initial project build is valid");
+
+                h.Change(main, ".org $8000\n  jsr helper\n  rts\n");
+                JsonArray diagnostics = h.Diagnostics(main);
+
+                Assert.AreEqual(1, diagnostics.Count);
+                StringAssert.Contains((string)diagnostics[0]["message"], "Undefined symbol: helper");
+                Assert.AreEqual(1, (int)diagnostics[0]["range"]["start"]["line"]);
+            }
+        }
+
+        [TestMethod]
         public void AnErrorInAnIncludedFileIsReportedOnThatFile()
         {
             using (Harness h = new Harness())
@@ -361,6 +384,64 @@ namespace WinASM65.Tooling.Tests
                 h.Open(main);
                 JsonArray mine = Listing(h, main);
                 Assert.AreEqual(0xC000, (int)mine[0]["address"]);
+            }
+        }
+
+        [TestMethod]
+        public void AnUnsavedIncludeIsRelistedAndResolvesSymbolsInItsUnit()
+        {
+            using (Harness h = new Harness())
+            {
+                string main = h.Write("main.asm",
+                    ".org $8000\n  .include \"inc.asm\"\nhelper:\n  rts\n");
+                string include = h.Write("inc.asm", "  lda #<helper\n");
+                h.Write("config.json", "{ \"Input\": [ { \"FileName\": \"main.asm\", \"Dependencies\": [] } ],"
+                    + " \"Output\": { \"ObjectFile\": \"out.bin\", \"Files\": [ { \"FileName\": \"main.o\" } ] } }");
+
+                h.Open(main);
+                Assert.AreEqual(0, h.Diagnostics(main).Count);
+                h.Open(include);
+                JsonArray openedIncludeDiagnostics = h.Diagnostics(include);
+                Assert.AreEqual(0, openedIncludeDiagnostics.Count, openedIncludeDiagnostics.ToJsonString());
+
+                h.Change(include, "  lda #<helper + 1\n");
+                JsonArray changedIncludeDiagnostics = h.Diagnostics(include);
+                Assert.AreEqual(0, changedIncludeDiagnostics.Count, changedIncludeDiagnostics.ToJsonString());
+
+                JsonArray rows = Listing(h, include);
+                Assert.AreEqual(1, rows.Count);
+                Assert.AreEqual(0x8000, (int)rows[0]["address"]);
+                Assert.AreEqual("A9 03", (string)rows[0]["bytes"],
+                    "the updated include is assembled with helper from its containing unit");
+            }
+        }
+
+        [TestMethod]
+        public void AnIncludedFileUsesProjectJsonWithAnyName()
+        {
+            foreach (string configurationName in new[] { "game.json", "iron-shot.project.json" })
+            {
+                using (Harness h = new Harness())
+                {
+                    string main = h.Write("prg_0.asm",
+                        ".org $8000\nhelper = $2A\n.include \"enemies.asm\"\nrts\n");
+                    h.Write("enemies.asm", ".include \"levels.asm\"\n");
+                    string levels = h.Write("levels.asm", "  lda #helper\n  sta $10\n");
+                    h.Write(configurationName, "{ \"Input\": [ { \"FileName\": \"prg_0.asm\", \"Dependencies\": [] } ],"
+                        + " \"Output\": { \"ObjectFile\": \"out.bin\", \"Files\": [ { \"FileName\": \"prg_0.o\" } ] } }");
+
+                    h.Open(main);
+                    Assert.AreEqual(0, h.Diagnostics(main).Count);
+                    h.Open(levels);
+
+                    JsonArray rows = Listing(h, levels);
+                    Assert.AreEqual(2, rows.Count);
+                    Assert.AreEqual(0x8000, (int)rows[0]["address"]);
+                    Assert.AreEqual("A9 2A", (string)rows[0]["bytes"],
+                        "the include is assembled in the parent unit and resolves its symbol");
+                    Assert.AreEqual(0x8002, (int)rows[1]["address"]);
+                    Assert.AreEqual("85 10", (string)rows[1]["bytes"]);
+                }
             }
         }
 

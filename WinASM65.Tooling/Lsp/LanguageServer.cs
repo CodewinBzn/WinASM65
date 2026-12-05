@@ -29,7 +29,7 @@ namespace WinASM65.Tooling.Lsp
     /// <item>While typing, the unsaved text of one unit is listed against the names
     /// the last build saw, so an error appears without saving.</item>
     /// </list>
-    /// A file no <c>config.json</c> governs is assembled on its own.
+    /// A file no project JSON configuration governs is assembled on its own.
     ///
     /// Everything runs on one worker thread; the reader only queues.
     /// </summary>
@@ -232,8 +232,9 @@ namespace WinASM65.Tooling.Lsp
         // --------------------------------------------------------- diagnostics
 
         /// <summary>
-        /// The config.json that builds <paramref name="path"/>: the one listing it as
-        /// an input, else the nearest one above it (the file is then an include).
+        /// The project configuration that builds <paramref name="path"/>: the one
+        /// listing it as an input, else the nearest one above it (the file is then
+        /// an include).
         /// </summary>
         private Project ProjectOf(string path)
         {
@@ -286,11 +287,11 @@ namespace WinASM65.Tooling.Lsp
             ProjectBuildResult result = project.Session.Build(new ProjectBuildOptions
             {
                 CaptureListing = true,
-                SideFileDirectory = Path.Combine(_scratch, Math.Abs(project.Config.GetHashCode()).ToString(CultureInfo.InvariantCulture))
+                SideFileDirectory = Path.Combine(_scratch, Math.Abs(project.Config.GetHashCode()).ToString(CultureInfo.InvariantCulture)),
+                SourceOverrides = SourceOverridesFor(project)
             });
             project.Built = result.Success;
-            if (result.Success)
-                project.LastBuild = result;
+            project.LastBuild = result;
 
             project.ByFile.Clear();
             foreach (Diagnostic diagnostic in result.Diagnostics)
@@ -333,7 +334,10 @@ namespace WinASM65.Tooling.Lsp
                 : ProjectSession.Open(new ConfigFile(), Path.GetDirectoryName(document.Path));
 
             if (project != null && !IsUnit(project, document.Path))
-                return; // an include: only the build knows the context it is read in
+            {
+                BuildAndPublish(document);
+                return; // an include only assembles in the context of its containing unit
+            }
 
             SourceListing listing = session.ListSourceText(document.Text, document.Path);
             bool namesKnown = project == null || project.Built;
@@ -347,6 +351,18 @@ namespace WinASM65.Tooling.Lsp
         private static bool IsUnit(Project project, string path)
         {
             return project.Session.SourceFiles.Any(f => SamePath(f, path));
+        }
+
+        private IDictionary<string, string> SourceOverridesFor(Project project)
+        {
+            Dictionary<string, string> overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Document open in _documents.Values)
+            {
+                Project owner = ProjectOf(open.Path);
+                if (owner != null && SamePath(owner.Config, project.Config))
+                    overrides[open.Path] = open.Text;
+            }
+            return overrides;
         }
 
         private void Publish(string uri, List<Diagnostic> diagnostics, string text)
@@ -595,7 +611,7 @@ namespace WinASM65.Tooling.Lsp
         /// The listing column the editor draws left of the source: for each line that
         /// emitted something, its address and bytes. A unit is listed from its unsaved
         /// text; an included file only exists inside a unit, so its rows come from the
-        /// last successful build.
+        /// most recent project build.
         /// </summary>
         private JsonObject Listing(JsonObject parameters)
         {

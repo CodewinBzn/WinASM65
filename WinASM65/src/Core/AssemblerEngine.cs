@@ -92,6 +92,7 @@ namespace WinASM65.Core
         private readonly IDiagnosticReporter _diagnostics;
         private readonly IDirectiveDispatcher _directiveDispatcher;
         private readonly IDictionary<string, long> _predefinedSymbols;
+        private readonly IDictionary<string, string> _sourceOverrides;
 
         /// <summary>
         /// Whether a name nobody defines is an error. See
@@ -216,7 +217,8 @@ namespace WinASM65.Core
             IDictionary<string, long> predefinedSymbols = null,
             ushort? defaultOrigin = null,
             bool reportUndefinedSymbols = true,
-            string sideFileDirectory = null)
+            string sideFileDirectory = null,
+            IDictionary<string, string> sourceOverrides = null)
         {
             _cpu = cpu ?? new Cpu6502();
             _tokenizer = tokenizer ?? new WinASM65.Expressions.Tokenizer();
@@ -236,6 +238,12 @@ namespace WinASM65.Core
             _defaultOrigin = defaultOrigin;
             _reportUndefinedSymbols = reportUndefinedSymbols;
             _sideFileDirectory = string.IsNullOrWhiteSpace(sideFileDirectory) ? null : sideFileDirectory;
+            _sourceOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (sourceOverrides != null)
+            {
+                foreach (KeyValuePair<string, string> item in sourceOverrides)
+                    _sourceOverrides[Path.GetFullPath(item.Key)] = item.Value;
+            }
         }
 
         private static IDirectiveDispatcher CreateDefaultDispatcher()
@@ -339,7 +347,11 @@ namespace WinASM65.Core
 
             _listingService.Start(sourceFile);
 
-            PushSourceLines(File.ReadAllLines(sourceFile), sourceFile);
+            string sourceOverride;
+            if (TryGetSourceOverride(sourceFile, out sourceOverride))
+                PushSourceLines(SplitLines(sourceOverride), sourceFile);
+            else
+                PushSourceLines(File.ReadAllLines(sourceFile), sourceFile);
             ProcessFileStack();
 
             return Complete(outputFile, sourceFile, true);
@@ -845,7 +857,16 @@ namespace WinASM65.Core
             if (_currentFile != null)
                 _fileStack.Push(_currentFile);
 
-            _currentFile = new SourceFileState(filePath);
+            string sourceOverride;
+            if (TryGetSourceOverride(filePath, out sourceOverride))
+                _currentFile = new SourceFileState(filePath, SplitLines(sourceOverride));
+            else
+                _currentFile = new SourceFileState(filePath);
+        }
+
+        private bool TryGetSourceOverride(string filePath, out string source)
+        {
+            return _sourceOverrides.TryGetValue(Path.GetFullPath(filePath), out source);
         }
 
         /// <summary>

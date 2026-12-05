@@ -19,6 +19,7 @@ namespace WinASM65.Core
         public bool EnableListing { get; set; }
         public ICpuInstructionSet Cpu { get; set; }
         public IDictionary<string, long> PredefinedSymbols { get; set; }
+        public IDictionary<string, string> SourceOverrides { get; set; }
         public ushort? DefaultOrigin { get; set; }
 
         /// <summary>
@@ -87,7 +88,8 @@ namespace WinASM65.Core
                 predefinedSymbols: options.PredefinedSymbols,
                 defaultOrigin: options.DefaultOrigin,
                 reportUndefinedSymbols: options.ReportUndefinedSymbols,
-                sideFileDirectory: options.SideFileDirectory);
+                sideFileDirectory: options.SideFileDirectory,
+                sourceOverrides: options.SourceOverrides);
         }
     }
 }
