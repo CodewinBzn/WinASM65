@@ -1001,8 +1001,80 @@ namespace WinASM65.Core
                 return;
             }
 
-            ParseLineBody(line);
+            ParseLineBody(InterpolateNames(line));
             _listingService.EndLine();
+        }
+
+        /// <summary>
+        /// Builds names from values: "tmp{i}" (an expression in braces stuck to a
+        /// name) becomes "tmp3" when i is 3. Evaluated when the line is assembled,
+        /// so each pass of a .rep and each macro call sees its own value. Braces
+        /// alone ({ and } opening and closing a scope) and text in strings or
+        /// character literals are left as they are.
+        /// </summary>
+        private string InterpolateNames(string line)
+        {
+            if (line.IndexOf('{') < 0)
+                return line;
+            System.Text.StringBuilder result = null;
+            int copied = 0;
+            int i = 0;
+            while (i < line.Length)
+            {
+                char c = line[i];
+                if (c == '"')
+                {
+                    i = SourceText.SkipString(line, i);
+                    continue;
+                }
+                if (c == '\'')
+                {
+                    int end = SourceText.CharLiteralEnd(line, i);
+                    if (end > 0)
+                    {
+                        i = end;
+                        continue;
+                    }
+                }
+                if (c == '{' && i > 0 && (char.IsLetterOrDigit(line[i - 1]) || line[i - 1] == '_' || line[i - 1] == '@'))
+                {
+                    int close = line.IndexOf('}', i + 1);
+                    if (close < 0)
+                    {
+                        _diagnostics.ReportError(CurrentLocation, string.Format(ErrorCodes.NAME_INTERPOLATION, "missing '}' after '" + line.Substring(i) + "'"));
+                        return line;
+                    }
+                    string expr = line.Substring(i + 1, close - i - 1);
+                    ExpressionResult value = _evaluator.Evaluate(ExpandNames(expr), _scopeManager, CurrentLocation);
+                    string text;
+                    if (value.HasError || (value.UndefinedSymbols != null && value.UndefinedSymbols.Count > 0))
+                    {
+                        string why = value.HasError ? value.Error : "undefined " + string.Join(", ", value.UndefinedSymbols);
+                        _diagnostics.ReportError(CurrentLocation, string.Format(ErrorCodes.NAME_INTERPOLATION, "{" + expr + "}: " + why));
+                        text = "0";
+                    }
+                    else if (value.Value.AsInteger < 0)
+                    {
+                        _diagnostics.ReportError(CurrentLocation, string.Format(ErrorCodes.NAME_INTERPOLATION, "{" + expr + "} is negative"));
+                        text = "0";
+                    }
+                    else
+                    {
+                        text = value.Value.AsInteger.ToString(CultureInfo.InvariantCulture);
+                    }
+                    if (result == null)
+                        result = new System.Text.StringBuilder(line.Length);
+                    result.Append(line, copied, i - copied).Append(text);
+                    i = close + 1;
+                    copied = i;
+                    continue;
+                }
+                i++;
+            }
+            if (result == null)
+                return line;
+            result.Append(line, copied, line.Length - copied);
+            return result.ToString();
         }
 
         // A line that is only "-", "--", "+", "++"... (an anonymous label), possibly

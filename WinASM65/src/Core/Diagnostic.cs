@@ -82,6 +82,7 @@ namespace WinASM65.Core
         public const string MACRO_EXISTS = "Macro with the same name already defined";
         public const string MACRO_NOT_EXISTS = "Undefined Macro";
         public const string MACRO_CALL_WITHOUT_PARAMS = "Macro called without params";
+        public const string NAME_INTERPOLATION = "Cannot build the name: {0}";
         public const string NESTED_MACROS = "Nested macros are not supported";
         public const string NESTED_REP = "Nested Reps are not supported";
         public const string NO_MACRO = "No macro is defined";

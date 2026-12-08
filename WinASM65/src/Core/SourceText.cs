@@ -199,7 +199,7 @@ namespace WinASM65.Core
         }
 
         /// <summary>Index just past the string opening at <paramref name="start"/>, or the end of the text.</summary>
-        private static int SkipString(string text, int start)
+        public static int SkipString(string text, int start)
         {
             int i = start + 1;
             while (i < text.Length)
