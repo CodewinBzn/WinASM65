@@ -45,7 +45,21 @@
       <Link>knowledge\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
   </ItemGroup>
+
+  <!--
+    The Lua bridges the debugger loads into the emulator. They come from
+    Monitor.Core as None items without CopyToPublishDirectory, so a single-file
+    publish into an existing folder (npm run tooling) could leave them out and
+    ship an extension whose debugger cannot start. The same files listed here
+    lose to Monitor.Core's items of the same target path, so they are copied
+    explicitly after every publish.
+  -->
+  <Target Name="PublishEmulatorBridges" AfterTargets="Publish">
+    <Copy SourceFiles="..\WinASM65.Monitor.Core\Bridge\bridge.lua;..\WinASM65.Monitor.Core\Bridge\bridge_mesen2.lua"
+          DestinationFolder="$(PublishDir)Bridge" />
+  </Target>
 
 </Project>
