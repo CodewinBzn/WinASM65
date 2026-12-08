@@ -12,6 +12,15 @@ namespace WinASM65.Tests
     public class LabelSyntaxTests
     {
         [TestMethod]
+        public void AThreeLetterOperandKeepsTheRestOfItsExpression()
+        {
+            // "inc tmp + 1" parsed as label="inc", opcode="tmp", and the "+ 1"
+            // was dropped: the instruction was assembled as "inc tmp".
+            AreBytes("E6 15 E6 15 A5 15 A5 14 B5 15",
+                Bytes("tmp = $14\n.org $8000\n inc tmp + 1\n inc tmp+1\n lda tmp + 1\n lda tmp\n lda tmp + 1, x"));
+        }
+
+        [TestMethod]
         public void ALocalLabelWorksForwardAndBackward()
         {
             AreBytes("A2 03 CA D0 FD F0 00 60", Bytes(".org $8000\nMain:\n ldx #3\n@loop:\n dex\n bne @loop\n beq @done\n@done:\n rts"));

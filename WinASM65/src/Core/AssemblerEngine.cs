@@ -1543,7 +1543,12 @@ namespace WinASM65.Core
                 string tmpLabel = label.ToUpperInvariant();
                 if (_cpu.IsInstruction(tmpLabel))
                 {
-                    operands = writtenOpcode;
+                    // "inc tmp + 1" parses as label="inc", opcode="tmp",
+                    // operands="+ 1": the rest of the expression is in operands
+                    // and has to follow the symbol, or "+ 1" is silently dropped.
+                    operands = string.IsNullOrWhiteSpace(operands)
+                        ? writtenOpcode
+                        : writtenOpcode + " " + operands;
                     opcode = tmpLabel;
                 }
                 else
