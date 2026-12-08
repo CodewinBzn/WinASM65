@@ -3,7 +3,7 @@
   "displayName": "WinASM65 NES Graphics Workbench by CodewinBzn",
   "description": "Draw NES graphics for WinASM65 projects: tile sets (.chr), palettes, screens and metatile maps, exported as .asm and binary files the assembler includes.",
   "icon": "images/icon.png",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "codewinbzn",
   "license": "Zlib",
   "repository": {
