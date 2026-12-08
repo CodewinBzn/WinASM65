@@ -21,7 +21,10 @@ namespace WinASM65.Graphics.Assets
         Screen,
 
         /// <summary><c>*.map.json</c>: a map of metatiles, any number of screens.</summary>
-        Map
+        Map,
+
+        /// <summary><c>*.entities.json</c>: entities placed on a level, with their own types and fields.</summary>
+        Entities
     }
 
     /// <summary>Extensions and file names of the asset kinds.</summary>
@@ -32,6 +35,7 @@ namespace WinASM65.Graphics.Assets
         public const string MetaspriteExtension = ".msprite.json";
         public const string ScreenExtension = ".screen.json";
         public const string MapExtension = ".map.json";
+        public const string EntitiesExtension = ".entities.json";
 
         /// <summary>The kind of a file, from its name.</summary>
         public static AssetKind Of(string path)
@@ -47,6 +51,8 @@ namespace WinASM65.Graphics.Assets
                 return AssetKind.Screen;
             if (name.EndsWith(MapExtension, StringComparison.OrdinalIgnoreCase))
                 return AssetKind.Map;
+            if (name.EndsWith(EntitiesExtension, StringComparison.OrdinalIgnoreCase))
+                return AssetKind.Entities;
             if (name.EndsWith(ChrExtension, StringComparison.OrdinalIgnoreCase))
                 return AssetKind.Chr;
             return AssetKind.Unknown;
@@ -62,6 +68,7 @@ namespace WinASM65.Graphics.Assets
                 case AssetKind.Metasprite: return MetaspriteExtension;
                 case AssetKind.Screen: return ScreenExtension;
                 case AssetKind.Map: return MapExtension;
+                case AssetKind.Entities: return EntitiesExtension;
                 default: return string.Empty;
             }
         }

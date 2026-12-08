@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { Designer } from './designer';
 import { Exporter } from './exporting';
 import { relativePath } from './resources';
-import { AssetKind, EXTENSIONS, blankMap, blankMetasprites, blankPalette, blankScreen, kindOf } from './shared/assets';
+import { AssetKind, EXTENSIONS, blankEntities, blankMap, blankMetasprites, blankPalette, blankScreen, kindOf } from './shared/assets';
 import { EditorRegistry } from './editors/context';
 
 const VIEW_TYPES: Partial<Record<AssetKind, string>> = {
@@ -11,7 +11,8 @@ const VIEW_TYPES: Partial<Record<AssetKind, string>> = {
   palette: 'winasm65Graphics.palettes',
   screen: 'winasm65Graphics.screen',
   map: 'winasm65Graphics.map',
-  metasprite: 'winasm65Graphics.metasprites'
+  metasprite: 'winasm65Graphics.metasprites',
+  entities: 'winasm65Graphics.entities'
 };
 
 /** The commands of the palette and of the Explorer's "WinASM65 Graphics" menu. */
@@ -22,12 +23,13 @@ export function registerCommands(designer: Designer, exporter: Exporter, registr
     vscode.commands.registerCommand('winasm65Graphics.newMap', (folder?: vscode.Uri) => newAsset(designer, 'map', folder)),
     vscode.commands.registerCommand('winasm65Graphics.newTileSet', (folder?: vscode.Uri) => newAsset(designer, 'chr', folder)),
     vscode.commands.registerCommand('winasm65Graphics.newMetasprites', (folder?: vscode.Uri) => newAsset(designer, 'metasprite', folder)),
+    vscode.commands.registerCommand('winasm65Graphics.newEntities', (folder?: vscode.Uri) => newAsset(designer, 'entities', folder)),
     vscode.commands.registerCommand('winasm65Graphics.exportAsset', (file?: vscode.Uri) => exportAsset(exporter, registry, file)),
     vscode.commands.registerCommand('winasm65Graphics.exportFolder', (folder?: vscode.Uri) => exportFolder(exporter, folder))
   ];
 }
 
-const TITLES: Record<string, string> = { palette: 'New Palette', screen: 'New Screen', map: 'New Map', chr: 'New Tile Set', metasprite: 'New Metasprites' };
+const TITLES: Record<string, string> = { palette: 'New Palette', screen: 'New Screen', map: 'New Map', chr: 'New Tile Set', metasprite: 'New Metasprites', entities: 'New Entities' };
 
 async function newAsset(designer: Designer, kind: AssetKind, folderArg?: vscode.Uri): Promise<vscode.Uri | undefined> {
   const title = TITLES[kind];
@@ -37,7 +39,7 @@ async function newAsset(designer: Designer, kind: AssetKind, folderArg?: vscode.
   }
   const name = await vscode.window.showInputBox({
     title,
-    prompt: 'Name of the ' + (kind === 'chr' ? 'tile set' : kind === 'metasprite' ? 'metasprite file' : kind) + ' (the file is <name>' + EXTENSIONS[kind] + ' in ' + vscode.workspace.asRelativePath(folder) + ')',
+    prompt: 'Name of the ' + (kind === 'chr' ? 'tile set' : kind === 'metasprite' ? 'metasprite file' : kind === 'entities' ? 'entity list' : kind) + ' (the file is <name>' + EXTENSIONS[kind] + ' in ' + vscode.workspace.asRelativePath(folder) + ')',
     validateInput: value => /^[A-Za-z_][\w-]*$/.test(value.trim()) ? undefined : 'A name of letters, digits, _ and -, not starting with a digit'
   });
   if (!name) {
@@ -64,6 +66,12 @@ async function newAsset(designer: Designer, kind: AssetKind, folderArg?: vscode.
     let asset: unknown;
     if (kind === 'palette') {
       asset = blankPalette(system, name.trim());
+    } else if (kind === 'entities') {
+      const background = await chooseReference(target, '**/*.{map,screen}.json', 'Map or screen the entities stand on', title);
+      if (background === null) return undefined;
+      const sprites = await chooseReference(target, '**/*.msprite.json', 'Metasprite file the types are drawn with', title);
+      if (sprites === null) return undefined;
+      asset = blankEntities(system, name.trim(), background, sprites);
     } else {
       const chr = await chooseReference(target, '**/*.chr', 'Tile set (.chr) the ' + kind + ' draws with', title);
       if (chr === null) return undefined;
@@ -125,7 +133,7 @@ async function exportAsset(exporter: Exporter, registry: EditorRegistry, fileArg
   const file = fileArg instanceof vscode.Uri ? fileArg : registry.active ?? vscode.window.activeTextEditor?.document.uri;
   const kind = file ? kindOf(file.fsPath) : undefined;
   if (!file || !kind || kind === 'chr') {
-    void vscode.window.showErrorMessage('Export Asset: open or select a .pal.json, .screen.json, .map.json or .msprite.json file.');
+    void vscode.window.showErrorMessage('Export Asset: open or select a .pal.json, .screen.json, .map.json, .msprite.json or .entities.json file.');
     return;
   }
   await saveIfDirty(file);

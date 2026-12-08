@@ -69,8 +69,36 @@ namespace WinASM65.Graphics.Export
                 case AssetKind.Map:
                     WriteText(result, basePath + ".map.asm", MapSource((MapAsset)document.Asset, sourceName));
                     break;
+                case AssetKind.Entities:
+                    EntityAsset entities = (EntityAsset)document.Asset;
+                    WriteText(result, basePath + ".entities.asm", EntityExporter.Source(entities, sourceName));
+                    if (!string.IsNullOrWhiteSpace(entities.Export.PointerTable))
+                        WritePointerTable(result, Path.GetDirectoryName(full), entities.Export.PointerTable);
+                    break;
             }
             return result;
+        }
+
+        /// <summary>
+        /// <c>table.ptr.asm</c> next to the entity files: the address of every list of
+        /// the folder that names this pointer table, in their pointer index order.
+        /// </summary>
+        private static void WritePointerTable(ExportResult result, string folder, string table)
+        {
+            List<KeyValuePair<int, string>> entries = new List<KeyValuePair<int, string>>();
+            List<string> names = new List<string>();
+            foreach (string file in Directory.GetFiles(folder, "*" + AssetKinds.EntitiesExtension))
+            {
+                AssetLoadResult<EntityAsset> loaded = EntityAsset.Load(file);
+                if (loaded.Asset == null || loaded.Asset.Export == null || loaded.Asset.Export.PointerTable != table)
+                    continue;
+                entries.Add(new KeyValuePair<int, string>(loaded.Asset.Export.PointerIndex, EntityExporter.TableName(loaded.Asset)));
+                names.Add(Path.GetFileName(file));
+            }
+            entries.Sort((a, b) => a.Key != b.Key ? a.Key.CompareTo(b.Key) : string.CompareOrdinal(a.Value, b.Value));
+            names.Sort(StringComparer.Ordinal);
+            List<string> labels = entries.ConvertAll(e => e.Value);
+            WriteText(result, Path.Combine(folder, table + ".ptr.asm"), EntityExporter.PointerSource(table, labels, string.Join(", ", names)));
         }
 
         /// <summary>

@@ -23,7 +23,7 @@ namespace WinASM65.Graphics.Assets
 
         /// <summary>
         /// A <see cref="ChrFile"/>, <see cref="PaletteAsset"/>, <see cref="MetaspriteAsset"/>,
-        /// <see cref="ScreenAsset"/> or <see cref="MapAsset"/>; null when the file could not be read.
+        /// <see cref="ScreenAsset"/>, <see cref="MapAsset"/> or <see cref="EntityAsset"/>; null when the file could not be read.
         /// </summary>
         public object Asset { get; private set; }
 
@@ -47,10 +47,12 @@ namespace WinASM65.Graphics.Assets
                     return From(path, kind, ScreenAsset.Load(path));
                 case AssetKind.Map:
                     return From(path, kind, MapAsset.Load(path));
+                case AssetKind.Entities:
+                    return From(path, kind, EntityAsset.Load(path));
                 default:
                     return new AssetDocument(path, kind, null, new[]
                     {
-                        AssetDiagnostic.Error(path, "$", "not an asset file (.chr, .pal.json, .msprite.json, .screen.json, .map.json)"),
+                        AssetDiagnostic.Error(path, "$", "not an asset file (.chr, .pal.json, .msprite.json, .screen.json, .map.json, .entities.json)"),
                     });
             }
         }

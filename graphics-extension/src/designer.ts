@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { AssetDiagnostic, AssetKind } from './shared/assets';
+import { AssetDiagnostic, AssetKind, EntitySize } from './shared/assets';
 import { formatAsset } from './shared/json';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -63,10 +63,15 @@ export class Designer {
     return found;
   }
 
-  /** The text the designer writes for a JSON asset. */
-  async format(kind: AssetKind, asset: unknown, filePath?: string): Promise<{ text: string; diagnostics: AssetDiagnostic[] }> {
+  /** A picture of an asset file as saved (a map, a screen, one metasprite by name). */
+  render(filePath: string, item?: string, scale = 1): Promise<{ png: string; width: number; height: number; originX: number; originY: number }> {
+    return this.client.request('render', { path: filePath, item, scale });
+  }
+
+  /** The text the designer writes for a JSON asset; for an entity file, also the size of its export. */
+  async format(kind: AssetKind, asset: unknown, filePath?: string): Promise<{ text: string; diagnostics: AssetDiagnostic[]; size?: EntitySize }> {
     try {
-      return await this.client.request<{ text: string; diagnostics: AssetDiagnostic[] }>('format', { kind, asset, path: filePath });
+      return await this.client.request<{ text: string; diagnostics: AssetDiagnostic[]; size?: EntitySize }>('format', { kind, asset, path: filePath });
     } catch (error) {
       if (error instanceof Error && 'code' in error) {
         throw error; // the designer answered: the asset is not of the right shape

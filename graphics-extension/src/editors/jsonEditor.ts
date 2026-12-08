@@ -1,8 +1,9 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { AssetKind } from '../shared/assets';
+import { AssetKind, EntityAsset } from '../shared/assets';
 import { parseJson } from '../shared/json';
-import { EditorKind, HostMessage, WebviewMessage } from '../shared/protocol';
+import { ChooseField, EditorKind, HostMessage, WebviewMessage } from '../shared/protocol';
+import { EntitySceneLink } from './entityScene';
 import { GraphicsSystem } from '../shared/system';
 import { LiveBlock, LiveChannel } from '../live';
 import { ResourceLink, relativePath, resolveRelative } from '../resources';
@@ -119,6 +120,23 @@ export class JsonAssetEditorProvider implements vscode.CustomTextEditorProvider 
       subscriptions.push(link);
     }
 
+    // Entity files: the pictures they are placed on, and the size of their export.
+    const scene = spec.kind === 'entities'
+      ? new EntitySceneLink(context.designer, context.resources, uri, value => post({ type: 'scene', scene: value }))
+      : undefined;
+    if (scene) {
+      subscriptions.push(scene);
+    }
+    const measure = (asset: unknown) => {
+      if (spec.kind !== 'entities') return;
+      context.designer.format(spec.kind, asset, uri.scheme === 'file' ? uri.fsPath : undefined).then(
+        formatted => {
+          const error = formatted.diagnostics.find(d => d.severity === 'error');
+          post({ type: 'size', size: formatted.size, error: formatted.size ? undefined : error ? error.path + ': ' + error.message : 'no size' });
+        },
+        error => post({ type: 'size', error: errorText(error) }));
+    };
+
     // The asset as the text holds it, sent to the webview; references followed.
     const sendAsset = (rereadResources = false) => {
       let asset: unknown;
@@ -135,6 +153,8 @@ export class JsonAssetEditorProvider implements vscode.CustomTextEditorProvider 
       post({ type: 'asset', asset });
       const refs = asset as { chr?: unknown; palettes?: unknown };
       link?.update(typeof refs.chr === 'string' ? refs.chr : undefined, typeof refs.palettes === 'string' ? refs.palettes : undefined, rereadResources);
+      scene?.update(asset as EntityAsset, rereadResources);
+      measure(asset);
     };
 
     let pendingSend: NodeJS.Timeout | undefined;
@@ -197,6 +217,8 @@ export class JsonAssetEditorProvider implements vscode.CustomTextEditorProvider 
         case 'edit':
           try {
             await this.applyAsset(document, message.asset);
+            scene?.update(message.asset as EntityAsset);
+            measure(message.asset);
           } catch (error) {
             post({ type: 'notice', level: 'error', text: message.label + ' refused: ' + errorText(error) });
             sendAsset(); // back to what the file holds
@@ -225,16 +247,16 @@ export class JsonAssetEditorProvider implements vscode.CustomTextEditorProvider 
     });
   }
 
-  /** Lets the user pick the tile set or the palette file the asset names. */
-  private async chooseFile(document: vscode.TextDocument, field: 'chr' | 'palettes'): Promise<void> {
-    const pattern = field === 'chr' ? '**/*.chr' : '**/*.pal.json';
-    const files = await vscode.workspace.findFiles(pattern, '**/node_modules/**', 500);
+  /** Lets the user pick a file the asset names: its tile set, palette file, background or sprites. */
+  private async chooseFile(document: vscode.TextDocument, field: ChooseField): Promise<void> {
+    const choice = CHOOSE[field];
+    const files = await vscode.workspace.findFiles(choice.pattern, '**/node_modules/**', 500);
     const items: Array<vscode.QuickPickItem & { uri?: vscode.Uri }> = files
       .map(file => ({ label: relativePath(document.uri, file), description: vscode.workspace.asRelativePath(file), uri: file }))
       .sort((a, b) => a.label.localeCompare(b.label));
     items.push({ label: 'Browse…' });
-    items.push({ label: 'None', description: field === 'chr' ? 'no tile set' : 'greys' });
-    const picked = await vscode.window.showQuickPick(items, { placeHolder: field === 'chr' ? 'Tile set (.chr)' : 'Palette file (.pal.json)' });
+    items.push({ label: 'None', description: choice.none });
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: choice.placeHolder });
     if (!picked) {
       return;
     }
@@ -244,7 +266,7 @@ export class JsonAssetEditorProvider implements vscode.CustomTextEditorProvider 
     } else if (picked.label === 'Browse…') {
       const chosen = await vscode.window.showOpenDialog({
         defaultUri: vscode.Uri.joinPath(document.uri, '..'),
-        filters: field === 'chr' ? { 'Tile sets': ['chr'] } : { 'Palette files': ['json'] }
+        filters: choice.filters
       });
       if (!chosen || chosen.length === 0) {
         return;
@@ -264,6 +286,14 @@ export class JsonAssetEditorProvider implements vscode.CustomTextEditorProvider 
     }
   }
 }
+
+/** The files an asset names: what to look for, and what "None" means. */
+const CHOOSE: Record<ChooseField, { pattern: string; placeHolder: string; none: string; filters: Record<string, string[]> }> = {
+  chr: { pattern: '**/*.chr', placeHolder: 'Tile set (.chr)', none: 'no tile set', filters: { 'Tile sets': ['chr'] } },
+  palettes: { pattern: '**/*.pal.json', placeHolder: 'Palette file (.pal.json)', none: 'greys', filters: { 'Palette files': ['json'] } },
+  background: { pattern: '**/*.{map,screen}.json', placeHolder: 'Map or screen the entities stand on', none: 'no background', filters: { 'Maps and screens': ['json'] } },
+  sprites: { pattern: '**/*.msprite.json', placeHolder: 'Metasprite file the types are drawn with', none: 'boxes', filters: { 'Metasprites': ['json'] } }
+};
 
 export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

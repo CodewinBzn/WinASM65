@@ -8,20 +8,21 @@ import { GraphicsSystem, attributeColumns, attributeRows } from './system.js';
 
 export const ASSET_VERSION = 1;
 
-export type AssetKind = 'chr' | 'palette' | 'metasprite' | 'screen' | 'map';
+export type AssetKind = 'chr' | 'palette' | 'metasprite' | 'screen' | 'map' | 'entities';
 
 export const EXTENSIONS: Record<AssetKind, string> = {
   chr: '.chr',
   palette: '.pal.json',
   metasprite: '.msprite.json',
   screen: '.screen.json',
-  map: '.map.json'
+  map: '.map.json',
+  entities: '.entities.json'
 };
 
 /** The kind of an asset file from its name, or undefined. */
 export function kindOf(fileName: string): AssetKind | undefined {
   const name = fileName.toLowerCase();
-  for (const kind of ['palette', 'metasprite', 'screen', 'map', 'chr'] as AssetKind[]) {
+  for (const kind of ['palette', 'metasprite', 'screen', 'map', 'entities', 'chr'] as AssetKind[]) {
     if (name.endsWith(EXTENSIONS[kind])) {
       return kind;
     }
@@ -78,6 +79,90 @@ export interface ScreenAsset {
   compression: string;
   tiles: number[];
   attributes: number[];
+}
+
+/**
+ * A value of an entity field or a type id: a number, the name of one of the
+ * field's values, or a symbol the game defines (written as is by the export).
+ */
+export type EntityValueText = number | string;
+
+export interface EntityField {
+  name: string;
+  /** 1 to 16. */
+  bits: number;
+  default?: EntityValueText;
+  values?: Array<{ name: string; value?: EntityValueText }>;
+}
+
+export interface EntityType {
+  name: string;
+  id?: EntityValueText;
+  metasprite?: string;
+  defaults?: Record<string, EntityValueText>;
+}
+
+export interface EntityInstance {
+  type: string;
+  x: number;
+  y: number;
+  values?: Record<string, EntityValueText>;
+}
+
+/** How the entities are laid out in ROM (EntityExport.cs). */
+export interface EntityExport {
+  table?: string;
+  layout: string[];
+  header?: string[];
+  terminator?: number;
+  grid: number;
+  typeBits: number;
+  xBits: number;
+  yBits: number;
+  order: 'none' | 'x' | 'y';
+  position: 'absolute' | 'delta';
+  groupBy?: string[];
+  groupHeader?: string[];
+  templates: boolean;
+  split: 'none' | 'screen';
+  emitConstants: boolean;
+  pointerTable?: string;
+  pointerIndex: number;
+}
+
+/** `*.entities.json`: entities placed on a level, with the types and fields the file declares. */
+export interface EntityAsset {
+  version: number;
+  system: string;
+  prefix: string;
+  name: string;
+  background?: string;
+  sprites?: string;
+  fields: EntityField[];
+  types: EntityType[];
+  entities: EntityInstance[];
+  export: EntityExport;
+}
+
+/** What the export of an entity file takes, as the designer measures it. */
+export interface EntitySize {
+  entities: number;
+  bytes: number;
+  unpacked: number;
+  layout: string;
+}
+
+export function blankEntities(system: GraphicsSystem, name: string, background?: string, sprites?: string): EntityAsset {
+  return {
+    version: ASSET_VERSION, system: system.id, prefix: '', name, background, sprites,
+    fields: [],
+    types: [{ name: 'thing' }],
+    entities: [],
+    export: {
+      layout: ['type', 'x', 'y'], grid: 1, typeBits: 8, xBits: 8, yBits: 8, order: 'none', position: 'absolute',
+      templates: false, split: 'none', emitConstants: true, pointerIndex: 0
+    }
+  };
 }
 
 /** Four tiles (top left, top right, bottom left, bottom right) and the background palette they share. */

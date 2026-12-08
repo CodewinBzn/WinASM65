@@ -1,4 +1,4 @@
-import { PaletteAsset } from './assets.js';
+import { EntitySize, PaletteAsset } from './assets.js';
 import { GraphicsSystem } from './system.js';
 
 /**
@@ -12,7 +12,27 @@ import { GraphicsSystem } from './system.js';
  * step. The host does not echo an edit back to the webview it came from.
  */
 
-export type EditorKind = 'palette' | 'tiles' | 'screen' | 'map' | 'metasprite';
+export type EditorKind = 'palette' | 'tiles' | 'screen' | 'map' | 'metasprite' | 'entities';
+
+/** A picture the designer rendered (a map, a screen, a metasprite), with the origin of a metasprite. */
+export interface SceneImage {
+  /** PNG, base64. */
+  png: string;
+  width: number;
+  height: number;
+  originX: number;
+  originY: number;
+}
+
+/** What the entity editor draws under and as the entities, rendered from the files the asset names. */
+export interface EntityScene {
+  background?: SceneImage;
+  /** By metasprite name. */
+  sprites: Record<string, SceneImage>;
+  /** Metasprite names of the sprite file, for the types' choice. */
+  metasprites: string[];
+  errors: string[];
+}
 
 /** A tile set a JSON asset names, resolved and read by the host. */
 export interface ChrResource {
@@ -48,7 +68,11 @@ export type HostMessage =
   | { type: 'notice'; text: string; level: 'info' | 'error' }
   /** The Live toggle: whether it can be used (a WinASM65 debug session runs), whether it is on, and its tooltip. */
   | { type: 'live'; state: LiveState }
-  | { type: 'selectTile'; tile: number };
+  | { type: 'selectTile'; tile: number }
+  /** Entity editor: the background and the metasprites, rendered by the designer. */
+  | { type: 'scene'; scene: EntityScene }
+  /** Entity editor: the size of the export, or why it cannot be measured. */
+  | { type: 'size'; size?: EntitySize; error?: string };
 
 /** What the Live toggle of an editor shows. */
 export interface LiveState {
@@ -70,7 +94,7 @@ export type WebviewMessage =
   /** Tile editor: show the tiles in this palette file (workspace-relative path), or greys. */
   | { type: 'choosePalette'; path?: string }
   /** Ask the host to let the user choose a file for a field of the asset (`chr`, `palettes`). */
-  | { type: 'chooseFile'; field: 'chr' | 'palettes' }
+  | { type: 'chooseFile'; field: ChooseField }
   /** Open a file the asset names, in its own editor. */
   | { type: 'openFile'; path: string; tile?: number }
   /** Open the asset as text. */
@@ -79,3 +103,6 @@ export type WebviewMessage =
   | { type: 'live'; on: boolean }
   /** Run "Import PNG…" with this editor's folder and tile set preselected. */
   | { type: 'importPng' };
+
+/** A file an asset names that the host lets the user choose. */
+export type ChooseField = 'chr' | 'palettes' | 'background' | 'sprites';

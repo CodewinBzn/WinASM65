@@ -226,13 +226,35 @@ namespace WinASM65.Designer
                 throw new RpcException(InvalidParams, "parameter 'asset' must be a JSON object", null);
             AssetKind kind;
             if (!Enum.TryParse(kindName, true, out kind) || kind == AssetKind.Unknown || kind == AssetKind.Chr)
-                throw new RpcException(InvalidParams, "kind must be palette, metasprite, screen or map", null);
+                throw new RpcException(InvalidParams, "kind must be palette, metasprite, screen, map or entities", null);
 
             string json = asset.ToJsonString();
             System.Collections.Generic.List<AssetDiagnostic> diagnostics = new System.Collections.Generic.List<AssetDiagnostic>();
             string text;
+            JsonObject size = null;
             switch (kind)
             {
+                case AssetKind.Entities:
+                {
+                    // The size in ROM goes with the text, for the editor's readout.
+                    EntityAsset entities = Parse<EntityAsset>(json, path);
+                    text = AssetJson.Serialize(entities, null);
+                    System.Collections.Generic.List<AssetDiagnostic> found = entities.Validate(path ?? "entities.json");
+                    if (path != null)
+                        diagnostics.AddRange(found);
+                    if (!AssetDiagnostic.AnyErrors(found))
+                    {
+                        EntityLayout layout = EntityExporter.Measure(entities, path ?? "entities.json", new System.Collections.Generic.List<AssetDiagnostic>());
+                        size = new JsonObject
+                        {
+                            ["entities"] = layout.EntityCount,
+                            ["bytes"] = layout.Size,
+                            ["unpacked"] = layout.UnpackedSize,
+                            ["layout"] = layout.Describe(),
+                        };
+                    }
+                    break;
+                }
                 case AssetKind.Palette:
                 {
                     PaletteAsset palette = Parse<PaletteAsset>(json, path);
@@ -272,11 +294,14 @@ namespace WinASM65.Designer
                     break;
                 }
             }
-            return new JsonObject
+            JsonObject response = new JsonObject
             {
                 ["text"] = text,
                 ["diagnostics"] = GraphicsJson.Diagnostics(diagnostics),
             };
+            if (size != null)
+                response["size"] = size;
+            return response;
         }
 
         private static T Parse<T>(string json, string path) where T : class

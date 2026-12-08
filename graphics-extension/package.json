@@ -35,17 +35,20 @@
     "onCustomEditor:winasm65Graphics.screen",
     "onCustomEditor:winasm65Graphics.map",
     "onCustomEditor:winasm65Graphics.metasprites",
+    "onCustomEditor:winasm65Graphics.entities",
     "onCommand:winasm65Graphics.newPalette",
     "onCommand:winasm65Graphics.newScreen",
     "onCommand:winasm65Graphics.newMap",
     "onCommand:winasm65Graphics.newTileSet",
     "onCommand:winasm65Graphics.newMetasprites",
+    "onCommand:winasm65Graphics.newEntities",
     "onCommand:winasm65Graphics.exportAsset",
     "onCommand:winasm65Graphics.exportFolder",
     "onCommand:winasm65Graphics.importPng",
     "workspaceContains:**/*.pal.json",
     "workspaceContains:**/*.screen.json",
     "workspaceContains:**/*.map.json",
+    "workspaceContains:**/*.entities.json",
     "workspaceContains:**/*.msprite.json",
     "onLanguage:winasm65"
   ],
@@ -97,6 +100,16 @@
         "selector": [
           {
             "filenamePattern": "*.msprite.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "winasm65Graphics.entities",
+        "displayName": "WinASM65 Entities",
+        "selector": [
+          {
+            "filenamePattern": "*.entities.json"
           }
         ],
         "priority": "default"
@@ -154,6 +167,11 @@
         "category": "WinASM65 Graphics"
       },
       {
+        "command": "winasm65Graphics.newEntities",
+        "title": "New Entities…",
+        "category": "WinASM65 Graphics"
+      },
+      {
         "command": "winasm65Graphics.exportAsset",
         "title": "Export Asset",
         "category": "WinASM65 Graphics"
@@ -203,8 +221,13 @@
           "group": "1_new@5"
         },
         {
+          "command": "winasm65Graphics.newEntities",
+          "when": "explorerResourceIsFolder",
+          "group": "1_new@6"
+        },
+        {
           "command": "winasm65Graphics.exportAsset",
-          "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.(pal|screen|map|msprite)\\.json$/",
+          "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.(pal|screen|map|msprite|entities)\\.json$/",
           "group": "2_export@1"
         },
         {

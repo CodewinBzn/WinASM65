@@ -37,6 +37,10 @@ export const JSON_EDITORS: JsonEditorSpec[] = [
     live: { unsupported: 'No live preview for maps: the game draws them from its tables. Export, then rebuild.' }
   },
   {
+    viewType: 'winasm65Graphics.entities', kind: 'entities', script: 'entities', usesResources: false,
+    live: { unsupported: 'No live preview for entities: the game spawns them from its tables when a level starts. Export, then rebuild.' }
+  },
+  {
     viewType: 'winasm65Graphics.metasprites', kind: 'metasprite', script: 'metasprite', usesResources: true, importMode: 'sprites',
     live: { unsupported: 'No live preview for metasprites: the game rewrites the sprite table (OAM) every frame from its own tables, so a write would be gone at once. Export, then rebuild.' }
   }
