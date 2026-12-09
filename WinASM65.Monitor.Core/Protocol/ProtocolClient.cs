@@ -29,7 +29,16 @@ namespace WinASM65.Monitor.Protocol
     /// </summary>
     public sealed class ProtocolClient : IDisposable
     {
-        private const int ReadTimeoutMs = 30000;
+        /// <summary>
+        /// How long <see cref="Send"/> waits for the reply to one command.
+        ///
+        /// It is a limit on a command, not on the socket. It used to be the
+        /// socket's read timeout, which the receiver thread hit whenever the
+        /// host had nothing to say: a machine stopped at a breakpoint is silent
+        /// until the user acts, so after 30 seconds the session ended with
+        /// "the bridge closed the connection" although the bridge was waiting.
+        /// </summary>
+        internal int ReplyTimeoutMs { get; set; } = 30000;
 
         private readonly NetworkStream _stream;
         private readonly StreamReader _reader;
@@ -62,7 +71,9 @@ namespace WinASM65.Monitor.Protocol
         private ProtocolClient(NetworkStream stream)
         {
             _stream = stream;
-            _stream.ReadTimeout = ReadTimeoutMs;
+            // The receiver waits as long as the host is silent: silence is a
+            // stopped machine, and a closed socket still ends the read.
+            _stream.ReadTimeout = Timeout.Infinite;
             _reader = new StreamReader(_stream, Encoding.ASCII, leaveOpen: true);
 
             _receiver = new Thread(ReceiveLoop)
@@ -141,8 +152,17 @@ namespace WinASM65.Monitor.Protocol
                 string reply;
                 lock (_queueLock)
                 {
+                    DateTime deadline = DateTime.UtcNow.AddMilliseconds(ReplyTimeoutMs);
                     while (_responses.Count == 0 && !_receiverExited)
-                        System.Threading.Monitor.Wait(_queueLock);
+                    {
+                        int left = (int)(deadline - DateTime.UtcNow).TotalMilliseconds;
+                        if (left <= 0)
+                        {
+                            throw new MonitorException(
+                                "the bridge did not answer " + line + " within " + ReplyTimeoutMs / 1000 + "s");
+                        }
+                        System.Threading.Monitor.Wait(_queueLock, left);
+                    }
 
                     if (_responses.Count == 0)
                     {

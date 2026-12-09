@@ -395,15 +395,18 @@ namespace WinASM65.Tooling.Tests
         }
 
         [TestMethod]
-        public void DisconnectClearsBreakpointsAndStopsTheEmulatorItStarted()
+        public void DisconnectStopsTheEmulatorItStartedWithoutAskingTheBridgeFirst()
         {
+            // The emulator is killed, so its breakpoints need no clearing. Asking
+            // waited on a bridge Mesen2 may already have ended (a pause longer
+            // than its ScriptTimeout), and the emulator was then never killed.
             using (Harness h = new Harness())
             {
                 string source = h.Write("prog.asm", Program);
                 h.Start(h.Project("prog.asm"), source, 3);
 
                 Assert.IsTrue((bool)h.Request("disconnect")["success"]);
-                CollectionAssert.Contains(h.Machine.Calls, "BREAK CLEAR");
+                CollectionAssert.DoesNotContain(h.Machine.Calls, "BREAK CLEAR");
                 Assert.IsTrue(h.Machine.Disposed);
                 Assert.IsTrue(h.Environment.Emulator.Killed);
             }

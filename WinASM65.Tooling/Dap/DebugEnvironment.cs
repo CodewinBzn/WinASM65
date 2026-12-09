@@ -33,7 +33,7 @@ namespace WinASM65.Tooling.Dap
         int FreePort();
 
         /// <summary>Starts the emulator with its bridge; throws with a reason on failure.</summary>
-        IEmulatorProcess Launch(EmulatorConfiguration emulator, string romPath, int port);
+        IEmulatorProcess Launch(EmulatorConfiguration emulator, string romPath, int port, TextWriter log);
 
         IMemoryBackend Connect(int port, int timeoutMs);
     }
@@ -61,9 +61,9 @@ namespace WinASM65.Tooling.Dap
             return port;
         }
 
-        public IEmulatorProcess Launch(EmulatorConfiguration emulator, string romPath, int port)
+        public IEmulatorProcess Launch(EmulatorConfiguration emulator, string romPath, int port, TextWriter log)
         {
-            Process process = BridgeLauncher.Launch(emulator, romPath, port, Console.Error);
+            Process process = BridgeLauncher.Launch(emulator, romPath, port, log);
             if (process == null)
                 throw new MonitorException("the emulator could not be started (see the debug console for the reason)");
             return new EmulatorProcess(process);

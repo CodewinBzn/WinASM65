@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace WinASM65.Monitor.Emulators
 {
@@ -8,34 +10,66 @@ namespace WinASM65.Monitor.Emulators
     public static class MesenSettings
     {
         /// <summary>
+        /// The ScriptTimeout the bridge needs, in seconds.
+        ///
+        /// While the machine is stopped at a breakpoint the bridge serves the
+        /// debugger from inside the callback that stopped it: no callback fires
+        /// on a stopped machine, so it is the only place commands can be read.
+        /// Mesen2 ends any script that stays longer than ScriptTimeout in one
+        /// callback, so the timeout is the longest a breakpoint can be looked at.
+        /// 60 seconds ended debug sessions in the middle of a pause; an hour is a
+        /// pause nobody runs into. Mesen2 has no command-line switch for it, so
+        /// settings.json is the only place it can be set.
+        /// </summary>
+        public const int RequiredScriptTimeoutSeconds = 3600;
+
+        /// <summary>
         /// Mesen2 runs every script with io, require and os disabled, and refuses to
         /// execute a script longer than ScriptTimeout seconds. Without the three
         /// settings below, a bridge cannot open a socket at all and a long pause
-        /// kills the script mid-command. The flags are written beside the emulator
-        /// and reported, never applied silently: this changes a file outside the
-        /// project, and a tool that rewrites its host's configuration without
-        /// saying so is the behaviour this project refuses everywhere else.
+        /// kills the script mid-command.
+        ///
+        /// The file is written beside the emulator and every change is reported,
+        /// never applied silently: this changes a file outside the project. Only
+        /// the three settings are touched; everything else in the file is kept.
+        /// A file that is not valid JSON is left alone and reported.
         /// </summary>
         public static bool Ensure(string emulatorPath, TextWriter log)
         {
             string settingsPath = Path.Combine(Path.GetDirectoryName(emulatorPath) ?? ".", "settings.json");
 
+            JsonObject root;
             if (File.Exists(settingsPath))
             {
-                string problem = DescribeMesen2SettingsProblem(File.ReadAllText(settingsPath));
-                if (problem == null) return true;
+                try
+                {
+                    root = JsonNode.Parse(File.ReadAllText(settingsPath)) as JsonObject;
+                }
+                catch (JsonException)
+                {
+                    root = null;
+                }
 
-                log.WriteLine(
-                    "[mesen2] " + settingsPath + " does not grant the bridge what it needs: " + problem + ".");
-                log.WriteLine("[mesen2] Add: \"Debug\": { \"ScriptWindow\": { \"AllowIoOsAccess\": true,"
-                    + " \"AllowNetworkAccess\": true, \"ScriptTimeout\": 60 } }");
-                return false;
+                if (root == null)
+                {
+                    log.WriteLine("[mesen2] " + settingsPath + " is not a valid JSON object; it was left unchanged.");
+                    log.WriteLine("[mesen2] Add: \"Debug\": { \"ScriptWindow\": { \"AllowIoOsAccess\": true,"
+                        + " \"AllowNetworkAccess\": true, \"ScriptTimeout\": " + RequiredScriptTimeoutSeconds + " } }");
+                    return false;
+                }
             }
+            else
+            {
+                root = new JsonObject();
+            }
+
+            List<string> changes = Apply(root);
+            if (changes.Count == 0)
+                return true;
 
             try
             {
-                File.WriteAllText(settingsPath,
-                    "{\"Debug\":{\"ScriptWindow\":{\"AllowIoOsAccess\":true,\"AllowNetworkAccess\":true,\"ScriptTimeout\":60}}}");
+                File.WriteAllText(settingsPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             }
             catch (IOException ex)
             {
@@ -48,57 +82,55 @@ namespace WinASM65.Monitor.Emulators
                 return false;
             }
 
-            log.WriteLine("[mesen2] wrote " + settingsPath
-                + " to let the bridge use sockets and to survive a pause.");
+            log.WriteLine("[mesen2] updated " + settingsPath + " so the bridge can use sockets and survive a pause: "
+                + string.Join(", ", changes) + ".");
             return true;
         }
 
         /// <summary>
-        /// Names the first setting that would stop the bridge, or returns null when
-        /// the file already grants everything the bridge needs.
-        ///
-        /// The value matters, not merely the key. A file that spells
-        /// "AllowNetworkAccess" but sets it to false satisfies a substring test and
-        /// still leaves the bridge unable to open a socket, which reaches the user
-        /// as an emulator that starts and then silently ignores the script: the same
-        /// appearance as a crash, and much harder to diagnose.
+        /// Brings Debug.ScriptWindow up to what the bridge needs and names each
+        /// change. A ScriptTimeout already higher than required is kept.
         /// </summary>
-        private static string DescribeMesen2SettingsProblem(string json)
+        internal static List<string> Apply(JsonObject root)
         {
-            JsonElement root;
-            try
+            List<string> changes = new List<string>();
+
+            JsonObject debug = root["Debug"] as JsonObject;
+            if (debug == null)
             {
-                using JsonDocument document = JsonDocument.Parse(json);
-                root = document.RootElement.Clone();
-            }
-            catch (JsonException)
-            {
-                return "the file is not valid JSON";
+                debug = new JsonObject();
+                root["Debug"] = debug;
             }
 
-            if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("Debug", out JsonElement debug)
-                || debug.ValueKind != JsonValueKind.Object
-                || !debug.TryGetProperty("ScriptWindow", out JsonElement window)
-                || window.ValueKind != JsonValueKind.Object)
+            JsonObject window = debug["ScriptWindow"] as JsonObject;
+            if (window == null)
             {
-                return "it has no Debug.ScriptWindow section";
+                window = new JsonObject();
+                debug["ScriptWindow"] = window;
             }
 
             foreach (string key in new[] { "AllowIoOsAccess", "AllowNetworkAccess" })
             {
-                if (!window.TryGetProperty(key, out JsonElement value) || value.ValueKind != JsonValueKind.True)
-                    return key + " is missing or not true";
+                JsonNode value = window[key];
+                if (value == null || value.GetValueKind() != JsonValueKind.True)
+                {
+                    window[key] = true;
+                    changes.Add(key + " = true");
+                }
             }
 
-            if (!window.TryGetProperty("ScriptTimeout", out JsonElement timeout)
-                || !timeout.TryGetInt32(out int seconds)
-                || seconds <= 0)
+            int seconds = 0;
+            JsonNode timeout = window["ScriptTimeout"];
+            if (timeout != null && timeout.GetValueKind() == JsonValueKind.Number)
+                timeout.AsValue().TryGetValue(out seconds);
+
+            if (seconds < RequiredScriptTimeoutSeconds)
             {
-                return "ScriptTimeout is missing or not a positive number of seconds";
+                window["ScriptTimeout"] = RequiredScriptTimeoutSeconds;
+                changes.Add("ScriptTimeout " + (timeout == null ? "set to " : seconds + " -> ") + RequiredScriptTimeoutSeconds);
             }
 
-            return null;
+            return changes;
         }
     }
 }

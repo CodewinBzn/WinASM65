@@ -165,7 +165,7 @@ build failed: 1 error(s)</code></pre>
       </tbody>
     </table>
     </div>
-    <p>See <a href="bridges.html">Emulator bridges</a> for the adapters and the contract a bridge answers. Before each Mesen2 launch, its adapter makes sure Mesen2's <code>settings.json</code> lets a script open a socket (<code>AllowIoOsAccess</code>, <code>AllowNetworkAccess</code>, <code>ScriptTimeout</code>). It creates the file when it does not exist; when it exists without those entries it reports what to add and refuses to start. See <a href="monitor.html#bridge">the bridge</a>.</p>
+    <p>See <a href="bridges.html">Emulator bridges</a> for the adapters and the contract a bridge answers. Before each Mesen2 launch, its adapter makes sure Mesen2's <code>settings.json</code> lets a script open a socket and survive a long pause at a breakpoint (<code>AllowIoOsAccess</code>, <code>AllowNetworkAccess</code>, <code>ScriptTimeout</code> of at least 3600). It creates the file when it does not exist, sets those entries in an existing one, keeping everything else, and reports each change in the debug console. See <a href="monitor.html#bridge">the bridge</a>.</p>
 
     <h3 id="launch">Launch and attach arguments</h3>
     <div class="table-wrap">

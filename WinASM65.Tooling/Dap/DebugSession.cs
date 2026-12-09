@@ -243,7 +243,18 @@ namespace WinASM65.Tooling.Dap
 
             Output("starting " + adapter.DisplayName + " (" + Path.GetFileName(emulator.Path) + ") with " + rom
                 + " on port " + port + "\n", "console");
-            _emulator = _environment.Launch(emulator, rom, port);
+            // What the launcher reports (a settings.json it updated, or why it
+            // could not start) goes to the debug console, where it is read.
+            StringWriter launchLog = new StringWriter();
+            try
+            {
+                _emulator = _environment.Launch(emulator, rom, port, launchLog);
+            }
+            finally
+            {
+                if (launchLog.ToString().Length > 0)
+                    Output(launchLog.ToString(), "console");
+            }
             _launched = true;
 
             IMemoryBackend backend = ConnectWhileAlive(port, timeout);
@@ -1156,11 +1167,13 @@ namespace WinASM65.Tooling.Dap
             {
                 try
                 {
-                    if (_backend.IsConnected)
+                    // An emulator about to be killed needs no clean-up, and
+                    // asking for one waited on a bridge Mesen2 had already
+                    // ended: the emulator was never killed and stayed open.
+                    if (!killEmulator && _backend.IsConnected)
                     {
                         _backend.ClearBreakpoints();
-                        if (!killEmulator)
-                            _backend.Resume();
+                        _backend.Resume();
                     }
                 }
                 catch (MonitorException) { }

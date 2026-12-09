@@ -202,7 +202,7 @@ namespace WinASM65.Tooling.Tests
 
         public int FreePort() => 12345;
 
-        public IEmulatorProcess Launch(EmulatorConfiguration emulator, string romPath, int port)
+        public IEmulatorProcess Launch(EmulatorConfiguration emulator, string romPath, int port, System.IO.TextWriter log)
         {
             LaunchedEmulator = emulator;
             LaunchedRom = romPath;

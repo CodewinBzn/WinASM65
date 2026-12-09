@@ -341,6 +341,38 @@ namespace WinASM65.Monitor.Tests
         }
 
         [TestMethod]
+        public void ASilentHostIsNotADisconnectedHost()
+        {
+            // A machine stopped at a breakpoint sends nothing until the user acts.
+            // The receiver used to give up after the socket read timeout and the
+            // debug session ended; silence must leave the connection open.
+            System.Net.Sockets.TcpListener listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            try
+            {
+                int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                using (ProtocolClient client = ProtocolClient.Connect(port, 2000))
+                using (System.Net.Sockets.TcpClient host = listener.AcceptTcpClient())
+                {
+                    client.ReplyTimeoutMs = 500;
+                    var reader = new System.IO.StreamReader(host.GetStream());
+
+                    // A command the host does not answer fails on its own...
+                    Assert.ThrowsException<MonitorException>(() => client.Send("PING"));
+                    Assert.AreEqual("PING", reader.ReadLine());
+
+                    // ...and neither that nor a silence longer than the limit closes it.
+                    System.Threading.Thread.Sleep(1500);
+                    Assert.IsTrue(client.IsConnected, "a silent host is still connected.");
+                }
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
+        [TestMethod]
         public void ConnectingToAMissingPortIsRefusedAndNamed()
         {
             // The monitor must say "no bridge" clearly rather than crash on a mute
