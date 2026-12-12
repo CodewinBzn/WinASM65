@@ -14,9 +14,9 @@ namespace WinASM65.Monitor.Tests
         //  $8005: JMP $8002
         private static readonly byte[] Counter = { 0xA2, 0x00, 0xE8, 0x86, 0x10, 0x4C, 0x02, 0x80 };
 
-        private static SimulatorBackend Machine(bool nes = false)
+        private static SimulatorBackend Machine()
         {
-            SimulatorBackend machine = new SimulatorBackend(nes, 1e9, 1e9); // as fast as it goes
+            SimulatorBackend machine = new SimulatorBackend(); // no clock: as fast as it goes
             machine.Load(0x8000, Counter);
             machine.Load(0xFFFC, new byte[] { 0x00, 0x80 });
             return machine;
@@ -107,11 +107,11 @@ namespace WinASM65.Monitor.Tests
         }
 
         [TestMethod]
-        public void OnTheNesTheNmiFiresEveryFrameOnceEnabled()
+        public void APeriodicNmiRunsItsHandler()
         {
             //  $8000: LDA #$80 ; STA $2000 ; wait: JMP wait
             //  $9000: NMI: INC $20 ; RTI
-            using (SimulatorBackend machine = new SimulatorBackend(true, 1e9, 1000))
+            using (SimulatorBackend machine = new SimulatorBackend(new SimulatorOptions { NmiEveryCycles = 1000 }))
             {
                 machine.Load(0x8000, new byte[] { 0xA9, 0x80, 0x8D, 0x00, 0x20, 0x4C, 0x05, 0x80 });
                 machine.Load(0x9000, new byte[] { 0xE6, 0x20, 0x40 });
@@ -123,16 +123,46 @@ namespace WinASM65.Monitor.Tests
         }
 
         [TestMethod]
-        public void OnTheNesTheVerticalBlankFlagIsReadOnce()
+        public void AFixedReadEndsAWaitLoop()
         {
             //  wait: BIT $2002 ; BPL wait ; then $8005: JMP $8005
-            using (SimulatorBackend machine = new SimulatorBackend(true, 1e9, 1000))
+            SimulatorOptions options = new SimulatorOptions();
+            options.ReadValues[0x2002] = 0x80;
+            using (SimulatorBackend machine = new SimulatorBackend(options))
             {
                 machine.Load(0x8000, new byte[] { 0x2C, 0x02, 0x20, 0x10, 0xFB, 0x4C, 0x05, 0x80 });
                 machine.Load(0xFFFC, new byte[] { 0x00, 0x80 });
                 machine.AddBreakpoint(0x8005, BreakpointKind.Exec);
                 StopInfo stop = WaitStop(machine, machine.Reset);
-                Assert.AreEqual(0x8005, stop.Pc, "the wait for the vertical blank ended");
+                Assert.AreEqual(0x8005, stop.Pc, "the wait ended on the fixed value");
+            }
+        }
+
+        [TestMethod]
+        public void WithoutOptionsNoInterruptFires()
+        {
+            using (SimulatorBackend machine = Machine())
+            {
+                machine.Load(0xFFFA, new byte[] { 0x00, 0x90 });
+                machine.AddBreakpoint(0x9000, BreakpointKind.Exec);
+                machine.AddBreakpoint(0x8005, BreakpointKind.Exec);
+                for (int i = 0; i < 3; i++)
+                    Assert.AreEqual(0x8005, WaitStop(machine, i == 0 ? (System.Action)machine.Reset : machine.Resume).Pc);
+            }
+        }
+
+        [TestMethod]
+        public void WritesToTheReadOnlyRangeAreIgnored()
+        {
+            //  $8000: LDA #$55 ; STA $8100 ; STA $10 ; $8007: JMP $8007
+            using (SimulatorBackend machine = new SimulatorBackend(new SimulatorOptions { ReadOnlyFrom = 0x8000 }))
+            {
+                machine.Load(0x8000, new byte[] { 0xA9, 0x55, 0x8D, 0x00, 0x81, 0x85, 0x10, 0x4C, 0x07, 0x80 });
+                machine.Load(0xFFFC, new byte[] { 0x00, 0x80 });
+                machine.AddBreakpoint(0x8007, BreakpointKind.Exec);
+                WaitStop(machine, machine.Reset);
+                Assert.AreEqual(0x00, machine.Read(0x8100, 1)[0], "ROM kept its byte");
+                Assert.AreEqual(0x55, machine.Read(0x10, 1)[0], "RAM took the write");
             }
         }
     }

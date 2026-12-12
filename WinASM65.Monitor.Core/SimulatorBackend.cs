@@ -7,12 +7,32 @@ using WinASM65.Execution;
 namespace WinASM65.Monitor
 {
     /// <summary>
+    /// What the simulator does besides running the 6502 on 64 KB of RAM. All of it
+    /// is optional and none of it names a machine: a project describes its own.
+    /// </summary>
+    public sealed class SimulatorOptions
+    {
+        /// <summary>The processor clock to run at; null runs as fast as possible.</summary>
+        public double? ClockHz { get; set; }
+
+        /// <summary>Raises an NMI every this many cycles.</summary>
+        public long? NmiEveryCycles { get; set; }
+
+        /// <summary>Raises an IRQ (when not masked) every this many cycles.</summary>
+        public long? IrqEveryCycles { get; set; }
+
+        /// <summary>Addresses that always read as a fixed byte, for hardware a program waits on.</summary>
+        public Dictionary<int, byte> ReadValues { get; } = new Dictionary<int, byte>();
+
+        /// <summary>Writes from this address up are ignored, as ROM ignores them.</summary>
+        public int? ReadOnlyFrom { get; set; }
+    }
+
+    /// <summary>
     /// A machine with nothing attached: the built-in 6502 and 64 KB of memory,
-    /// for running and stepping code without an emulator. What it does not have
-    /// is said plainly: no picture, no sound, no mapper. For the NES it answers
-    /// the two things nearly every program waits on, so a program does not hang
-    /// on them: $2002 reports the vertical blank, and an NMI is raised every frame
-    /// while bit 7 of $2000 asks for one.
+    /// for running and stepping code without an emulator. It knows no machine:
+    /// periodic interrupts, fixed reads and read-only memory come from
+    /// <see cref="SimulatorOptions"/>.
     /// </summary>
     public sealed class SimulatorBackend : IMemoryBackend, IExecutionEvents, ICpuStateSource, IBreakpointRemoval
     {
@@ -23,24 +43,20 @@ namespace WinASM65.Monitor
         private readonly Cpu6502Core _cpu;
         private readonly Thread _worker;
         private readonly AutoResetEvent _wake = new AutoResetEvent(false);
-        private readonly double _cyclesPerFrame;
-        private readonly double _clockHz;
+        private readonly SimulatorOptions _options;
         private volatile bool _running;
         private volatile bool _disposed;
         private StopInfo _lastStop;
-        private long _nextFrame;
+        private long _nextNmi;
+        private long _nextIrq;
         private byte[] _saved;
 
-        /// <param name="nes">Whether to answer $2002 and raise the NMI as a NES does.</param>
-        /// <param name="clockHz">The processor clock, to run at the machine's own speed.</param>
-        /// <param name="cyclesPerFrame">Cycles in one video frame.</param>
-        public SimulatorBackend(bool nes, double clockHz = 1789773, double cyclesPerFrame = 29780.5)
+        public SimulatorBackend(SimulatorOptions options = null)
         {
-            _bus = new SimulatorBus(nes);
+            _options = options ?? new SimulatorOptions();
+            _bus = new SimulatorBus(_options);
             _cpu = new Cpu6502Core(_bus);
-            _clockHz = clockHz;
-            _cyclesPerFrame = cyclesPerFrame;
-            _nextFrame = (long)cyclesPerFrame;
+            ScheduleInterrupts();
             _lastStop = new StopInfo(StopReason.Pause, 0, null);
             _worker = new Thread(Work) { IsBackground = true, Name = "simulator" };
             _worker.Start();
@@ -134,7 +150,7 @@ namespace WinASM65.Monitor
                 if (Entry.HasValue)
                     _cpu.PC = Entry.Value;
                 _cpu.SP = 0xFD;
-                _nextFrame = _cpu.Cycles + (long)_cyclesPerFrame;
+                ScheduleInterrupts();
             }
             Resume();
         }
@@ -294,11 +310,13 @@ namespace WinASM65.Monitor
                     continue;
                 }
 
-                // At the machine's own speed: a frame of cycles takes a frame of time.
+                // At the given clock, if any: otherwise as fast as possible.
+                if (!_options.ClockHz.HasValue || _options.ClockHz.Value <= 0)
+                    continue;
                 long ran;
                 lock (_gate)
                     ran = _cpu.Cycles - startCycles;
-                double ahead = ran / _clockHz * 1000 - clock.Elapsed.TotalMilliseconds;
+                double ahead = ran / _options.ClockHz.Value * 1000 - clock.Elapsed.TotalMilliseconds;
                 if (ahead > 2)
                     Thread.Sleep((int)Math.Min(ahead, 50));
             }
@@ -324,15 +342,24 @@ namespace WinASM65.Monitor
                 if (checkStops && (result.Reason == ExecutionStopReason.ReadWatchpoint || result.Reason == ExecutionStopReason.WriteWatchpoint))
                     return new StopInfo(StopReason.Breakpoint, _cpu.PC, null);
 
-                if (_cpu.Cycles >= _nextFrame)
+                if (_options.NmiEveryCycles > 0 && _cpu.Cycles >= _nextNmi)
                 {
-                    _nextFrame += (long)_cyclesPerFrame;
-                    _bus.StartVerticalBlank();
-                    if (_bus.NmiEnabled)
-                        _cpu.NonMaskableInterrupt();
+                    _nextNmi += _options.NmiEveryCycles.Value;
+                    _cpu.NonMaskableInterrupt();
+                }
+                if (_options.IrqEveryCycles > 0 && _cpu.Cycles >= _nextIrq)
+                {
+                    _nextIrq += _options.IrqEveryCycles.Value;
+                    _cpu.Interrupt();
                 }
             }
             return null;
+        }
+
+        private void ScheduleInterrupts()
+        {
+            _nextNmi = _cpu.Cycles + (_options.NmiEveryCycles ?? 0);
+            _nextIrq = _cpu.Cycles + (_options.IrqEveryCycles ?? 0);
         }
 
         private void Fire(StopInfo stop)
@@ -355,43 +382,29 @@ namespace WinASM65.Monitor
             ThreadPool.QueueUserWorkItem(_ => action());
         }
 
-        /// <summary>64 KB of memory, and for the NES the vertical blank flag and the NMI enable.</summary>
+        /// <summary>64 KB of memory, with the fixed reads and read-only range of the options.</summary>
         private sealed class SimulatorBus : ICpuBus
         {
             private readonly byte[] _memory = new byte[0x10000];
-            private readonly bool _nes;
-            private bool _vblank;
+            private readonly SimulatorOptions _options;
 
-            public SimulatorBus(bool nes)
+            public SimulatorBus(SimulatorOptions options)
             {
-                _nes = nes;
-            }
-
-            public bool NmiEnabled { get; private set; }
-
-            public void StartVerticalBlank()
-            {
-                _vblank = true;
+                _options = options;
             }
 
             public byte Read(ushort address)
             {
-                if (_nes && address >= 0x2000 && address < 0x4000 && (address & 7) == 2)
-                {
-                    // PPUSTATUS: bit 7 is the vertical blank, cleared by reading it.
-                    byte status = (byte)(_vblank ? 0x80 : 0x00);
-                    _vblank = false;
-                    return status;
-                }
+                byte value;
+                if (_options.ReadValues.Count > 0 && _options.ReadValues.TryGetValue(address, out value))
+                    return value;
                 return _memory[address];
             }
 
             public void Write(ushort address, byte value)
             {
-                if (_nes && address >= 0x2000 && address < 0x4000 && (address & 7) == 0)
-                    NmiEnabled = (value & 0x80) != 0;
-                if (_nes && address >= 0x8000)
-                    return; // ROM: a write there goes to the mapper, not to memory
+                if (_options.ReadOnlyFrom.HasValue && address >= _options.ReadOnlyFrom.Value)
+                    return;
                 _memory[address] = value;
             }
 

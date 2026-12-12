@@ -978,6 +978,7 @@ namespace WinASM65.Core
 
         // The end directive of the routine test block being skipped, or null.
         private string _testBlockEnd;
+        private static readonly Regex TestSettingRegex = new Regex(@"^\s*\.test(?:org|clock)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex TestBlockRegex = new Regex(@"^\s*\.(?<end>end)?(?<kind>test|bench|setup)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         // The address of the line being assembled: what '*' means in an expression.
@@ -997,8 +998,13 @@ namespace WinASM65.Core
                 return;
             }
             Match testBlock = TestBlockRegex.Match(line);
-            if (testBlock.Success && !testBlock.Groups["end"].Success)
+            if ((testBlock.Success && !testBlock.Groups["end"].Success) || TestSettingRegex.IsMatch(line))
             {
+                if (!testBlock.Success)
+                {
+                    _listingService.EndLine();
+                    return;
+                }
                 _testBlockEnd = ".end" + testBlock.Groups["kind"].Value.ToLowerInvariant();
                 _listingService.EndLine();
                 return;

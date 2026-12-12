@@ -96,7 +96,7 @@ namespace WinASM65.Tooling.Tests
             foreach (string name in AssemblerEngine.DefaultDirectiveNames)
                 engine.Add(name.TrimStart('.'));
             engine.Add("res"); // matched by the line dispatch, not a handler
-            foreach (string routineTest in new[] { "test", "endtest", "bench", "endbench", "setup", "endsetup", "expect", "log", "testorg" })
+            foreach (string routineTest in new[] { "test", "endtest", "bench", "endbench", "setup", "endsetup", "expect", "log", "testorg", "testclock" })
                 engine.Add(routineTest); // routine tests: skipped by a build, read by the test runner
 
             CollectionAssert.AreEquivalent(engine.Select(d => d.ToLowerInvariant()).ToList(),

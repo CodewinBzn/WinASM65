@@ -17,19 +17,6 @@ namespace WinASM65.Tooling
     /// </summary>
     public static class TestCommand
     {
-        /// <summary>Clock and frame length of the machines a test is timed for.</summary>
-        private static readonly Dictionary<string, double[]> Systems = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            { "nes", new[] { 1789773.0, 29780.5 } },
-            { "famicom", new[] { 1789773.0, 29780.5 } },
-            { "nes-pal", new[] { 1662607.0, 33247.5 } },
-            { "c64", new[] { 985248.0, 19656.0 } },          // PAL
-            { "c64-ntsc", new[] { 1022727.0, 17095.0 } },
-            { "apple2", new[] { 1020484.0, 17030.0 } },
-            { "atari", new[] { 1789790.0, 29859.0 } },
-            { "bbc", new[] { 2000000.0, 40000.0 } }
-        };
-
         public static int Run(string[] args)
         {
             string file = null;
@@ -45,11 +32,12 @@ namespace WinASM65.Tooling
                         if (++i >= args.Length) return Usage();
                         options.Only = args[i];
                         break;
-                    case "--system":
-                        double[] timing;
-                        if (++i >= args.Length || !Systems.TryGetValue(args[i], out timing)) return Usage();
-                        options.ClockHz = timing[0];
-                        options.CyclesPerFrame = timing[1];
+                    case "--clock":
+                    case "--frame":
+                        double number;
+                        string name = args[i];
+                        if (++i >= args.Length || !double.TryParse(args[i], NumberStyles.Float, CultureInfo.InvariantCulture, out number) || number <= 0) return Usage();
+                        if (name == "--clock") options.ClockHz = number; else options.CyclesPerFrame = number;
                         break;
                     case "--max-steps":
                         long steps;
@@ -81,7 +69,7 @@ namespace WinASM65.Tooling
 
         private static int Usage()
         {
-            Console.Error.WriteLine("usage: --test <file.asm> [--json] [--profile] [--only name] [--system " + string.Join("|", Systems.Keys) + "] [--max-steps n]");
+            Console.Error.WriteLine("usage: --test <file.asm> [--json] [--profile] [--only name] [--clock hz] [--frame cycles] [--max-steps n]");
             return 2;
         }
 
@@ -100,11 +88,13 @@ namespace WinASM65.Tooling
             if (report.Profile.Count > 0)
             {
                 Console.WriteLine();
-                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-28} {1,6} {2,10} {3,10} {4,8}", "routine", "calls", "inclusive", "exclusive", "% frame"));
+                bool frame = report.CyclesPerFrame > 0;
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-28} {1,6} {2,10} {3,10}", "routine", "calls", "inclusive", "exclusive")
+                    + (frame ? string.Format(CultureInfo.InvariantCulture, " {0,8}", "% frame") : ""));
                 foreach (RoutineProfileEntry p in report.Profile)
                 {
-                    Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-28} {1,6} {2,10} {3,10} {4,8:0.00}",
-                        p.Name, p.Calls, p.InclusiveCycles, p.ExclusiveCycles, p.InclusiveCycles / report.CyclesPerFrame * 100));
+                    Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-28} {1,6} {2,10} {3,10}", p.Name, p.Calls, p.InclusiveCycles, p.ExclusiveCycles)
+                        + (frame ? string.Format(CultureInfo.InvariantCulture, " {0,8:0.00}", p.InclusiveCycles / report.CyclesPerFrame.Value * 100) : ""));
                 }
             }
             int passed = report.Results.Count(r => r.Passed);

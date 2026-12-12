@@ -166,7 +166,7 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
   "port": 45678,
   "config": "${workspaceFolder}/config.json"
 }</code></pre>
-    <p><strong>Without an emulator.</strong> The snippet <em>WinASM65: Simulator</em> (or <code>"emulator": "simulator"</code>) debugs on the 6502 built into WinASM65. It is also what a launch uses when no emulator is configured at all. Add <code>"entry": "label"</code> to start at a routine instead of the reset vector. There is no picture or sound. On the NES, <code>$2002</code> reports the vertical blank and the NMI fires every frame. See <a href="routines.html#simulator">Debugging on the simulator</a>.</p>
+    <p><strong>Without an emulator.</strong> The snippet <em>WinASM65: Simulator</em> (or <code>"emulator": "simulator"</code>) debugs on the 6502 built into WinASM65. It is also what a launch uses when no emulator is configured at all. Add <code>"entry": "label"</code> to start at a routine instead of the reset vector. There is no picture or sound, and no hardware: <code>clockHz</code>, <code>nmiEveryCycles</code>, <code>irqEveryCycles</code>, <code>readValues</code> and <code>readOnlyFrom</code> describe what the program needs. See <a href="routines.html#simulator">Debugging on the simulator</a>.</p>
     <p>A launch may also name <code>"emulator"</code> (<code>simulator</code>, <code>mesen2</code>, <code>mesence</code>, or any name for a custom emulator), <code>"emulatorPath"</code> and <code>"bridge"</code> (a bridge script, relative to <code>config.json</code>). Every attribute and its default is in <a href="tooling.html#launch">Tooling › Launch and attach arguments</a>. What the session offers:</p>
     <div class="table-wrap">
     <table>
@@ -187,9 +187,9 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
     <ul>
       <li>A failure is shown on the line of its <code>.expect</code>, with the registers and the memory it read.</li>
       <li>The lines of <code>.log</code> appear under the test's result, each linked to its line.</li>
-      <li>The duration is the routine's time on the machine. The setting <code>winasm65.tests.system</code> (<code>nes</code> by default) gives the clock.</li>
+      <li>Results give cycles. A <code>.testclock</code> line, or the settings <code>winasm65.tests.clockHz</code> and <code>winasm65.tests.cyclesPerFrame</code>, add the time and the share of a frame.</li>
     </ul>
-    <p><strong>Run with Profile</strong> also measures every routine the tests reach. The table is written to the <em>WinASM65 Tests</em> output (command <em>WinASM65: Show Routine Profile</em>), and a CodeLens above each measured label gives its cycles and µs per call, its calls and its share of a frame. The syntax is on <a href="routines.html">Routine tests and the simulator</a>.</p>
+    <p><strong>Run with Profile</strong> also measures every routine the tests reach. The table is written to the <em>WinASM65 Tests</em> output (command <em>WinASM65: Show Routine Profile</em>), and a CodeLens above each measured label gives its cycles per call and its calls, plus µs and the share of a frame when a clock is known. The syntax is on <a href="routines.html">Routine tests and the simulator</a>.</p>
 
     <h2 id="ram">Memory panel</h2>
     <div class="grid-2">
@@ -275,7 +275,8 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
         <tr><td><code>winasm65.emulatorPath</code></td><td>empty</td><td>The emulator's executable, used when <code>launch.json</code> names none. It comes before <code>Emulator.Path</code> of <code>config.json</code>.</td></tr>
         <tr><td><code>winasm65.languageServer.enabled</code></td><td><code>true</code></td><td>Errors as you type, hover and the listing column. Read when the extension starts.</td></tr>
         <tr><td><code>winasm65.ram.openOnStop</code></td><td><code>true</code></td><td>Open the Memory panel the first time a WinASM65 session stops.</td></tr>
-        <tr><td><code>winasm65.tests.system</code></td><td><code>nes</code></td><td>The machine routine tests are timed for (<code>nes</code>, <code>nes-pal</code>, <code>famicom</code>, <code>c64</code>, <code>c64-ntsc</code>, <code>apple2</code>, <code>atari</code>, <code>bbc</code>): its clock turns cycles into µs, its frame into a share of a frame.</td></tr>
+        <tr><td><code>winasm65.tests.clockHz</code></td><td>empty</td><td>Clock in Hz that turns test cycles into µs. A file's <code>.testclock</code> takes precedence.</td></tr>
+        <tr><td><code>winasm65.tests.cyclesPerFrame</code></td><td>empty</td><td>Cycles in one frame, for a routine's share of a frame. A file's <code>.testclock</code> takes precedence.</td></tr>
       </tbody>
     </table>
     </div>

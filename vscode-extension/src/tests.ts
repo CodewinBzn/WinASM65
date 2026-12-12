@@ -25,8 +25,8 @@ interface TestResultJson {
   minCycles: number;
   maxCycles: number;
   averageCycles: number;
-  microseconds: number;
-  framePercent: number;
+  microseconds: number | null;
+  framePercent: number | null;
   summary: string;
   log?: string[];
 }
@@ -43,7 +43,7 @@ interface ProfileJson {
 interface ReportJson {
   file: string;
   passed: boolean;
-  clockHz: number;
+  clockHz: number | null;
   cyclesPerFrame: number;
   errors: Array<{ file: string; line: number; message: string }>;
   results: TestResultJson[];
@@ -56,7 +56,7 @@ const TEST_GLOB = '**/*.test.{asm,nas}';
 export class RoutineTests implements vscode.Disposable {
   private readonly controller: vscode.TestController;
   private readonly disposables: vscode.Disposable[] = [];
-  private readonly costs = new Map<string, { entry: ProfileJson; cyclesPerFrame: number; clockHz: number }>();
+  private readonly costs = new Map<string, { entry: ProfileJson; cyclesPerFrame: number | null; clockHz: number | null }>();
   private readonly lensChanged = new vscode.EventEmitter<void>();
   private readonly output: vscode.OutputChannel;
 
@@ -222,7 +222,8 @@ export class RoutineTests implements vscode.Disposable {
           run.skipped(item);
           continue;
         }
-        const duration = result.microseconds / 1000; // the machine's time, in ms
+        // The machine's time in ms when a clock is known; otherwise no duration.
+        const duration = result.microseconds != null ? result.microseconds / 1000 : undefined;
         run.appendOutput(result.summary.replace(/\n/g, '\r\n') + '\r\n', undefined, item);
         for (const line of result.log ?? []) {
           const at = /^line (\d+): /.exec(line);
@@ -244,8 +245,16 @@ export class RoutineTests implements vscode.Disposable {
   }
 
   private invoke(tooling: Tooling, file: string, profile: boolean, token: vscode.CancellationToken): Promise<ReportJson> {
-    const system = vscode.workspace.getConfiguration('winasm65').get<string>('tests.system', 'nes');
-    const args = [...tooling.args, '--test', file, '--json', '--system', system];
+    const settings = vscode.workspace.getConfiguration('winasm65');
+    const clockHz = settings.get<number | null>('tests.clockHz', null);
+    const cyclesPerFrame = settings.get<number | null>('tests.cyclesPerFrame', null);
+    const args = [...tooling.args, '--test', file, '--json'];
+    if (clockHz && clockHz > 0) {
+      args.push('--clock', String(clockHz));
+    }
+    if (cyclesPerFrame && cyclesPerFrame > 0) {
+      args.push('--frame', String(cyclesPerFrame));
+    }
     if (profile) {
       args.push('--profile');
     }
@@ -277,12 +286,16 @@ export class RoutineTests implements vscode.Disposable {
     this.lensChanged.fire();
     const out = this.output;
     out.appendLine(path.basename(uri.fsPath));
-    out.appendLine(pad('routine', 30) + lpad('calls', 8) + lpad('inclusive', 12) + lpad('exclusive', 12) + lpad('per call', 10) + lpad('µs/call', 10) + lpad('% frame', 9));
+    const clock = report.clockHz;
+    const frame = report.cyclesPerFrame;
+    out.appendLine(pad('routine', 30) + lpad('calls', 8) + lpad('inclusive', 12) + lpad('exclusive', 12) + lpad('per call', 10)
+      + (clock ? lpad('µs/call', 10) : '') + (frame ? lpad('% frame', 9) : ''));
     for (const p of report.profile) {
       const perCall = p.calls > 0 ? p.inclusiveCycles / p.calls : p.inclusiveCycles;
       out.appendLine(pad(p.name, 30) + lpad(String(p.calls), 8) + lpad(String(p.inclusiveCycles), 12) + lpad(String(p.exclusiveCycles), 12)
-        + lpad(perCall.toFixed(1), 10) + lpad((perCall / report.clockHz * 1e6).toFixed(1), 10)
-        + lpad((p.inclusiveCycles / report.cyclesPerFrame * 100).toFixed(2), 9));
+        + lpad(perCall.toFixed(1), 10)
+        + (clock ? lpad((perCall / clock * 1e6).toFixed(1), 10) : '')
+        + (frame ? lpad((p.inclusiveCycles / frame * 100).toFixed(2), 9) : ''));
     }
     out.appendLine('');
     out.show(true);
@@ -305,8 +318,9 @@ export class RoutineTests implements vscode.Disposable {
       const p = cost.entry;
       const perCall = p.calls > 0 ? p.inclusiveCycles / p.calls : p.inclusiveCycles;
       const title = '≈ ' + perCall.toFixed(perCall % 1 === 0 ? 0 : 1) + ' cycles/appel · '
-        + (perCall / cost.clockHz * 1e6).toFixed(1) + ' µs · ' + p.calls + ' appel' + (p.calls > 1 ? 's' : '')
-        + ' · ' + (perCall / cost.cyclesPerFrame * 100).toFixed(2) + ' % frame';
+        + (cost.clockHz ? (perCall / cost.clockHz * 1e6).toFixed(1) + ' µs · ' : '')
+        + p.calls + ' appel' + (p.calls > 1 ? 's' : '')
+        + (cost.cyclesPerFrame ? ' · ' + (perCall / cost.cyclesPerFrame * 100).toFixed(2) + ' % frame' : '');
       lenses.push(new vscode.CodeLens(new vscode.Range(i, 0, i, 0), { title, command: 'winasm65.showProfile' }));
     }
     return lenses;

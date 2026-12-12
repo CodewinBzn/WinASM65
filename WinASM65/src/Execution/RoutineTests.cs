@@ -19,8 +19,6 @@ namespace WinASM65.Execution
         {
             Cpu = "6502";
             MaxSteps = 2000000;
-            ClockHz = 1789773;          // NES NTSC
-            CyclesPerFrame = 29780.5;
         }
 
         public string Cpu { get; set; }
@@ -28,17 +26,22 @@ namespace WinASM65.Execution
         /// <summary>Instructions one test may run before it counts as never ending.</summary>
         public long MaxSteps { get; set; }
 
-        /// <summary>The processor clock, to turn cycles into time.</summary>
-        public double ClockHz { get; set; }
+        /// <summary>The processor clock, to turn cycles into time; null reports cycles only.</summary>
+        public double? ClockHz { get; set; }
 
-        /// <summary>Cycles in one video frame, to say what share of a frame a routine costs.</summary>
-        public double CyclesPerFrame { get; set; }
+        /// <summary>Cycles in one frame, to say what share of it a routine costs; null leaves that out.</summary>
+        public double? CyclesPerFrame { get; set; }
 
         /// <summary>Counts what each routine costs while the tests run.</summary>
         public bool Profile { get; set; }
 
         /// <summary>Only the tests with this name (null: all).</summary>
         public string Only { get; set; }
+
+        internal RoutineTestOptions Copy()
+        {
+            return (RoutineTestOptions)MemberwiseClone();
+        }
     }
 
     /// <summary>One .test or .bench block, and what came of it.</summary>
@@ -63,8 +66,8 @@ namespace WinASM65.Execution
         public long MaxCycles { get; set; }
         public double AverageCycles { get; set; }
         public long Instructions { get; set; }
-        public double Microseconds { get; set; }
-        public double FramePercent { get; set; }
+        public double? Microseconds { get; set; }
+        public double? FramePercent { get; set; }
         public ushort Entry { get; set; }
     }
 
@@ -95,8 +98,8 @@ namespace WinASM65.Execution
         public List<Diagnostic> Errors { get; private set; }
 
         public List<RoutineProfileEntry> Profile { get; private set; }
-        public double ClockHz { get; set; }
-        public double CyclesPerFrame { get; set; }
+        public double? ClockHz { get; set; }
+        public double? CyclesPerFrame { get; set; }
 
         public bool Passed
         {
@@ -129,6 +132,7 @@ namespace WinASM65.Execution
         private static readonly Regex LogLine = new Regex(@"^\.log\b\s*(?<args>.*)$", RegexOptions.IgnoreCase);
         private static readonly Regex LogField = new Regex(@"\{(?<e>[^{}]+?)(?::(?<f>[xXdDbB]\d*))?\}");
         private const int MaxLogLines = 1000;
+        private static readonly Regex TestClockLine = new Regex(@"^\.testclock\b\s*(?<args>.*)$", RegexOptions.IgnoreCase);
         private static readonly Regex TestOrgLine = new Regex(@"^\.testorg\b\s*(?<args>.*)$", RegexOptions.IgnoreCase);
         private static readonly Regex WordRef = new Regex(@"\[\[(?<e>[^\[\]]+)\]\]");
         private static readonly Regex ByteRef = new Regex(@"\[(?<e>[^\[\]]+)\]");
@@ -187,7 +191,7 @@ namespace WinASM65.Execution
 
         public static RoutineTestReport Run(string sourceText, string path, RoutineTestOptions options)
         {
-            options = options ?? new RoutineTestOptions();
+            options = (options ?? new RoutineTestOptions()).Copy();
             RoutineTestReport report = new RoutineTestReport
             {
                 File = path,
@@ -300,6 +304,24 @@ namespace WinASM65.Execution
                 if (ExpectLine.IsMatch(code) || LogLine.IsMatch(code))
                 {
                     report.Errors.Add(Error(path, i + 1, ".expect belongs in a .test or a .bench"));
+                    continue;
+                }
+                Match clock = TestClockLine.Match(code);
+                if (clock.Success)
+                {
+                    // .testclock hz[, cyclesPerFrame]: the file's own machine, for time and frame share.
+                    List<string> parts = SourceText.SplitArguments(clock.Groups["args"].Value);
+                    double hz, frame = 0;
+                    if (parts.Count < 1 || parts.Count > 2
+                        || !double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out hz) || hz <= 0
+                        || (parts.Count == 2 && (!double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out frame) || frame <= 0)))
+                    {
+                        report.Errors.Add(Error(path, i + 1, ".testclock needs a clock in Hz and, optionally, the cycles in one frame"));
+                        continue;
+                    }
+                    options.ClockHz = report.ClockHz = hz;
+                    if (parts.Count == 2)
+                        options.CyclesPerFrame = report.CyclesPerFrame = frame;
                     continue;
                 }
                 Match org = TestOrgLine.Match(code);
@@ -449,8 +471,10 @@ namespace WinASM65.Execution
                 {
                     result.AverageCycles = (double)total / result.Runs;
                     result.Cycles = result.Runs == 1 ? total : (long)Math.Round(result.AverageCycles);
-                    result.Microseconds = result.AverageCycles / options.ClockHz * 1e6;
-                    result.FramePercent = result.AverageCycles / options.CyclesPerFrame * 100;
+                    if (options.ClockHz > 0)
+                        result.Microseconds = result.AverageCycles / options.ClockHz.Value * 1e6;
+                    if (options.CyclesPerFrame > 0)
+                        result.FramePercent = result.AverageCycles / options.CyclesPerFrame.Value * 100;
                 }
                 else
                 {
@@ -466,12 +490,16 @@ namespace WinASM65.Execution
         /// <summary>A line of the report, for a console.</summary>
         public static string Describe(RoutineTestResult r)
         {
-            string time = string.Format(CultureInfo.InvariantCulture, "{0} cycles, {1:0.0} µs, {2:0.00} % of a frame",
-                r.Cycles, r.Microseconds, r.FramePercent);
+            List<string> extra = new List<string>();
+            if (r.Microseconds.HasValue)
+                extra.Add(string.Format(CultureInfo.InvariantCulture, "{0:0.0} µs", r.Microseconds.Value));
+            if (r.FramePercent.HasValue)
+                extra.Add(string.Format(CultureInfo.InvariantCulture, "{0:0.00} % of a frame", r.FramePercent.Value));
+            string time = r.Cycles.ToString(CultureInfo.InvariantCulture) + " cycles" + (extra.Count > 0 ? ", " + string.Join(", ", extra) : "");
             if (r.Kind == "bench" && r.Runs > 1)
             {
-                time = string.Format(CultureInfo.InvariantCulture, "{0} runs: min {1}, max {2}, avg {3:0.0} cycles ({4:0.0} µs, {5:0.00} % of a frame)",
-                    r.Runs, r.MinCycles, r.MaxCycles, r.AverageCycles, r.Microseconds, r.FramePercent);
+                time = string.Format(CultureInfo.InvariantCulture, "{0} runs: min {1}, max {2}, avg {3:0.0} cycles", r.Runs, r.MinCycles, r.MaxCycles, r.AverageCycles)
+                    + (extra.Count > 0 ? " (" + string.Join(", ", extra) + ")" : "");
             }
             return (r.Passed ? "PASS " : "FAIL ") + r.Name + " - " + (r.Passed ? time : r.Message);
         }

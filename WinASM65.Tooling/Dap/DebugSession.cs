@@ -293,11 +293,14 @@ namespace WinASM65.Tooling.Dap
         /// </summary>
         private void LaunchSimulator(JsonObject request, JsonObject args, string config, ProjectBuildResult build)
         {
-            WinASM65.Systems.SystemDefinition system = SystemRegistry.Resolve(build.Target != null ? build.Target.SystemId : null, null, build.Image);
-            bool nes = system.SystemId == "nes" || system.SystemId == "famicom";
-            double clock = nes ? 1789773 : system.SystemId.StartsWith("c64", StringComparison.OrdinalIgnoreCase) ? 985248 : 1000000;
-            double frame = nes ? 29780.5 : system.SystemId.StartsWith("c64", StringComparison.OrdinalIgnoreCase) ? 19656 : 16667;
-            SimulatorBackend simulator = new SimulatorBackend(nes, clock, frame);
+            SimulatorOptions options;
+            string problem;
+            if (!TrySimulatorOptions(args, out options, out problem))
+            {
+                Fail(request, problem);
+                return;
+            }
+            SimulatorBackend simulator = new SimulatorBackend(options);
 
             int loaded = 0;
             foreach (ProjectUnitResult unit in build.Units)
@@ -342,7 +345,9 @@ namespace WinASM65.Tooling.Dap
             if (!Adopt(request, simulator, config))
                 return;
             Output("simulator: " + loaded + " bytes loaded; no picture, sound or mapper"
-                + (nes ? "; $2002 reports the vertical blank and the NMI fires every frame while $2000 bit 7 is set" : "")
+                + (options.ClockHz.HasValue ? "; clock " + options.ClockHz.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + " Hz" : "; full speed")
+                + (options.NmiEveryCycles.HasValue ? "; NMI every " + options.NmiEveryCycles.Value + " cycles" : "")
+                + (options.IrqEveryCycles.HasValue ? "; IRQ every " + options.IrqEveryCycles.Value + " cycles" : "")
                 + (simulator.Entry.HasValue ? "; starts at " + entry + " ($" + simulator.Entry.Value.ToString("X4") + ")" : "")
                 + "\n", "console");
 
@@ -1395,6 +1400,73 @@ namespace WinASM65.Tooling.Dap
                 return null;
             JsonNode value = node[key];
             return value is JsonValue v && v.TryGetValue(out string text) ? text : null;
+        }
+
+        /// <summary>
+        /// Reads the simulator's launch attributes: clockHz, nmiEveryCycles,
+        /// irqEveryCycles, readValues ({"$2002": "$80"}) and readOnlyFrom.
+        /// </summary>
+        private static bool TrySimulatorOptions(JsonObject args, out SimulatorOptions options, out string problem)
+        {
+            options = new SimulatorOptions();
+            problem = null;
+            long value;
+            if (args == null)
+                return true;
+            if (args["clockHz"] != null)
+            {
+                if (!TryNumber(args["clockHz"], out value) || value <= 0) { problem = "\"clockHz\" must be a positive number"; return false; }
+                options.ClockHz = value;
+            }
+            if (args["nmiEveryCycles"] != null)
+            {
+                if (!TryNumber(args["nmiEveryCycles"], out value) || value <= 0) { problem = "\"nmiEveryCycles\" must be a positive number"; return false; }
+                options.NmiEveryCycles = value;
+            }
+            if (args["irqEveryCycles"] != null)
+            {
+                if (!TryNumber(args["irqEveryCycles"], out value) || value <= 0) { problem = "\"irqEveryCycles\" must be a positive number"; return false; }
+                options.IrqEveryCycles = value;
+            }
+            if (args["readOnlyFrom"] != null)
+            {
+                if (!TryNumber(args["readOnlyFrom"], out value) || value < 0 || value > 0xFFFF) { problem = "\"readOnlyFrom\" must be an address"; return false; }
+                options.ReadOnlyFrom = (int)value;
+            }
+            if (args["readValues"] is JsonObject reads)
+            {
+                foreach (KeyValuePair<string, JsonNode> pair in reads)
+                {
+                    long address, data;
+                    if (!TryNumber(JsonValue.Create(pair.Key), out address) || address < 0 || address > 0xFFFF
+                        || !TryNumber(pair.Value, out data) || data < 0 || data > 0xFF)
+                    {
+                        problem = "\"readValues\": " + pair.Key + " must map an address to a byte";
+                        return false;
+                    }
+                    options.ReadValues[(int)address] = (byte)data;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>A JSON number, or a string in decimal, $hex or 0xhex.</summary>
+        private static bool TryNumber(JsonNode node, out long value)
+        {
+            value = 0;
+            if (!(node is JsonValue v))
+                return false;
+            if (v.TryGetValue(out long whole)) { value = whole; return true; }
+            if (v.TryGetValue(out double real)) { value = (long)Math.Round(real); return true; }
+            if (!v.TryGetValue(out string text) || string.IsNullOrWhiteSpace(text))
+                return false;
+            text = text.Trim();
+            System.Globalization.NumberStyles hex = System.Globalization.NumberStyles.HexNumber;
+            if (text.StartsWith("$"))
+                return long.TryParse(text.Substring(1), hex, System.Globalization.CultureInfo.InvariantCulture, out value);
+            if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                return long.TryParse(text.Substring(2), hex, System.Globalization.CultureInfo.InvariantCulture, out value);
+            return long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value);
         }
 
         private static int Int(JsonObject node, string key, int fallback)

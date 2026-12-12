@@ -113,6 +113,27 @@
               "entry": {
                 "type": "string",
                 "description": "Simulator only: the label (or $address) to start at instead of the reset vector, to run one routine."
+              },
+              "clockHz": {
+                "type": "number",
+                "description": "Simulator only: the processor clock to run at, in Hz. Without it the simulator runs as fast as it can."
+              },
+              "nmiEveryCycles": {
+                "type": "number",
+                "description": "Simulator only: raise an NMI every this many cycles (for example the cycles of one video frame)."
+              },
+              "irqEveryCycles": {
+                "type": "number",
+                "description": "Simulator only: raise an IRQ every this many cycles, when interrupts are not disabled."
+              },
+              "readValues": {
+                "type": "object",
+                "additionalProperties": { "type": ["string", "number"] },
+                "description": "Simulator only: addresses that always read as a fixed byte, such as a status register a program waits on. Example: { \"$2002\": \"$80\" }."
+              },
+              "readOnlyFrom": {
+                "type": ["string", "number"],
+                "description": "Simulator only: writes at or above this address are ignored, as ROM ignores them. Example: \"$8000\"."
               }
             }
           },
@@ -203,20 +224,15 @@
           "default": true,
           "description": "Open the Memory panel the first time a WinASM65 debug session stops."
         },
-        "winasm65.tests.system": {
-          "type": "string",
-          "enum": [
-            "nes",
-            "nes-pal",
-            "famicom",
-            "c64",
-            "c64-ntsc",
-            "apple2",
-            "atari",
-            "bbc"
-          ],
-          "default": "nes",
-          "description": "The machine routine tests are timed for: its clock turns cycles into microseconds and its frame length into a share of a frame."
+        "winasm65.tests.clockHz": {
+          "type": ["number", "null"],
+          "default": null,
+          "description": "Processor clock in Hz, to show routine test times in microseconds. Empty: cycles only. A .testclock line in a test file takes precedence."
+        },
+        "winasm65.tests.cyclesPerFrame": {
+          "type": ["number", "null"],
+          "default": null,
+          "description": "Cycles in one frame, to show what share of a frame a routine costs. Empty: no frame share. A .testclock line in a test file takes precedence."
         }
       }
     },

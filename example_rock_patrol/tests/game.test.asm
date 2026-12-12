@@ -5,6 +5,9 @@
         .include "../src/data.asm"
         .include "../src/game.asm"
 
+; Time the tests for an NTSC NES: its clock and the cycles in one frame.
+.testclock 1789773, 29780.5
+
 ; Every test starts from cleared memory.
 .setup
         lda #0

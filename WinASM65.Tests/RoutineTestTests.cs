@@ -46,7 +46,23 @@ namespace WinASM65.Tests
             // LDA #5 (2) + JSR (6) + ASL (2) + ASL (2) + RTS (6)
             Assert.AreEqual(18, r.Cycles);
             Assert.AreEqual(5, r.Instructions);
-            Assert.AreEqual(18 / 1789773.0 * 1e6, r.Microseconds, 0.001);
+            Assert.IsNull(r.Microseconds, "no clock: cycles only");
+            Assert.IsNull(r.FramePercent);
+            StringAssert.StartsWith(RoutineTests.Describe(r), "PASS Mult4 multiplies by four - 18 cycles");
+            Assert.IsFalse(RoutineTests.Describe(r).Contains("µs"));
+        }
+
+        [TestMethod]
+        public void TestClockTurnsCyclesIntoTime()
+        {
+            RoutineTestResult r = Single(Run(".testclock 1000000, 1000\n" + Program +
+                ".test \"timed\"\n" +
+                "  lda #5\n" +
+                "  jsr Mult4\n" +
+                ".endtest\n"));
+            Assert.IsTrue(r.Passed, r.Message);
+            Assert.AreEqual(18.0, r.Microseconds.Value, 0.001);
+            Assert.AreEqual(1.8, r.FramePercent.Value, 0.001);
         }
 
         [TestMethod]

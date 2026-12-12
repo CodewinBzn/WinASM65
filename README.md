@@ -42,7 +42,7 @@ dotnet run --project WinASM65.Monitor -- --tui --emulator-path "C:\...\Mesen.exe
 - Press F5 to build the project, start the emulator `config.json` names (any emulator with a WinASM65 bridge: Mesen2 and MesenCE are built in, others such as VICE plug in through a custom adapter and bridge script; the NES examples use Mesen2 2.1.1), and debug in the sources: breakpoints, step, registers, and the Memory panel, whose views (RAM, and on the NES the palettes, nametables, OAM and tiles) come from the machine.
 - Errors are reported as you type; hovers describe instructions and names, with their cycles.
 - No emulator? The **Simulator** launch configuration debugs on the 6502 built into WinASM65: breakpoints, steps, registers, and the cycles spent between two stops.
-- **Routine tests** in `*.test.asm` files appear in the Testing view. Each one sets up the machine, calls a routine and checks the result with `.expect`; `.log` prints values. Every test reports its cycles and its time on the machine, and **Run with Profile** measures every routine it reaches.
+- **Routine tests** in `*.test.asm` files appear in the Testing view. Each one sets up the machine, calls a routine and checks the result with `.expect`; `.log` prints values. Every test reports its cycles (and its time, given a clock with `.testclock`), and **Run with Profile** measures every routine it reaches.
 - A build task fills the Problems panel.
 - Sources get syntax highlighting.
 - AI agents in VS Code get the WinASM65 tools (below).

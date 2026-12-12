@@ -49,6 +49,7 @@
       <tr><td><code>.setup</code> … <code>.endsetup</code></td><td>Runs before each test of the file.</td></tr>
       <tr><td><code>.bench "name"[, runs]</code> … <code>.endbench</code></td><td>Runs the block <code>runs</code> times without resetting memory between runs, and reports the minimum, maximum and average cycles. <code>.expect</code> may be used here too.</td></tr>
       <tr><td><code>.testorg address</code></td><td>Where the test code is assembled: <code>$6000</code> unless set. Choose an address the program does not use.</td></tr>
+      <tr><td><code>.testclock hz[, cyclesPerFrame]</code></td><td>The clock the file's tests are timed at, and optionally the cycles in one frame. Without it, results give cycles only. For example <code>.testclock 1789773, 29780.5</code> for an NTSC NES, or <code>.testclock 985248, 19656</code> for a PAL C64.</td></tr>
     </table>
     <p>An <code>.expect</code> uses every operator and symbol of the program, plus these names:</p>
     <table>
@@ -70,24 +71,27 @@
     <p>A build skips <code>.test</code>, <code>.bench</code> and <code>.setup</code> blocks entirely, so tests may also sit next to the routine they check, in the program's own source.</p>
 
     <h2 id="running">Running the tests</h2>
-    <p>In VS Code, the Testing view lists every <code>.test</code> and <code>.bench</code> of the workspace's <code>*.test.asm</code> files. A failure is shown on the line of its <code>.expect</code>. The duration shown is the time the routine takes on the machine, not on your computer. The setting <code>winasm65.tests.system</code> chooses that machine: <code>nes</code> (the default), <code>nes-pal</code>, <code>c64</code>, <code>c64-ntsc</code>, <code>apple2</code>, <code>atari</code> or <code>bbc</code>.</p>
+    <p>In VS Code, the Testing view lists every <code>.test</code> and <code>.bench</code> of the workspace's <code>*.test.asm</code> files. A failure is shown on the line of its <code>.expect</code>. When a clock is known, the duration shown is the time the routine takes on the target machine, not on your computer. The clock comes from the file's <code>.testclock</code>, or else from the settings <code>winasm65.tests.clockHz</code> and <code>winasm65.tests.cyclesPerFrame</code>. Both settings are empty by default.</p>
     <p>From a terminal:</p>
-<pre><code>WinASM65.Tooling --test tests/game.test.asm [--profile] [--only "name"] [--system nes] [--json]</code></pre>
+<pre><code>WinASM65.Tooling --test tests/game.test.asm [--profile] [--only "name"] [--clock hz] [--frame cycles] [--json]</code></pre>
     <p>The exit code is 0 when every test passes, 1 when one fails or the source does not assemble, and 2 for a bad argument. <code>--json</code> writes the report the editor reads.</p>
 
     <h2 id="timing">Measuring time</h2>
-    <p>Every result gives the cycles, the time at the machine's clock and the share of a frame:</p>
+    <p>The test runner knows no machine: every result gives the cycles the routine took on the 6502.</p>
+<pre><code>PASS add_point counts in decimal - 54 cycles</code></pre>
+    <p>Give a clock, with <code>.testclock</code> in the file or <code>--clock</code> and <code>--frame</code> on the command line, and each result also gives the time and the share of a frame:</p>
 <pre><code>PASS add_point counts in decimal - 54 cycles, 30.2 µs, 0.18 % of a frame
 PASS add_point, 50 points in a row - 50 runs: min 54, max 79, avg 56.5 cycles (31.6 µs, 0.19 % of a frame)</code></pre>
     <p><b>Run with Profile</b> in the Testing view, or <code>--profile</code> on the command line, also measures every routine the tests reach. A routine is a label, and an instruction belongs to the nearest label at or before it.</p>
 <pre><code>routine                       calls  inclusive  exclusive  % frame
 add_point                        53       3012       1369    10.11
 clear_sprites                     1       2578       2572     8.66</code></pre>
+    <p>The <code>% frame</code> column, like µs, appears only when a frame length is known.</p>
     <ul>
       <li><b>Exclusive</b>: the routine's own instructions.</li>
       <li><b>Inclusive</b>: everything from the <code>JSR</code> that called it to the <code>RTS</code> that returned, including the routines it called.</li>
     </ul>
-    <p>After a profiled run, the editor shows the cost of each measured routine above its label, for example <i>≈ 56.8 cycles/call · 31.7 µs · 53 calls · 0.19 % frame</i>.</p>
+    <p>After a profiled run, the editor shows the cost of each measured routine above its label, for example <i>≈ 56.8 cycles/call · 53 calls</i>, with µs and the share of a frame added when a clock is known.</p>
 
     <h2 id="simulator">Debugging on the simulator</h2>
     <p>Add the <b>WinASM65: Simulator</b> configuration to <code>launch.json</code>, or set <code>"emulator": "simulator"</code> on any launch configuration:</p>
@@ -102,19 +106,27 @@ clear_sprites                     1       2578       2572     8.66</code></pre>
 }</code></pre>
     <p>A launch with no emulator configured at all also runs on the simulator. The program is built, and each unit's bytes are loaded at the addresses they were assembled for. A unit with no <code>.org</code>, such as an iNES header, has no address and is not loaded. Breakpoints, data breakpoints, stepping, the call stack, registers and memory work as they do with an emulator.</p>
     <p>The Registers scope shows <code>cycles</code> since power on and <code>Δ cycles</code> since the previous stop. To measure the code between two lines, put a breakpoint on each.</p>
-    <p>On the NES, the simulator answers the two things nearly every program waits on:</p>
-    <ul>
-      <li>reading <code>$2002</code> reports the vertical blank once per frame;</li>
-      <li>an NMI fires every frame while bit 7 of <code>$2000</code> is set.</li>
-    </ul>
-    <p>Writes to <code>$8000</code> and above are ignored, as they would go to the mapper. Every other hardware register is plain memory.</p>
+    <p>The simulator is a plain 6502 with 64 KB of RAM: it knows no machine and every address is memory. What a program needs from its hardware is described in the launch configuration:</p>
+    <table>
+      <tr><th>Attribute</th><th>Meaning</th></tr>
+      <tr><td><code>clockHz</code></td><td>The clock to run at. Without it, the simulator runs as fast as it can.</td></tr>
+      <tr><td><code>nmiEveryCycles</code></td><td>Raises an NMI every this many cycles.</td></tr>
+      <tr><td><code>irqEveryCycles</code></td><td>Raises an IRQ every this many cycles, unless interrupts are disabled.</td></tr>
+      <tr><td><code>readValues</code></td><td>Addresses that always read as a fixed byte, such as a status register a program waits on.</td></tr>
+      <tr><td><code>readOnlyFrom</code></td><td>Writes at or above this address are ignored, as ROM ignores them.</td></tr>
+    </table>
+    <p>Addresses and values accept <code>"$hex"</code>, <code>"0xhex"</code> or a number. For example, an NTSC NES program that waits on the vertical blank and does its work in the NMI:</p>
+<pre><code>  "clockHz": 1789773,
+  "nmiEveryCycles": 29781,
+  "readValues": { "$2002": "$80" },
+  "readOnlyFrom": "$8000"</code></pre>
 
     <h2 id="limits">What the simulator does not do</h2>
     <ul>
       <li>No PPU, APU or VIC: no picture or sound, and no sprite-0 hit or raster timing.</li>
       <li>No mapper and no bank switching: the address space is the image as assembled.</li>
       <li>Opcodes: documented 6502 only. An unimplemented opcode stops the run at its address.</li>
-      <li>Speed: the simulator runs at the machine's own clock, so a frame lasts one frame.</li>
+      <li>No machine-specific hardware: interrupts and fixed reads come only from the launch configuration.</li>
     </ul>
   </main>
 </div>

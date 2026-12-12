@@ -39,7 +39,7 @@ namespace WinASM65.Tooling
             Console.Error.WriteLine("  --lsp              Language Server Protocol on stdin/stdout");
             Console.Error.WriteLine("  --mcp              Model Context Protocol on stdin/stdout, for AI assistants");
             Console.Error.WriteLine("  --build <config>   build a project, one file:line: message per diagnostic");
-            Console.Error.WriteLine("  --test <file.asm> [--json] [--profile] [--only name] [--system nes|nes-pal|c64|c64-ntsc|apple2]");
+            Console.Error.WriteLine("  --test <file.asm> [--json] [--profile] [--only name] [--clock hz] [--frame cycles]");
             Console.Error.WriteLine("                     run the .test and .bench blocks of a source on the built-in 6502");
             return 2;
         }
