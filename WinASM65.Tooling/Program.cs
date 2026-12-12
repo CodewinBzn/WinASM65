@@ -28,6 +28,10 @@ namespace WinASM65.Tooling
                     if (args.Length != 2)
                         break;
                     return RunBuild(args[1]);
+                case "--test":
+                    if (args.Length < 2)
+                        break;
+                    return TestCommand.Run(args.Skip(1).ToArray());
             }
 
             Console.Error.WriteLine("WinASM65 tooling for editors");
@@ -35,6 +39,8 @@ namespace WinASM65.Tooling
             Console.Error.WriteLine("  --lsp              Language Server Protocol on stdin/stdout");
             Console.Error.WriteLine("  --mcp              Model Context Protocol on stdin/stdout, for AI assistants");
             Console.Error.WriteLine("  --build <config>   build a project, one file:line: message per diagnostic");
+            Console.Error.WriteLine("  --test <file.asm> [--json] [--profile] [--only name] [--system nes|nes-pal|c64|c64-ntsc|apple2]");
+            Console.Error.WriteLine("                     run the .test and .bench blocks of a source on the built-in 6502");
             return 2;
         }
 

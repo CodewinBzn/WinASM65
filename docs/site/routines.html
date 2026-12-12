@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routine tests and the simulator · WinASM65</title>
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Debugging</p>
+    <header class="page">
+      <h1>Routine tests and the simulator</h1>
+      <p class="lede">Test a routine, time it and step through code without an emulator. All three run on the 6502 built into WinASM65. It has 64 KB of memory and nothing else: no picture, no sound, no mapper. Use it to check logic and measure cost. Use an emulator for everything the hardware does.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Source files</h4>
+      <ul>
+        <li><a href="../../WinASM65/src/Execution/RoutineTests.cs"><code>WinASM65/src/Execution/RoutineTests.cs</code></a></li>
+        <li><a href="../../WinASM65/src/Execution/Profiler.cs"><code>WinASM65/src/Execution/Profiler.cs</code></a></li>
+        <li><a href="../../WinASM65/src/Execution/Cpu6502Core.cs"><code>WinASM65/src/Execution/Cpu6502Core.cs</code></a></li>
+        <li><a href="../../WinASM65.Monitor.Core/SimulatorBackend.cs"><code>WinASM65.Monitor.Core/SimulatorBackend.cs</code></a></li>
+        <li><a href="../../WinASM65.Tooling/TestCommand.cs"><code>WinASM65.Tooling/TestCommand.cs</code></a></li>
+        <li><a href="../../vscode-extension/src/tests.ts"><code>vscode-extension/src/tests.ts</code></a></li>
+        <li><a href="../../example_rock_patrol/tests/game.test.asm"><code>example_rock_patrol/tests/game.test.asm</code></a></li>
+      </ul>
+    </aside>
+
+    <h2 id="tests">Writing a test</h2>
+    <p>A test is a block of code in a <code>*.test.asm</code> file. It sets up the machine, calls the routine, and then states with <code>.expect</code> what must be true:</p>
+<pre><code>        .include "../src/math.asm"
+
+.test "Mult4 multiplies by four"
+        lda #5
+        jsr Mult4
+        .expect A == 20
+        .expect C == 0, "no carry"
+.endtest</code></pre>
+    <table>
+      <tr><th>Directive</th><th>Meaning</th></tr>
+      <tr><td><code>.test "name"</code> … <code>.endtest</code></td><td>One test. It starts with empty registers and SP = <code>$FF</code>, and passes when it reaches <code>.endtest</code> with every <code>.expect</code> true.</td></tr>
+      <tr><td><code>.expect expr[, "message"]</code></td><td>Checked when execution reaches it. It emits no bytes.</td></tr>
+      <tr><td><code>.log "text {expr}"</code></td><td>Writes a line when execution reaches it, whether the test passes or not. Each <code>{expr}</code> is any expression an <code>.expect</code> accepts; <code>{expr:X2}</code>, <code>{expr:x4}</code>, <code>{expr:b8}</code> and <code>{expr:d3}</code> give hexadecimal, binary or padded decimal. Up to 1000 lines per test. Allowed in <code>.setup</code> too.</td></tr>
+      <tr><td><code>.setup</code> … <code>.endsetup</code></td><td>Runs before each test of the file.</td></tr>
+      <tr><td><code>.bench "name"[, runs]</code> … <code>.endbench</code></td><td>Runs the block <code>runs</code> times without resetting memory between runs, and reports the minimum, maximum and average cycles. <code>.expect</code> may be used here too.</td></tr>
+      <tr><td><code>.testorg address</code></td><td>Where the test code is assembled: <code>$6000</code> unless set. Choose an address the program does not use.</td></tr>
+    </table>
+    <p>An <code>.expect</code> uses every operator and symbol of the program, plus these names:</p>
+    <table>
+      <tr><th>Term</th><th>Value</th></tr>
+      <tr><td><code>A X Y SP PC P</code></td><td>Registers. <code>P</code> is the status byte.</td></tr>
+      <tr><td><code>C Z N V D I</code></td><td>Flags, 0 or 1.</td></tr>
+      <tr><td><code>[addr]</code>, <code>[[addr]]</code></td><td>The byte at <code>addr</code>, and the little-endian word at <code>addr</code>. For example, <code>[score+3] == 1</code> or <code>[[ptr]] == $2000</code>.</td></tr>
+      <tr><td><code>cycles</code></td><td>Cycles since the test began, page crossings and taken branches included. For example, <code>.expect cycles &lt; 2273</code> keeps a routine within the NTSC vertical blank.</td></tr>
+    </table>
+    <p>When an expectation fails, the message names the line and gives the state of the machine:</p>
+<pre><code>FAIL wrong - expected A == 21 — A=$14 (20) X=$00 Y=$00 SP=$FF C=0 Z=0 N=0 V=0
+  at math.test.asm:12</code></pre>
+    <p>To see values without failing, use <code>.log</code>:</p>
+<pre><code>        .log "score={[score]}{[score+1]}{[score+2]}{[score+3]} after {cycles} cycles"</code></pre>
+    <p>Its lines appear under the test's result in the Testing view, each one linked to its line, and with <code>| </code> before them on the command line:</p>
+<pre><code>PASS add_point carries 9 into the tens - 84 cycles, 46.9 µs, 0.28 % of a frame
+  | line 26: score=0010 after 84 cycles</code></pre>
+    <p>A test also fails on a <code>BRK</code> (code that ran into empty memory or fell through), on an opcode the core does not implement, and on an endless loop. The loop limit is 2,000,000 instructions, set with <code>--max-steps</code>.</p>
+    <p>A build skips <code>.test</code>, <code>.bench</code> and <code>.setup</code> blocks entirely, so tests may also sit next to the routine they check, in the program's own source.</p>
+
+    <h2 id="running">Running the tests</h2>
+    <p>In VS Code, the Testing view lists every <code>.test</code> and <code>.bench</code> of the workspace's <code>*.test.asm</code> files. A failure is shown on the line of its <code>.expect</code>. The duration shown is the time the routine takes on the machine, not on your computer. The setting <code>winasm65.tests.system</code> chooses that machine: <code>nes</code> (the default), <code>nes-pal</code>, <code>c64</code>, <code>c64-ntsc</code>, <code>apple2</code>, <code>atari</code> or <code>bbc</code>.</p>
+    <p>From a terminal:</p>
+<pre><code>WinASM65.Tooling --test tests/game.test.asm [--profile] [--only "name"] [--system nes] [--json]</code></pre>
+    <p>The exit code is 0 when every test passes, 1 when one fails or the source does not assemble, and 2 for a bad argument. <code>--json</code> writes the report the editor reads.</p>
+
+    <h2 id="timing">Measuring time</h2>
+    <p>Every result gives the cycles, the time at the machine's clock and the share of a frame:</p>
+<pre><code>PASS add_point counts in decimal - 54 cycles, 30.2 µs, 0.18 % of a frame
+PASS add_point, 50 points in a row - 50 runs: min 54, max 79, avg 56.5 cycles (31.6 µs, 0.19 % of a frame)</code></pre>
+    <p><b>Run with Profile</b> in the Testing view, or <code>--profile</code> on the command line, also measures every routine the tests reach. A routine is a label, and an instruction belongs to the nearest label at or before it.</p>
+<pre><code>routine                       calls  inclusive  exclusive  % frame
+add_point                        53       3012       1369    10.11
+clear_sprites                     1       2578       2572     8.66</code></pre>
+    <ul>
+      <li><b>Exclusive</b>: the routine's own instructions.</li>
+      <li><b>Inclusive</b>: everything from the <code>JSR</code> that called it to the <code>RTS</code> that returned, including the routines it called.</li>
+    </ul>
+    <p>After a profiled run, the editor shows the cost of each measured routine above its label, for example <i>≈ 56.8 cycles/call · 31.7 µs · 53 calls · 0.19 % frame</i>.</p>
+
+    <h2 id="simulator">Debugging on the simulator</h2>
+    <p>Add the <b>WinASM65: Simulator</b> configuration to <code>launch.json</code>, or set <code>"emulator": "simulator"</code> on any launch configuration:</p>
+<pre><code>{
+  "type": "winasm65",
+  "request": "launch",
+  "name": "Simulator",
+  "config": "${workspaceFolder}/config.json",
+  "emulator": "simulator",
+  "entry": "add_point",       // optional: start at a label instead of the reset vector
+  "stopOnEntry": true
+}</code></pre>
+    <p>A launch with no emulator configured at all also runs on the simulator. The program is built, and each unit's bytes are loaded at the addresses they were assembled for. A unit with no <code>.org</code>, such as an iNES header, has no address and is not loaded. Breakpoints, data breakpoints, stepping, the call stack, registers and memory work as they do with an emulator.</p>
+    <p>The Registers scope shows <code>cycles</code> since power on and <code>Δ cycles</code> since the previous stop. To measure the code between two lines, put a breakpoint on each.</p>
+    <p>On the NES, the simulator answers the two things nearly every program waits on:</p>
+    <ul>
+      <li>reading <code>$2002</code> reports the vertical blank once per frame;</li>
+      <li>an NMI fires every frame while bit 7 of <code>$2000</code> is set.</li>
+    </ul>
+    <p>Writes to <code>$8000</code> and above are ignored, as they would go to the mapper. Every other hardware register is plain memory.</p>
+
+    <h2 id="limits">What the simulator does not do</h2>
+    <ul>
+      <li>No PPU, APU or VIC: no picture or sound, and no sprite-0 hit or raster timing.</li>
+      <li>No mapper and no bank switching: the address space is the image as assembled.</li>
+      <li>Opcodes: documented 6502 only. An unimplemented opcode stops the run at its address.</li>
+      <li>Speed: the simulator runs at the machine's own clock, so a frame lasts one frame.</li>
+    </ul>
+  </main>
+</div>
+</body>
+</html>

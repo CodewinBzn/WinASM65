@@ -39,7 +39,7 @@
       </ul>
     </aside>
 
-    <h2 id="modes">One program, four modes</h2>
+    <h2 id="modes">One program, five modes</h2>
     <p><code>Program.Main</code> reads its first argument and picks a mode. Anything else prints a usage text on stderr and exits with code 2.</p>
     <div class="table-wrap">
     <table>
@@ -49,6 +49,7 @@
         <tr><td><code>WinASM65.Tooling --lsp</code></td><td>Language Server Protocol</td><td>stdin/stdout, <code>Content-Length</code> framing</td><td><code>LanguageServer</code></td></tr>
         <tr><td><code>WinASM65.Tooling --mcp</code></td><td>Model Context Protocol (see <a href="ai.html">Tools for AI assistants</a>)</td><td>stdin/stdout, one JSON message per line</td><td><code>McpServer</code></td></tr>
         <tr><td><code>WinASM65.Tooling --build &lt;config.json&gt;</code></td><td>One build</td><td>stdout lines, exit code</td><td><code>Program.RunBuild</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --test &lt;file.asm&gt;</code></td><td>Routine tests and benches on the built-in 6502 (see <a href="routines.html">Routine tests and the simulator</a>)</td><td>stdout lines or one JSON document (<code>--json</code>), exit code</td><td><code>TestCommand.Run</code></td></tr>
       </tbody>
     </table>
     </div>
@@ -172,9 +173,10 @@ build failed: 1 error(s)</code></pre>
     <table>
       <thead><tr><th>Request</th><th>Argument</th><th>Default</th><th>Meaning</th></tr></thead>
       <tbody>
-        <tr><td rowspan="8"><code>launch</code></td><td><code>config</code></td><td>required</td><td>The project's <code>config.json</code>.</td></tr>
+        <tr><td rowspan="9"><code>launch</code></td><td><code>config</code></td><td>required</td><td>The project's <code>config.json</code>.</td></tr>
         <tr><td><code>emulatorPath</code></td><td><code>Emulator.Path</code> of <code>config.json</code></td><td>The emulator executable. The extension fills it from the <code>winasm65.emulatorPath</code> setting when launch.json leaves it out.</td></tr>
-        <tr><td><code>emulator</code></td><td><code>Emulator.Name</code> of <code>config.json</code>, else <code>mesen2</code> for a <code>Mesen.exe</code></td><td>The emulator adapter: <code>mesen2</code>, <code>mesence</code>, or any other name for a custom emulator started with <code>Emulator.Arguments</code>. Only a bridge that reports stops can be debugged.</td></tr>
+        <tr><td><code>emulator</code></td><td><code>Emulator.Name</code> of <code>config.json</code>, else <code>mesen2</code> for a <code>Mesen.exe</code>; with no emulator configured at all, <code>simulator</code></td><td>The emulator adapter: <code>simulator</code> (the built-in 6502, no emulator: <code>SimulatorBackend</code>), <code>mesen2</code>, <code>mesence</code>, or any other name for a custom emulator started with <code>Emulator.Arguments</code>. Only a bridge that reports stops can be debugged.</td></tr>
+        <tr><td><code>entry</code></td><td>the reset vector</td><td>Simulator only: a label (or <code>$address</code>) to start at, to run one routine.</td></tr>
         <tr><td><code>bridge</code></td><td>the adapter's own, else <code>Emulator.Bridge</code></td><td>A bridge script to load instead, relative to <code>config.json</code>.</td></tr>
         <tr><td><code>rom</code></td><td>the image the build wrote</td><td>The file the emulator runs.</td></tr>
         <tr><td><code>port</code></td><td>0 (a free port)</td><td>The bridge port.</td></tr>

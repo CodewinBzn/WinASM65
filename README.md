@@ -41,6 +41,8 @@ dotnet run --project WinASM65.Monitor -- --tui --emulator-path "C:\...\Mesen.exe
 `vscode-extension/` is a VS Code extension for WinASM65 projects:
 - Press F5 to build the project, start the emulator `config.json` names (any emulator with a WinASM65 bridge: Mesen2 and MesenCE are built in, others such as VICE plug in through a custom adapter and bridge script; the NES examples use Mesen2 2.1.1), and debug in the sources: breakpoints, step, registers, and the Memory panel, whose views (RAM, and on the NES the palettes, nametables, OAM and tiles) come from the machine.
 - Errors are reported as you type; hovers describe instructions and names, with their cycles.
+- No emulator? The **Simulator** launch configuration debugs on the 6502 built into WinASM65: breakpoints, steps, registers, and the cycles spent between two stops.
+- **Routine tests** in `*.test.asm` files appear in the Testing view. Each one sets up the machine, calls a routine and checks the result with `.expect`; `.log` prints values. Every test reports its cycles and its time on the machine, and **Run with Profile** measures every routine it reaches.
 - A build task fills the Problems panel.
 - Sources get syntax highlighting.
 - AI agents in VS Code get the WinASM65 tools (below).
@@ -50,12 +52,13 @@ The extension starts `WinASM65.Tooling` in one of these modes:
 - `--lsp` for the language server
 - `--build <config.json>` for the build task
 - `--mcp` for the MCP server
+- `--test <file.test.asm>` for routine tests
 
 ```bash
 cd vscode-extension
 npm install
 npm run package        # publishes WinASM65.Tooling into bin/ and builds the .vsix
-code --install-extension winasm65-win32-x64-0.4.2.vsix
+code --install-extension winasm65-win32-x64-0.5.0.vsix
 ```
 
 To try the extension from the repository without packaging it, open `vscode-extension/` in VS Code and press F5. It uses the debug build of `WinASM65.Tooling`.
@@ -505,6 +508,29 @@ lastbyte:
 	.byte $ff
 .endrep
 ```
+
+#### Names built from values: `name{expr}`
+- An expression in braces stuck to a name is replaced by its value, in decimal, when the line is assembled: in a `.rep` or a macro, each pass gets its own name.
+```
+i = 0
+.rep 10
+tmp{i} = $10 + i      ; tmp0 = $10 … tmp9 = $19
+i = i + 1
+.endrep
+```
+
+#### .TEST/.ENDTEST, .BENCH/.ENDBENCH, .SETUP/.ENDSETUP
+- Routine tests, run on the built-in 6502 by `WinASM65.Tooling --test` and by the VS Code Testing view; a build skips them.
+- `.expect expr[, "message"]` checks registers (`A X Y SP PC`), flags (`C Z N V D I`), memory (`[addr]`, `[[addr]]`) and `cycles`; `.log "text {expr:X2}"` prints values.
+```
+.test "Mult4 multiplies by four"
+    lda #5
+    jsr Mult4
+    .log "A=${A:X2} after {cycles} cycles"
+    .expect A == 20
+.endtest
+```
+- See `docs/site/routines.html`.
 
 #### .END/.end
 -  Forced end of assembly. Assembly stops at this point, even if the command is read from an include file.

@@ -497,7 +497,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
       </tbody>
     </table>
     </div>
-    <p>The monitor and the debug adapter do not use it: they debug in an emulator through its bridge, Mesen2 and its Lua bridge for the NES (<a href="bridges.html">Emulator bridges</a>, <a href="monitor.html">Monitor</a>, <a href="tooling.html">Tooling</a>). The core's own documentation describes it as a deterministic machine a debugger could be pointed at without an emulator; that connection does not exist yet.</p>
+    <p>The monitor does not use it, and the debug adapter only for its simulator: both debug in an emulator through its bridge, Mesen2 and its Lua bridge for the NES (<a href="bridges.html">Emulator bridges</a>, <a href="monitor.html">Monitor</a>, <a href="tooling.html">Tooling</a>). The debug adapter also runs on this core when no emulator is wanted (the simulator), and routine tests run on it: see <a href="routines.html">Routine tests and the simulator</a>.</p>
 
     <h2 id="adding">Adding an instruction or a CPU</h2>
     <ol>

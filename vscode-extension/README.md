@@ -7,6 +7,18 @@
   - continue, step over (steps over `JSR` calls), step into, step out and pause
   - registers, flags and the zero page in the Variables view
   - the 64 KiB address space in the hex memory view
+- **Debug without an emulator.** The **WinASM65: Simulator** launch configuration (`"emulator": "simulator"`) runs the program on the 6502 built into WinASM65. A launch uses it too when no emulator is configured. Breakpoints, stepping, registers and memory work as with an emulator, and the Registers scope shows **Δ cycles**, the cycles since the previous stop. Add `"entry": "label"` to start at a routine. There is no picture or sound. On the NES, `$2002` reports the vertical blank and the NMI fires every frame.
+- **Routine tests.** In a `*.test.asm` file:
+  ```asm
+  .test "Mult4 multiplies by four"
+      lda #5
+      jsr Mult4
+      .log "A=${A:X2} after {cycles} cycles"
+      .expect A == 20
+  .endtest
+  ```
+  The Testing view lists every `.test` and `.bench`. A failure is shown on the line of its `.expect`, with the registers. The `.log` lines appear under the result. The duration is the routine's time on the machine; `winasm65.tests.system` chooses the machine.
+- **Measure.** `.expect cycles < 2273` sets a budget, and `.bench "name", 100` gives the minimum, maximum and average cycles. **Run with Profile** measures every routine and shows its cost above its label.
 - **Debug console.** Type a symbol, a register or `$0010` to see its value. Monitor commands (`CPU`, `READ $0200 16`, `BREAK LIST`, …) are passed straight to the monitor.
 - **Listing column.** Right-click a source (in the Explorer, the editor or the line-number margin) and choose **WinASM65 → Show Listing**, or use the button in the editor title bar. Each line then shows the address and bytes it assembled to, in a column to its left, as in a `.lst`. The column follows your edits before you save. A file read through `.include` is listed as its project's last build placed it, so its addresses follow the `.org` of the unit that includes it.
 - **Project configuration.** A source belongs to the nearest configuration that declares it as an input, searched from its own folder upwards: `config.json`, the file a `launch.json` names as its `config`, or any other `.json` with an `Input` section (a `game.json`, say). A file no configuration declares, an include, belongs to the nearest configuration.
@@ -21,7 +33,7 @@
 
 ## Requirements
 
-- **An emulator with a WinASM65 bridge.** Set its path in one of these places:
+- **An emulator with a WinASM65 bridge**, to see the picture and hear the sound (tests and the simulator need none). Set its path in one of these places:
   - `Emulator.Path` in `config.json`
   - `"emulatorPath"` in `launch.json`
   - the `winasm65.emulatorPath` setting

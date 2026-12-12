@@ -61,6 +61,8 @@ namespace WinASM65.Tooling.Dap
         // the bridge on its own thread and may come after configurationDone; it is
         // the adapter's own doing and must not reach VS Code as a stop.
         private bool _launchPausePending;
+        private long? _cyclesAtThisStop;
+        private long? _cyclesAtPreviousStop;
         private bool _terminated;
         private Timer _watchdog;
 
@@ -226,9 +228,12 @@ namespace WinASM65.Tooling.Dap
             string bridge = Str(args, "bridge");
             if (!string.IsNullOrWhiteSpace(bridge))
                 emulator.Bridge = Path.IsPathRooted(bridge) ? bridge : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(config), bridge));
-            if (string.IsNullOrWhiteSpace(emulator.Path))
+            if (string.Equals(emulator.Name, "simulator", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(emulator.Path))
             {
-                Fail(request, "no emulator: set \"emulatorPath\" in launch.json or \"Emulator.Path\" in config.json");
+                if (!string.Equals(emulator.Name, "simulator", StringComparison.OrdinalIgnoreCase))
+                    Output("no emulator configured (\"emulatorPath\" in launch.json or \"Emulator.Path\" in config.json):"
+                        + " running on the built-in simulator\n", "console");
+                LaunchSimulator(request, args, config, build);
                 return;
             }
             IEmulatorAdapter adapter = EmulatorAdapters.For(emulator);
@@ -279,6 +284,90 @@ namespace WinASM65.Tooling.Dap
             _backend.Pause();
             Respond(request, null);
             SendEvent("initialized", null);
+        }
+
+        /// <summary>
+        /// Runs the build on the built-in 6502 (SimulatorBackend): no emulator, no
+        /// picture or sound, every unit's bytes loaded at the addresses they were
+        /// assembled for. "entry": "label" starts there instead of the reset vector.
+        /// </summary>
+        private void LaunchSimulator(JsonObject request, JsonObject args, string config, ProjectBuildResult build)
+        {
+            WinASM65.Systems.SystemDefinition system = SystemRegistry.Resolve(build.Target != null ? build.Target.SystemId : null, null, build.Image);
+            bool nes = system.SystemId == "nes" || system.SystemId == "famicom";
+            double clock = nes ? 1789773 : system.SystemId.StartsWith("c64", StringComparison.OrdinalIgnoreCase) ? 985248 : 1000000;
+            double frame = nes ? 29780.5 : system.SystemId.StartsWith("c64", StringComparison.OrdinalIgnoreCase) ? 19656 : 16667;
+            SimulatorBackend simulator = new SimulatorBackend(nes, clock, frame);
+
+            int loaded = 0;
+            foreach (ProjectUnitResult unit in build.Units)
+            {
+                ImagePlacement placement = null;
+                if (!string.IsNullOrEmpty(unit.ObjectFile))
+                {
+                    string objectFile = SourceMap.Normalize(unit.ObjectFile);
+                    placement = build.Placements.FirstOrDefault(p => string.Equals(SourceMap.Normalize(p.FileName), objectFile, StringComparison.OrdinalIgnoreCase));
+                }
+                if (placement == null || unit.Origins == null || unit.Origins.Count == 0)
+                    continue; // a unit with no .org (a file header) has no address to go to
+                List<WinASM65.Output.EmitterOrigin> origins = unit.Origins.OrderBy(o => o.BufferOffset).ToList();
+                for (int i = 0; i < origins.Count; i++)
+                {
+                    int start = origins[i].BufferOffset;
+                    int end = i + 1 < origins.Count ? origins[i + 1].BufferOffset : unit.EmittedLength;
+                    int length = Math.Min(end - start, build.Image.Length - (placement.Offset + start));
+                    length = Math.Min(length, 0x10000 - origins[i].Address);
+                    if (length <= 0)
+                        continue;
+                    byte[] part = new byte[length];
+                    Array.Copy(build.Image, placement.Offset + start, part, 0, length);
+                    simulator.Load(origins[i].Address, part);
+                    loaded += length;
+                }
+            }
+
+            string entry = Str(args, "entry");
+            if (!string.IsNullOrWhiteSpace(entry))
+            {
+                long value;
+                if (!TryEntry(build, entry.Trim(), out value))
+                {
+                    simulator.Dispose();
+                    Fail(request, "\"entry\": no label " + entry + " in the build");
+                    return;
+                }
+                simulator.Entry = (ushort)value;
+            }
+            _launched = true;
+            if (!Adopt(request, simulator, config))
+                return;
+            Output("simulator: " + loaded + " bytes loaded; no picture, sound or mapper"
+                + (nes ? "; $2002 reports the vertical blank and the NMI fires every frame while $2000 bit 7 is set" : "")
+                + (simulator.Entry.HasValue ? "; starts at " + entry + " ($" + simulator.Entry.Value.ToString("X4") + ")" : "")
+                + "\n", "console");
+
+            _stopOnEntry = Bool(args, "stopOnEntry", false);
+            _launchPausePending = true;
+            _backend.Pause();
+            Respond(request, null);
+            SendEvent("initialized", null);
+        }
+
+        private static bool TryEntry(ProjectBuildResult build, string name, out long value)
+        {
+            foreach (ProjectUnitResult unit in build.Units)
+            {
+                foreach (KeyValuePair<string, long> symbol in unit.Symbols)
+                {
+                    if (string.Equals(symbol.Key, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        value = symbol.Value;
+                        return true;
+                    }
+                }
+            }
+            return long.TryParse(name.TrimStart('$'), name.StartsWith("$", StringComparison.Ordinal) ? NumberStyles.HexNumber : NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out value);
         }
 
         private void Attach(JsonObject request, JsonObject args)
@@ -586,6 +675,13 @@ namespace WinASM65.Tooling.Dap
                 return;
             _resumeExpected = false;
             _stop = stop;
+            ICpuStateSource cycleSource = _backend as ICpuStateSource;
+            if (cycleSource != null)
+            {
+                long now = cycleSource.ReadCpuState().CycleCount;
+                _cyclesAtPreviousStop = _cyclesAtThisStop;
+                _cyclesAtThisStop = now;
+            }
             if (_launchPausePending && stop.Reason == StopReason.Pause)
             {
                 _launchPausePending = false;
@@ -799,6 +895,9 @@ namespace WinASM65.Tooling.Dap
                     variables.Add(Variable("SP", Byte(cpu.Sp), MemoryReference(0x100 + cpu.Sp)));
                     variables.Add(Variable("PS", Byte(cpu.Ps) + "  " + FlagString(cpu.Ps), null));
                     variables.Add(Variable("cycles", cpu.CycleCount.ToString(CultureInfo.InvariantCulture), null));
+                    if (_cyclesAtPreviousStop.HasValue && cpu.CycleCount >= _cyclesAtPreviousStop.Value)
+                        variables.Add(Variable("Δ cycles", (cpu.CycleCount - _cyclesAtPreviousStop.Value).ToString(CultureInfo.InvariantCulture)
+                            + "  (since the previous stop)", null));
                 }
                 else
                 {

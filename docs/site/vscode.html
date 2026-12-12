@@ -166,20 +166,30 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
   "port": 45678,
   "config": "${workspaceFolder}/config.json"
 }</code></pre>
-    <p>A launch may also name <code>"emulator"</code> (<code>mesen2</code>, <code>mesence</code>, or any name for a custom emulator), <code>"emulatorPath"</code> and <code>"bridge"</code> (a bridge script, relative to <code>config.json</code>). Every attribute and its default is in <a href="tooling.html#launch">Tooling › Launch and attach arguments</a>. What the session offers:</p>
+    <p><strong>Without an emulator.</strong> The snippet <em>WinASM65: Simulator</em> (or <code>"emulator": "simulator"</code>) debugs on the 6502 built into WinASM65. It is also what a launch uses when no emulator is configured at all. Add <code>"entry": "label"</code> to start at a routine instead of the reset vector. There is no picture or sound. On the NES, <code>$2002</code> reports the vertical blank and the NMI fires every frame. See <a href="routines.html#simulator">Debugging on the simulator</a>.</p>
+    <p>A launch may also name <code>"emulator"</code> (<code>simulator</code>, <code>mesen2</code>, <code>mesence</code>, or any name for a custom emulator), <code>"emulatorPath"</code> and <code>"bridge"</code> (a bridge script, relative to <code>config.json</code>). Every attribute and its default is in <a href="tooling.html#launch">Tooling › Launch and attach arguments</a>. What the session offers:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Feature</th><th>Behaviour</th></tr></thead>
       <tbody>
         <tr><td>Breakpoints</td><td>In the gutter of any <code>winasm65</code> file. One set on a label or a comment moves to the next line with code (up to 5 lines down). In a banked ROM it stops only in the bank of its line.</td></tr>
         <tr><td>Stepping</td><td>Continue, pause, step into (one instruction), step over (runs a <code>JSR</code> to its return), step out (to the return address on the stack).</td></tr>
-        <tr><td>Variables</td><td>Registers (<code>PC A X Y SP PS cycles</code>), Flags (<code>N V B D I Z C</code>), Zero page in rows of 16 bytes.</td></tr>
+        <tr><td>Variables</td><td>Registers (<code>PC A X Y SP PS cycles</code>, and <code>Δ cycles</code>, the cycles since the previous stop: a breakpoint on each side of some code measures it), Flags (<code>N V B D I Z C</code>), Zero page in rows of 16 bytes.</td></tr>
         <tr><td>Memory</td><td>The 64 KiB address space in VS Code's hex view, opened from <code>PC</code>, <code>SP</code> or a zero-page row. Bytes can be edited there.</td></tr>
         <tr><td>Debug console</td><td>A name, a register or <code>$0010</code> shows its value. Monitor commands (<code>CPU</code>, <code>READ $0200 16</code>, <code>BREAK LIST</code>, …) go straight to the monitor; prefix any line with <code>&gt;</code> to force that.</td></tr>
         <tr><td>Stop</td><td>Stopping the session kills the emulator it started; detaching from an attached emulator resumes it. Closing the emulator ends the session.</td></tr>
       </tbody>
     </table>
     </div>
+
+    <h2 id="tests">Routine tests</h2>
+    <p>The Testing view lists every <code>.test "name"</code> and <code>.bench "name"</code> of the workspace's <code>*.test.asm</code> files. <code>RoutineTests</code> (<code>src/tests.ts</code>) finds them, and runs <code>WinASM65.Tooling --test &lt;file&gt; --json</code> for each file. The results appear as follows:</p>
+    <ul>
+      <li>A failure is shown on the line of its <code>.expect</code>, with the registers and the memory it read.</li>
+      <li>The lines of <code>.log</code> appear under the test's result, each linked to its line.</li>
+      <li>The duration is the routine's time on the machine. The setting <code>winasm65.tests.system</code> (<code>nes</code> by default) gives the clock.</li>
+    </ul>
+    <p><strong>Run with Profile</strong> also measures every routine the tests reach. The table is written to the <em>WinASM65 Tests</em> output (command <em>WinASM65: Show Routine Profile</em>), and a CodeLens above each measured label gives its cycles and µs per call, its calls and its share of a frame. The syntax is on <a href="routines.html">Routine tests and the simulator</a>.</p>
 
     <h2 id="ram">Memory panel</h2>
     <div class="grid-2">
@@ -229,13 +239,13 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
         <tr><td><code>languages</code></td><td><code>winasm65</code> (“6502 Assembly (WinASM65)”) for <code>.nas</code> and <code>.asm</code>, with <code>language-configuration.json</code>.</td></tr>
         <tr><td><code>grammars</code></td><td><code>source.winasm65</code> from <code>syntaxes/winasm65.tmLanguage.json</code>.</td></tr>
         <tr><td><code>breakpoints</code></td><td>Breakpoints allowed in <code>winasm65</code> files.</td></tr>
-        <tr><td><code>debuggers</code></td><td>Type <code>winasm65</code>, label “WinASM65”: launch and attach attributes (<code>emulator</code> offers <code>mesen2</code> and <code>mesence</code> but takes any name), an initial configuration and two snippets.</td></tr>
+        <tr><td><code>debuggers</code></td><td>Type <code>winasm65</code>, label “WinASM65”: launch and attach attributes (<code>emulator</code> offers <code>simulator</code>, <code>mesen2</code> and <code>mesence</code> but takes any name; <code>entry</code> for the simulator), an initial configuration and three snippets (Debug, Attach, Simulator).</td></tr>
         <tr><td><code>taskDefinitions</code></td><td>Type <code>winasm65</code> with a required <code>config</code>.</td></tr>
         <tr><td><code>problemPatterns</code>, <code>problemMatchers</code></td><td><code>$winasm65</code>: <code>^(.+?)(?::(\d+))?: (error|warning): (.*)$</code>, file locations <code>autoDetect</code> relative to the workspace folder.</td></tr>
-        <tr><td><code>commands</code></td><td><code>winasm65.showListing</code> (Show Listing), <code>winasm65.hideListing</code> (Hide Listing), <code>winasm65.showRam</code> (Show Memory), all in the category WinASM65.</td></tr>
+        <tr><td><code>commands</code></td><td><code>winasm65.showListing</code> (Show Listing), <code>winasm65.hideListing</code> (Hide Listing), <code>winasm65.showRam</code> (Show Memory), <code>winasm65.showProfile</code> (Show Routine Profile), all in the category WinASM65.</td></tr>
         <tr><td><code>mcpServerDefinitionProviders</code></td><td><code>winasm65.mcp</code>, labelled WinASM65: the MCP server.</td></tr>
         <tr><td><code>submenus</code></td><td><code>winasm65.context</code>, labelled WinASM65.</td></tr>
-        <tr><td><code>configuration</code></td><td>The four settings below.</td></tr>
+        <tr><td><code>configuration</code></td><td>The five settings below.</td></tr>
       </tbody>
     </table>
     </div>
@@ -265,10 +275,11 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
         <tr><td><code>winasm65.emulatorPath</code></td><td>empty</td><td>The emulator's executable, used when <code>launch.json</code> names none. It comes before <code>Emulator.Path</code> of <code>config.json</code>.</td></tr>
         <tr><td><code>winasm65.languageServer.enabled</code></td><td><code>true</code></td><td>Errors as you type, hover and the listing column. Read when the extension starts.</td></tr>
         <tr><td><code>winasm65.ram.openOnStop</code></td><td><code>true</code></td><td>Open the Memory panel the first time a WinASM65 session stops.</td></tr>
+        <tr><td><code>winasm65.tests.system</code></td><td><code>nes</code></td><td>The machine routine tests are timed for (<code>nes</code>, <code>nes-pal</code>, <code>famicom</code>, <code>c64</code>, <code>c64-ntsc</code>, <code>apple2</code>, <code>atari</code>, <code>bbc</code>): its clock turns cycles into µs, its frame into a share of a frame.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>The extension activates on <code>onLanguage:winasm65</code>, <code>workspaceContains:**/config.json</code>, <code>onDebugResolve:winasm65</code>, <code>onDebugDynamicConfigurations:winasm65</code> and <code>onCommand:workbench.action.tasks.runTask</code>.</p>
+    <p>The extension activates on <code>onLanguage:winasm65</code>, <code>workspaceContains:**/config.json</code>, <code>onDebugResolve:winasm65</code>, <code>onDebugDynamicConfigurations:winasm65</code>, <code>onCommand:workbench.action.tasks.runTask</code> and <code>workspaceContains:**/*.test.asm</code>.</p>
 
     <h2 id="architecture">How the extension works</h2>
     <p><code>activate</code> in <code>src/extension.ts</code> creates the <strong>WinASM65</strong> log channel, registers three providers, starts the language client, creates the listing column and the Memory panel, and offers the MCP server to VS Code's agents. Each piece and what it talks to:</p>

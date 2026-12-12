@@ -115,7 +115,7 @@
     },
     "directive": {
       "name": "keyword.control.directive.winasm65",
-      "match": "(?i)(?<![A-Za-z0-9_])\\.(addr|align|asciiz|assert|byt|byte|db|ds|dsb|dsw|dw|else|elseif|end|endif|endm|endmacro|endr|endrep|equ|error|export|fill|hibytes|if|ifdef|ifndef|import|incbin|include|lobytes|macro|memarea|org|pad|rep|rept|res|set|warning|word)\\b"
+      "match": "(?i)(?<![A-Za-z0-9_])\\.(addr|align|asciiz|assert|bench|byt|byte|cpu|db|ds|dsb|dsw|dw|else|elseif|end|endbench|endif|endm|endmacro|endr|endrep|endsetup|endtest|equ|error|expect|export|fill|hibytes|if|ifdef|ifndef|import|incbin|include|lobytes|log|macro|memarea|org|pad|rep|rept|res|set|setup|test|testorg|warning|word)\\b"
     },
     "mnemonic": {
       "name": "keyword.other.mnemonic.winasm65",

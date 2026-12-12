@@ -832,6 +832,7 @@ namespace WinASM65.Core
 
         private void Reset()
         {
+            _testBlockEnd = null;
             _deferredAssertions.Clear();
             _currentGlobal = null;
             _expansions.Clear();
@@ -975,12 +976,33 @@ namespace WinASM65.Core
             return EndRepRegex.IsMatch(line);
         }
 
+        // The end directive of the routine test block being skipped, or null.
+        private string _testBlockEnd;
+        private static readonly Regex TestBlockRegex = new Regex(@"^\s*\.(?<end>end)?(?<kind>test|bench|setup)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
         // The address of the line being assembled: what '*' means in an expression.
         private ushort _lineStartAddress;
 
         public void ParseLine(string line, string originalLine)
         {
             _lineStartAddress = _emitter.CurrentAddress;
+
+            // Routine tests (.test, .bench, .setup) are not part of the program:
+            // a build skips them whole, and the test runner assembles them apart.
+            if (_testBlockEnd != null)
+            {
+                if (TestBlockRegex.IsMatch(line) && line.TrimStart().StartsWith(_testBlockEnd, StringComparison.OrdinalIgnoreCase))
+                    _testBlockEnd = null;
+                _listingService.EndLine();
+                return;
+            }
+            Match testBlock = TestBlockRegex.Match(line);
+            if (testBlock.Success && !testBlock.Groups["end"].Success)
+            {
+                _testBlockEnd = ".end" + testBlock.Groups["kind"].Value.ToLowerInvariant();
+                _listingService.EndLine();
+                return;
+            }
 
             // Conditional assembly filtering
             if (_conditionState.IsActive &&

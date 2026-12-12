@@ -542,5 +542,42 @@ namespace WinASM65.Tooling.Tests
                     "a relative bridge is relative to the project");
             }
         }
+        [TestMethod]
+        public void TheSimulatorRunsTheProgramWithoutAnEmulator()
+        {
+            using (Harness h = new Harness())
+            {
+                string source = h.Write("prog.asm", Program);
+                Assert.IsTrue((bool)h.Request("initialize")["success"]);
+                JsonObject launch = h.Request("launch", new JsonObject
+                {
+                    ["config"] = h.Project("prog.asm"),
+                    ["emulator"] = "simulator",
+                    ["entry"] = "RESET"
+                });
+                Assert.IsTrue((bool)launch["success"], (string)launch["message"]);
+                Assert.IsNull(h.Environment.LaunchedEmulator, "no emulator was started");
+                h.Event("initialized");
+                h.SetBreakpoints(source, 9, 5);
+                Assert.IsTrue((bool)h.Request("configurationDone")["success"]);
+
+                JsonObject stopped = h.Event("stopped");
+                Assert.AreEqual("breakpoint", (string)stopped["body"]["reason"]);
+                JsonObject frame = (JsonObject)h.Request("stackTrace", new JsonObject { ["threadId"] = 1 })["body"]["stackFrames"][0];
+                Assert.AreEqual(9, (int)frame["line"], "stopped in SUB, called from RESET");
+
+                Assert.IsTrue((bool)h.Request("continue", new JsonObject { ["threadId"] = 1 })["success"]);
+                h.Event("stopped");
+                frame = (JsonObject)h.Request("stackTrace", new JsonObject { ["threadId"] = 1 })["body"]["stackFrames"][0];
+                Assert.AreEqual(5, (int)frame["line"]);
+
+                JsonArray scopes = (JsonArray)h.Request("scopes", new JsonObject { ["frameId"] = (int)frame["id"] })["body"]["scopes"];
+                int registers = (int)scopes.First(sc => (string)sc["name"] == "Registers")["variablesReference"];
+                JsonArray variables = (JsonArray)h.Request("variables", new JsonObject { ["variablesReference"] = registers })["body"]["variables"];
+                Assert.AreEqual("$01", ((string)variables.First(v => (string)v["name"] == "A")["value"]).Substring(0, 3));
+                // From the breakpoint in SUB to the one after it: LDX (2) + RTS (6).
+                StringAssert.StartsWith((string)variables.First(v => (string)v["name"] == "Δ cycles")["value"], "8 ");
+            }
+        }
     }
 }

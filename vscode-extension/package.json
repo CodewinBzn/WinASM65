@@ -3,7 +3,7 @@
   "displayName": "WinASM65",
   "description": "6502 assembly for WinASM65 projects: build, debug in any emulator with a WinASM65 bridge (Mesen2 and MesenCE built in, VICE or others through a custom bridge) with source breakpoints, live diagnostics.",
   "icon": "images/icon.png",
-  "version": "0.4.9",
+  "version": "0.5.0",
   "publisher": "codewinbzn",
   "license": "Zlib",
   "repository": {
@@ -33,7 +33,8 @@
     "onDebugDynamicConfigurations:winasm65",
     "workspaceContains:**/config.json",
     "onCommand:workbench.action.tasks.runTask",
-    "onLanguage:winasm65"
+    "onLanguage:winasm65",
+    "workspaceContains:**/*.test.asm"
   ],
   "contributes": {
     "languages": [
@@ -80,10 +81,11 @@
               "emulator": {
                 "type": "string",
                 "examples": [
+                  "simulator",
                   "mesen2",
                   "mesence"
                 ],
-                "description": "The emulator adapter: mesen2, mesence, or any other name for a custom emulator started with Emulator.Arguments. Defaults to Emulator.Name in config.json, then to mesen2 for a Mesen.exe."
+                "description": "The emulator adapter: simulator (the built-in 6502, no emulator needed), mesen2, mesence, or any other name for a custom emulator started with Emulator.Arguments. Defaults to Emulator.Name in config.json, then to mesen2 for a Mesen.exe; with no emulator configured at all, the built-in simulator."
               },
               "bridge": {
                 "type": "string",
@@ -107,6 +109,10 @@
                 "type": "number",
                 "description": "How long to wait for the bridge to answer.",
                 "default": 15000
+              },
+              "entry": {
+                "type": "string",
+                "description": "Simulator only: the label (or $address) to start at instead of the reset vector, to run one routine."
               }
             }
           },
@@ -158,6 +164,18 @@
               "port": 45678,
               "config": "^\"\\${workspaceFolder}/config.json\""
             }
+          },
+          {
+            "label": "WinASM65: Simulator",
+            "description": "Run and step through the program on the built-in 6502, without an emulator.",
+            "body": {
+              "type": "winasm65",
+              "request": "launch",
+              "name": "Simulator",
+              "config": "^\"\\${workspaceFolder}/config.json\"",
+              "emulator": "simulator",
+              "stopOnEntry": true
+            }
           }
         ]
       }
@@ -184,6 +202,21 @@
           "type": "boolean",
           "default": true,
           "description": "Open the Memory panel the first time a WinASM65 debug session stops."
+        },
+        "winasm65.tests.system": {
+          "type": "string",
+          "enum": [
+            "nes",
+            "nes-pal",
+            "famicom",
+            "c64",
+            "c64-ntsc",
+            "apple2",
+            "atari",
+            "bbc"
+          ],
+          "default": "nes",
+          "description": "The machine routine tests are timed for: its clock turns cycles into microseconds and its frame length into a share of a frame."
         }
       }
     },
@@ -254,6 +287,11 @@
         "title": "Show Memory",
         "category": "WinASM65",
         "icon": "$(circuit-board)"
+      },
+      {
+        "command": "winasm65.showProfile",
+        "title": "Show Routine Profile",
+        "category": "WinASM65"
       }
     ],
     "menus": {

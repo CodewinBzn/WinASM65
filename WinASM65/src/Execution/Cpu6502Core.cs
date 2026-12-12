@@ -195,14 +195,14 @@ namespace WinASM65.Execution
 
         public void Push(byte value)
         {
-            _bus.Write(SP, value);
+            _bus.Write((ushort)(0x0100 | SP), value);
             SP--;
         }
 
         public byte Pull()
         {
             SP++;
-            return _bus.Read(SP);
+            return _bus.Read((ushort)(0x0100 | SP));
         }
 
         public void Push16(ushort value)

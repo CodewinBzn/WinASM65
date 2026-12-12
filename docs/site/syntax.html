@@ -255,6 +255,9 @@ Copy:
     </div>
     <p>In a conditional branch that is not assembled, these directives do nothing.</p>
 
+    <h3>Routine tests</h3>
+    <p>A build skips <code>.test</code> … <code>.endtest</code>, <code>.bench</code> … <code>.endbench</code> and <code>.setup</code> … <code>.endsetup</code> blocks entirely: they emit nothing and define nothing. <code>WinASM65.Tooling --test</code> and the VS Code Testing view run them on the built-in 6502, with <code>.expect</code>, <code>.log</code> and <code>.testorg</code> inside. See <a href="routines.html">Routine tests and the simulator</a>.</p>
+
     <h3>Modules and end</h3>
     <p><code>.export a, b</code> and <code>.import sym[, module]</code> declare the names exchanged between relocatable modules (see <a href="modules.html#directives">Modules, linker, viewer</a>). <code>.export</code> takes several names, but must come after their definitions; <code>.import</code> takes one symbol per line, and a second name on the line is the module expected to provide it. <code>.end</code> stops assembling the file.</p>
 
@@ -272,7 +275,17 @@ label:  bit register
       <li>Arguments are separated like those of a directive. If there are more arguments than parameters, the last parameter receives all the rest: <code>get ($10),y</code> passes the whole operand to a one-parameter macro.</li>
       <li><code>.rep n</code> … <code>.endrep</code> (aliases <code>.rept</code>, <code>.endr</code>) repeats a block <code>n</code> times.</li>
       <li>Macros and repetitions do not nest. Each expansion has its own local labels.</li>
+      <li><strong>Names built from values.</strong> An expression in braces stuck to a name, <code>name{expr}</code>, is replaced by its value in decimal when the line is assembled. Each pass of a <code>.rep</code> and each macro call therefore sees its own value, and a macro parameter gives its value, not its text. Braces alone on a line still open and close a scope, and text in strings is left as it is.</li>
     </ul>
+<pre><code>i = 0
+.rep 10
+tmp{i}  = $10 + i           ; tmp0 = $10 … tmp9 = $19
+i = i + 1
+.endrep
+
+.macro var n, value
+v{n}_x  = value              ; var 3, 7 defines v3_x
+.endmacro</code></pre>
 
     <!-- ============================================================ -->
     <h2 id="modes">Addressing modes</h2>
@@ -403,6 +416,7 @@ label:  bit register
         <tr><td>.incbin offset/length outside 'f'</td><td>Range outside the file.</td></tr>
         <tr><td>.else/.elseif after .else</td><td>A branch after the <code>.else</code>.</td></tr>
         <tr><td>Assertion failed: …</td><td>False <code>.assert</code>.</td></tr>
+        <tr><td>Cannot build the name: …</td><td>A <code>name{expr}</code> whose expression is undefined, negative, or has no closing brace.</td></tr>
         <tr><td>Exported symbol 'x' is not defined in this unit.</td><td><code>.export</code> of a name not defined at that point (the definition must come first).</td></tr>
         <tr><td>X expects …</td><td>Wrong number or kind of arguments, or a value that must be known on the line itself.</td></tr>
       </tbody>
