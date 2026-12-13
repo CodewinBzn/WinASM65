@@ -114,6 +114,8 @@ namespace WinASM65.Graphics.Rendering
         public static RgbaImage RenderScreen(ScreenAsset screen, ChrFile chr, PaletteAsset palettes, int scale = 1)
         {
             IGraphicsSystem system = SystemOf(screen.System);
+            if (system is DescribedGraphicsSystem artifact && artifact.ColorModel == "artifact")
+                return RenderArtifactScreen(screen, chr, artifact).Scale(scale);
             int cellWidth = CellWidth(system);
             RgbaImage image = new RgbaImage(system.ScreenWidthTiles * cellWidth, system.ScreenHeightTiles * system.TileHeight);
             for (int row = 0; row < system.ScreenHeightTiles; row++)
@@ -409,6 +411,48 @@ namespace WinASM65.Graphics.Rendering
                     image.SetPixel(px, py, colours[Math.Min(colour, colours.Length - 1)]);
                 }
             }
+        }
+
+        /// <summary>
+        /// An Apple II hi-res screen as a colour television shows it: a lit pixel
+        /// next to another lit one is white; a lone one takes the colour of its group
+        /// (bit 7 of its byte) and of the parity of its column; unlit pixels are black.
+        /// </summary>
+        private static RgbaImage RenderArtifactScreen(ScreenAsset screen, ChrFile chr, DescribedGraphicsSystem system)
+        {
+            ColorDescription colours = system.Description.Colors;
+            int width = system.ScreenWidthTiles * system.TileWidth;
+            int height = system.ScreenHeightTiles * system.TileHeight;
+            byte[] lit = new byte[width * height];
+            for (int row = 0; row < system.ScreenHeightTiles; row++)
+            {
+                for (int column = 0; column < system.ScreenWidthTiles; column++)
+                {
+                    byte[] pixels = TilePixels(chr, system, screen.TileAt(column, row, system));
+                    for (int y = 0; y < system.TileHeight; y++)
+                        for (int x = 0; x < system.TileWidth; x++)
+                            lit[(row * system.TileHeight + y) * width + column * system.TileWidth + x] = pixels[y * system.TileWidth + x];
+                }
+            }
+            RgbaImage image = new RgbaImage(width, height);
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int value = lit[y * width + x];
+                    int colour = colours.ArtifactBlack;
+                    if ((value & 1) != 0)
+                    {
+                        bool left = x > 0 && (lit[y * width + x - 1] & 1) != 0;
+                        bool right = x + 1 < width && (lit[y * width + x + 1] & 1) != 0;
+                        int group = (value >> 1) & 1;
+                        colour = left || right ? colours.ArtifactWhite
+                            : colours.ArtifactColors != null && group < colours.ArtifactColors.Count ? colours.ArtifactColors[group][x & 1] : colours.ArtifactWhite;
+                    }
+                    image.SetPixel(x, y, Master(system, colour));
+                }
+            }
+            return image;
         }
 
         /// <summary>Width of a background cell in picture pixels: the tile's pixels times their width.</summary>

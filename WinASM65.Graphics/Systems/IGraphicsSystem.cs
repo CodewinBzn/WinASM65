@@ -84,6 +84,17 @@ namespace WinASM65.Graphics.Systems
         /// </summary>
         int AttributeValueCount { get { return BackgroundPaletteCount; } }
 
+        /// <summary><c>tiles</c> (the video chip reads tile indexes) or <c>bitmap</c> (it reads pixels: the Apple II).</summary>
+        string ScreenModel { get { return "tiles"; } }
+
+        /// <summary>
+        /// For a <c>bitmap</c> screen: the image the video hardware reads, each cell's
+        /// tile copied in. Null for a <c>tiles</c> screen (see <see cref="EncodeScreen"/>).
+        /// </summary>
+        /// <param name="tiles">A tile index per cell, row-major.</param>
+        /// <param name="tileBytes">The stored bytes of a tile.</param>
+        byte[] EncodeBitmapScreen(IReadOnlyList<int> tiles, System.Func<int, byte[]> tileBytes) { return null; }
+
         /// <summary>Width of a tile pixel in screen pixels: 2 for wide multicolour pixels.</summary>
         int PixelAspect { get { return 1; } }
 

@@ -77,6 +77,8 @@ export function sourceColours(system: GraphicsSystem, mode: TileMode, cell: numb
   return (mode.colorSources ?? []).map(source => {
     if (source === 'transparent') return undefined;
     if (source === 'cell') return masterRgb(system, cell & (mode.cellMask ?? 0xff));
+    const fixed = /^master:(\d+)$/.exec(source);
+    if (fixed) return masterRgb(system, Number(fixed[1]));
     const register = /^register:(\d+)$/.exec(source);
     return masterRgb(system, register ? palettes?.palettes?.[Number(register[1])]?.colors?.[0] ?? 0 : 0);
   });
@@ -109,6 +111,40 @@ export function drawCell(image: ImageData, system: GraphicsSystem, data: ArrayLi
   }
   const resolved = sourceColours(system, drawn, attribute, palettes) as Rgb[];
   drawPixels(image, widened, drawn.width * wide, drawn.height, x, y, resolved);
+}
+
+/**
+ * A whole screen of the artifact colour model (Apple II hi-res) into an image:
+ * a lit pixel next to another is white, a lone one the colour of its group and
+ * of its column's parity, unlit black (as the designer's renderer).
+ */
+export function drawArtifactScreen(image: ImageData, system: GraphicsSystem, data: ArrayLike<number> | undefined, tiles: ArrayLike<number>): void {
+  const art = system.artifact!;
+  const tw = system.tileWidth;
+  const th = system.tileHeight;
+  const width = system.screenWidthTiles * tw;
+  const height = system.screenHeightTiles * th;
+  const lit = new Uint8Array(width * height);
+  for (let row = 0; row < system.screenHeightTiles; row++) {
+    for (let column = 0; column < system.screenWidthTiles; column++) {
+      const tile = tiles[row * system.screenWidthTiles + column] ?? 0;
+      const pixels = data ? decodeTile(system, data, tile) : new Uint8Array(tw * th);
+      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) lit[(row * th + y) * width + column * tw + x] = pixels[y * tw + x];
+    }
+  }
+  for (let y = 0; y < Math.min(height, image.height); y++) {
+    for (let x = 0; x < Math.min(width, image.width); x++) {
+      const value = lit[y * width + x];
+      let colour = art.black;
+      if (value & 1) {
+        const pair = (x > 0 && lit[y * width + x - 1] & 1) || (x + 1 < width && lit[y * width + x + 1] & 1);
+        colour = pair ? art.white : art.colors[(value >> 1) & 1]?.[x & 1] ?? art.white;
+      }
+      const rgb = masterRgb(system, colour);
+      const o = (y * image.width + x) * 4;
+      image.data[o] = rgb[0]; image.data[o + 1] = rgb[1]; image.data[o + 2] = rgb[2]; image.data[o + 3] = 255;
+    }
+  }
 }
 
 export function masterRgb(system: GraphicsSystem, index: number): Rgb {

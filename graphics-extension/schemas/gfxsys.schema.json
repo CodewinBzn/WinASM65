@@ -3,34 +3,144 @@
   "title": "WinASM65 graphics machine description (*.gfxsys.json)",
   "description": "A machine's video hardware for the WinASM65 graphics designer. Put the file in .winasm65/systems of the project, or in a folder of the winasm65Graphics.systemPaths setting.",
   "type": "object",
-  "required": ["id", "masterPalette", "tile", "colors", "screen"],
+  "required": [
+    "id",
+    "masterPalette",
+    "tile",
+    "colors",
+    "screen"
+  ],
   "properties": {
-    "$schema": { "type": "string" },
-    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$", "description": "The id asset files name in their \"system\" field. Giving the id of a built-in machine replaces it." },
-    "aliases": { "type": "array", "items": { "type": "string" }, "description": "Other ids for the same machine." },
-    "displayName": { "type": "string" },
-    "masterPalette": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }, "description": "Every colour the machine can show, as #RRGGBB; palettes hold indexes into it." },
-    "avoidColors": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "Master indexes the importer must not pick (repeats of black, unsafe colours)." },
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$",
+      "description": "The id asset files name in their \"system\" field. Giving the id of a built-in machine replaces it."
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Other ids for the same machine."
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "masterPalette": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^#[0-9A-Fa-f]{6}$"
+      },
+      "description": "Every colour the machine can show, as #RRGGBB; palettes hold indexes into it."
+    },
+    "avoidColors": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Master indexes the importer must not pick (repeats of black, unsafe colours)."
+    },
     "tile": {
       "type": "object",
-      "required": ["modes"],
+      "required": [
+        "modes"
+      ],
       "properties": {
-        "width": { "type": "integer", "minimum": 1, "default": 8 },
-        "height": { "type": "integer", "minimum": 1, "default": 8 },
-        "maxTiles": { "type": "integer", "minimum": 1, "default": 256 },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 8
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 8
+        },
+        "maxTiles": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 256
+        },
         "modes": {
-          "type": "array", "minItems": 1, "description": "The ways a tile can be stored; the first is the default.",
+          "type": "array",
+          "minItems": 1,
+          "description": "The ways a tile can be stored; the first is the default.",
           "items": {
             "type": "object",
-            "required": ["bpp", "layout"],
+            "required": [
+              "bpp",
+              "layout"
+            ],
             "properties": {
-              "name": { "type": "string" },
-              "bpp": { "type": "integer", "minimum": 1, "maximum": 8 },
+              "name": {
+                "type": "string"
+              },
+              "bpp": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              },
               "layout": {
-                "enum": ["packed", "planar-sequential", "planar-interleaved", "planar-row", "apple2-hires"],
+                "enum": [
+                  "packed",
+                  "planar-sequential",
+                  "planar-interleaved",
+                  "planar-row",
+                  "apple2-hires"
+                ],
                 "description": "packed: pixels side by side (C64). planar-sequential: all rows of plane 0, then plane 1 (NES). planar-interleaved: per row plane 0 then plane 1 (Game Boy, SNES). planar-row: per row one byte per plane (Master System). apple2-hires: 7 pixels per byte, bit 7 the colour group."
               },
-              "pixelAspect": { "type": "integer", "minimum": 1, "default": 1, "description": "Width of a pixel on screen: 2 for the C64's multicolour." }
+              "pixelAspect": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": "Width of a pixel on screen: 2 for the C64's multicolour."
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Width in screen pixels when not the tile's (a C64 sprite: 24); divided by pixelAspect for the pixels stored."
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Height when not the tile's (a C64 sprite: 21)."
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Bytes from one tile to the next when more than its pixels take (a C64 sprite: 64 for 63)."
+              },
+              "colorSources": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(transparent|cell|register:\\d+|master:\\d+)$"
+                },
+                "description": "Per colour index: transparent, cell (the colour of the cell or sprite), register:N (entry N of the palette file) or master:N (a fixed colour). Absent: the colours of the cell's palette (NES)."
+              },
+              "cellMask": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255,
+                "description": "Bits of the cell colour that \"cell\" uses (7 in C64 multicolour)."
+              },
+              "cellModeBit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 128,
+                "description": "A cell colour bit that switches this mode on per cell (8: the C64 multicolour bit); cells without it are drawn in \"otherwise\"."
+              },
+              "otherwise": {
+                "type": "string",
+                "description": "The mode of cells without cellModeBit."
+              }
             },
             "additionalProperties": false
           }
@@ -40,65 +150,228 @@
     },
     "colors": {
       "type": "object",
-      "required": ["groups"],
+      "required": [
+        "groups"
+      ],
       "properties": {
-        "model": { "enum": ["palettes", "cells", "artifact"], "default": "palettes" },
-        "colorsPerPalette": { "type": "integer", "minimum": 1, "default": 4 },
+        "model": {
+          "enum": [
+            "palettes",
+            "cells",
+            "artifact"
+          ],
+          "default": "palettes"
+        },
+        "colorsPerPalette": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 4
+        },
         "groups": {
-          "type": "array", "minItems": 1, "description": "Palettes in memory order.",
+          "type": "array",
+          "minItems": 0,
+          "description": "Palettes in memory order.",
           "items": {
             "type": "object",
-            "required": ["kind", "count"],
+            "required": [
+              "kind",
+              "count"
+            ],
             "properties": {
-              "name": { "type": "string" },
-              "kind": { "enum": ["background", "sprite", "shared"] },
-              "count": { "type": "integer", "minimum": 0 },
-              "address": { "type": "string" }
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "background",
+                  "sprite",
+                  "shared"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "address": {
+                "type": "string"
+              }
             },
             "additionalProperties": false
           }
         },
-        "fill": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0 },
-        "colorMask": { "type": "integer", "minimum": 1, "maximum": 255, "default": 255 },
-        "cellColorBits": { "type": "integer", "minimum": 0, "maximum": 8 }
+        "fill": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "default": 0
+        },
+        "colorMask": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255,
+          "default": 255
+        },
+        "cellColorBits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "artifactColors": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "For the artifact model (Apple II): per colour group, the master colour of a lone lit pixel in an even then an odd column."
+        },
+        "artifactWhite": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Master colour of lit pixels side by side."
+        },
+        "artifactBlack": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Master colour of unlit pixels."
+        }
       },
       "additionalProperties": false
     },
     "screen": {
       "type": "object",
-      "required": ["width", "height"],
+      "required": [
+        "width",
+        "height"
+      ],
       "properties": {
-        "model": { "enum": ["tiles", "bitmap"], "default": "tiles" },
-        "width": { "type": "integer", "minimum": 1, "description": "In tiles." },
-        "height": { "type": "integer", "minimum": 1, "description": "In tiles." },
-        "attributeBlock": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2, "description": "[width, height] in tiles of the area sharing one attribute." },
+        "model": {
+          "enum": [
+            "tiles",
+            "bitmap"
+          ],
+          "default": "tiles"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "In tiles."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "In tiles."
+        },
+        "attributeBlock": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[width, height] in tiles of the area sharing one attribute."
+        },
         "attributePacking": {
           "type": "object",
           "properties": {
-            "byteCovers": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2 },
-            "bitsPerBlock": { "type": "integer", "minimum": 1, "maximum": 8 }
+            "byteCovers": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "bitsPerBlock": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
           },
           "additionalProperties": false
         },
-        "size": { "type": "integer", "minimum": 0, "description": "Bytes of a screen image, padded with zeros." }
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of a screen image, padded with zeros."
+        },
+        "rowOffset": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "For a bitmap screen: where pixel row y starts, as [radix, weight] digits of y. Apple II: [[8,1024],[8,128],[3,40]]."
+        }
       },
       "additionalProperties": false
     },
     "sprites": {
       "type": "object",
       "properties": {
-        "model": { "enum": ["tiles", "bitmap", "software"], "default": "tiles" },
-        "width": { "type": "integer", "minimum": 0 },
-        "height": { "type": "integer", "minimum": 0 },
-        "bytes": { "type": "integer", "minimum": 0 },
-        "perScanline": { "type": "integer", "minimum": 0 },
+        "model": {
+          "enum": [
+            "tiles",
+            "bitmap",
+            "software"
+          ],
+          "default": "tiles"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "perScanline": {
+          "type": "integer",
+          "minimum": 0
+        },
         "attributeBits": {
           "type": "object",
           "properties": {
-            "palette": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2, "description": "[lowest bit, bit count]" },
-            "behind": { "type": "integer", "minimum": 0, "maximum": 7 },
-            "flipH": { "type": "integer", "minimum": 0, "maximum": 7 },
-            "flipV": { "type": "integer", "minimum": 0, "maximum": 7 }
+            "palette": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[lowest bit, bit count]"
+            },
+            "behind": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            },
+            "flipH": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            },
+            "flipV": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            }
           },
           "additionalProperties": false
         }

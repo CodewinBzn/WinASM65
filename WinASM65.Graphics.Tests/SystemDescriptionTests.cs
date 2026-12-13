@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinASM65.Graphics.Assets;
+using WinASM65.Graphics.Export;
 using WinASM65.Graphics.Imaging;
 using WinASM65.Graphics.Import;
 using WinASM65.Graphics.Rendering;
@@ -243,6 +244,66 @@ namespace WinASM65.Graphics.Tests
                     for (int x = 0; x < picture.Width; x++)
                         Assert.AreEqual(picture.GetRgb(x, y), again.GetRgb(x, y), id + " pixel " + x + "," + y);
             }
+        }
+
+        [TestMethod]
+        public void TheAppleIIWritesAnInterleavedHiresPage()
+        {
+            DescribedGraphicsSystem apple = (DescribedGraphicsSystem)GraphicsSystems.For("appleii");
+            Assert.AreEqual("apple2", apple.Id);
+            Assert.AreEqual("bitmap", apple.ScreenModel);
+            Assert.AreEqual(7, apple.TileWidth);
+            Assert.AreEqual(8, apple.BytesPerTile);
+            // The hi-res row addresses, from $2000.
+            Assert.AreEqual(0x0000, apple.RowOffset(0));
+            Assert.AreEqual(0x0400, apple.RowOffset(1));
+            Assert.AreEqual(0x0080, apple.RowOffset(8));
+            Assert.AreEqual(0x0028, apple.RowOffset(64));
+            Assert.AreEqual(0x1FD0, apple.RowOffset(191));
+
+            // Tile 1: row y is byte $80 | y (colour group 2, pixels of y's bits).
+            byte[] shape = new byte[8];
+            for (int y = 0; y < 8; y++) shape[y] = (byte)(0x80 | y);
+            ChrFile chr = new ChrFile(apple, new byte[8]);
+            chr.SetTile(1, apple.DecodeTile(shape, 0));
+            CollectionAssert.AreEqual(shape, chr.GetTileBytes(1));
+
+            using (TempFolder folder = new TempFolder())
+            {
+                chr.Save(folder.File("shapes.chr"));
+                ScreenAsset screen = ScreenAsset.Blank(apple, "title");
+                screen.Chr = "shapes.chr";
+                screen.Tiles[8 * 40 + 3] = 1; // cell row 8 (pixel row 64), column 3
+                Assert.AreEqual(0, screen.Validate("title.screen.json").FindAll(d => d.IsError).Count, TestKit.Describe(screen.Validate("title.screen.json")));
+                screen.Save(folder.File("title.screen.json"));
+                ExportResult result = AssetExporter.Export(folder.File("title.screen.json"));
+                Assert.IsFalse(AssetDiagnostic.AnyErrors(result.Diagnostics), TestKit.Describe(result.Diagnostics));
+                byte[] page = File.ReadAllBytes(folder.File("title.hgr"));
+                Assert.AreEqual(8192, page.Length);
+                for (int y = 0; y < 8; y++)
+                    Assert.AreEqual(0x80 | y, page[apple.RowOffset(64 + y) + 3], "row " + y);
+                Assert.AreEqual(8, Array.FindAll(page, b => b != 0).Length, "only the shape's 8 rows");
+            }
+        }
+
+        [TestMethod]
+        public void AppleIIColoursComeFromNeighboursAndColumns()
+        {
+            IGraphicsSystem apple = GraphicsSystems.For("apple2");
+            // Row 0 of tile 1: pixels 0, 3 and 4 lit, group 1 ($80): 0b1001_1001 → bit0, bit3, bit4.
+            byte[] bytes = new byte[8];
+            bytes[0] = 0x80 | 0x01 | 0x08 | 0x10;
+            ChrFile chr = new ChrFile(apple, new byte[8]);
+            chr.SetTile(1, apple.DecodeTile(bytes, 0));
+            ScreenAsset screen = ScreenAsset.Blank(apple, "s");
+            screen.Tiles[0] = 1;
+            RgbaImage image = AssetRenderer.RenderScreen(screen, chr, null);
+            Assert.AreEqual(280, image.Width);
+            Assert.AreEqual(192, image.Height);
+            Assert.AreEqual(apple.MasterPalette[3], image.GetRgb(0, 0), "lone pixel, group 2, even column: blue");
+            Assert.AreEqual(apple.MasterPalette[0], image.GetRgb(1, 0), "unlit: black");
+            Assert.AreEqual(apple.MasterPalette[5], image.GetRgb(3, 0), "lit neighbours: white");
+            Assert.AreEqual(apple.MasterPalette[5], image.GetRgb(4, 0));
         }
 
         [TestMethod]

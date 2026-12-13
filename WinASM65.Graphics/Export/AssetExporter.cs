@@ -61,8 +61,8 @@ namespace WinASM65.Graphics.Export
                     break;
                 case AssetKind.Screen:
                     ScreenAsset screen = (ScreenAsset)document.Asset;
-                    byte[] data = ScreenBinary(screen);
-                    string dataPath = basePath + (IsRle(screen) ? ".rle" : ".nam");
+                    byte[] data = ScreenBinary(screen, ChrNextTo(full, screen.Chr, screen.System));
+                    string dataPath = basePath + (IsRle(screen) ? ".rle" : SystemOf(screen.System).ScreenModel == "bitmap" ? ".hgr" : ".nam");
                     WriteBytes(result, dataPath, data);
                     WriteText(result, basePath + ".screen.asm", ScreenSource(screen, sourceName, Path.GetFileName(dataPath), data.Length));
                     break;
@@ -265,10 +265,23 @@ namespace WinASM65.Graphics.Export
         #region Screens
 
         /// <summary>The screen as the video chip reads it, run-length encoded when the asset asks for it.</summary>
-        public static byte[] ScreenBinary(ScreenAsset screen)
+        public static byte[] ScreenBinary(ScreenAsset screen, ChrFile chr = null)
         {
-            byte[] table = SystemOf(screen.System).EncodeScreen(screen.Tiles, screen.Attributes);
+            IGraphicsSystem system = SystemOf(screen.System);
+            // A bitmap screen (Apple II) is the picture itself: every cell's tile copied in.
+            byte[] table = system.ScreenModel == "bitmap"
+                ? system.EncodeBitmapScreen(screen.Tiles, tile => chr == null ? new byte[system.BytesPerTile] : chr.GetTileBytes(tile))
+                : system.EncodeScreen(screen.Tiles, screen.Attributes);
             return IsRle(screen) ? Rle.Encode(table) : table;
+        }
+
+        /// <summary>The tile set an asset names, next to it; null when it names none or it is missing.</summary>
+        private static ChrFile ChrNextTo(string assetPath, string chr, string systemId)
+        {
+            if (string.IsNullOrWhiteSpace(chr))
+                return null;
+            string path = Path.Combine(Path.GetDirectoryName(assetPath), chr);
+            return File.Exists(path) ? ChrFile.Load(path, SystemOf(systemId)) : null;
         }
 
         /// <summary><c>prefix + name:</c> with the data file included, and its size as a constant.</summary>

@@ -85,8 +85,9 @@ namespace WinASM65.Graphics.Systems
                         {
                             string source = mode.ColorSources[s] ?? "";
                             if (source != "transparent" && source != "cell"
-                                && !(source.StartsWith("register:", StringComparison.Ordinal) && int.TryParse(source.Substring(9), out int r) && r >= 0))
-                                Error(at + ".colorSources[" + s + "]", "not transparent, cell or register:N: " + source);
+                                && !(source.StartsWith("register:", StringComparison.Ordinal) && int.TryParse(source.Substring(9), out int r) && r >= 0)
+                                && !(source.StartsWith("master:", StringComparison.Ordinal) && int.TryParse(source.Substring(7), out int fixedIndex) && fixedIndex >= 0))
+                                Error(at + ".colorSources[" + s + "]", "not transparent, cell, register:N or master:N: " + source);
                         }
                     }
                     if (mode.Otherwise != null && !d.Tile.Modes.Exists(o => o != null && o.Name == mode.Otherwise))
@@ -94,7 +95,13 @@ namespace WinASM65.Graphics.Systems
                 }
             }
             if (d.Colors == null) Error("$.colors", "missing colors");
-            else if (d.Colors.Groups == null || d.Colors.Groups.Count == 0) Error("$.colors.groups", "missing palette groups");
+            else if (d.Colors.Groups == null || (d.Colors.Groups.Count == 0 && d.Colors.Model != "artifact"))
+                Error("$.colors.groups", "missing palette groups");
+            if (d.Colors != null && d.Colors.Groups == null && d.Colors.Model == "artifact")
+                d.Colors.Groups = new List<PaletteGroup>();
+            if (d.Screen != null && d.Screen.Model == "bitmap" && d.Screen.RowOffset != null
+                && d.Screen.RowOffset.Exists(digit => digit == null || digit.Count != 2 || digit[0] < 1 || digit[1] < 0))
+                Error("$.screen.rowOffset", "rowOffset is a list of [radix, weight], radix at least 1");
             if (d.Screen == null || d.Screen.Width < 1 || d.Screen.Height < 1) Error("$.screen", "missing screen width and height");
             else if (d.Screen.AttributeBlock != null && (d.Screen.AttributeBlock.Count != 2 || d.Screen.AttributeBlock[0] < 1 || d.Screen.AttributeBlock[1] < 1))
                 Error("$.screen.attributeBlock", "attributeBlock is [width, height] in tiles");
@@ -176,10 +183,57 @@ namespace WinASM65.Graphics.Systems
         public string ColorModel { get { return _d.Colors.Model ?? "palettes"; } }
         public string SpriteModel { get { return _d.Sprites.Model ?? "tiles"; } }
         public int PixelAspect { get { return _mode.PixelAspect; } }
+        public string ScreenModel { get { return _d.Screen.Model ?? "tiles"; } }
+
+        /// <summary>Where pixel row y starts in a bitmap screen image (see <see cref="ScreenDescription.RowOffset"/>).</summary>
+        public int RowOffset(int y)
+        {
+            List<List<int>> digits = _d.Screen.RowOffset;
+            if (digits == null || digits.Count == 0)
+                return y * _d.Screen.Width * (ModeBytes(_mode) / Math.Max(1, TileHeight));
+            int offset = 0;
+            foreach (List<int> digit in digits)
+            {
+                offset += (y % digit[0]) * digit[1];
+                y /= digit[0];
+            }
+            return offset;
+        }
+
+        /// <summary>
+        /// A bitmap screen: every cell's tile, row by row of pixels, each row of a tile
+        /// its bytes (a tile stores its rows one after the other), at <see cref="RowOffset"/>.
+        /// </summary>
+        public byte[] EncodeBitmapScreen(IReadOnlyList<int> tiles, Func<int, byte[]> tileBytes)
+        {
+            if (ScreenModel != "bitmap")
+                return null;
+            int rowBytes = ModeBytes(_mode) / Math.Max(1, TileHeight);
+            int size = _d.Screen.Size;
+            int height = ScreenHeightTiles * TileHeight;
+            if (size <= 0)
+                size = RowOffset(height - 1) + ScreenWidthTiles * rowBytes;
+            byte[] image = new byte[size];
+            for (int row = 0; row < ScreenHeightTiles; row++)
+            {
+                for (int column = 0; column < ScreenWidthTiles; column++)
+                {
+                    int index = row * ScreenWidthTiles + column;
+                    byte[] data = tileBytes(tiles != null && index < tiles.Count ? tiles[index] : 0);
+                    for (int ty = 0; ty < TileHeight; ty++)
+                    {
+                        int at = RowOffset(row * TileHeight + ty) + column * rowBytes;
+                        for (int b = 0; b < rowBytes && at + b < image.Length && ty * rowBytes + b < data.Length; b++)
+                            image[at + b] = data[ty * rowBytes + b];
+                    }
+                }
+            }
+            return image;
+        }
 
         public int AttributeValueCount
         {
-            get { return ColorModel == "cells" && _d.Colors.CellColorBits > 0 ? 1 << _d.Colors.CellColorBits : BackgroundPaletteCount; }
+            get { return ColorModel == "cells" && _d.Colors.CellColorBits > 0 ? 1 << _d.Colors.CellColorBits : Math.Max(1, BackgroundPaletteCount); }
         }
 
         private int CountOf(string kind)
@@ -280,6 +334,9 @@ namespace WinASM65.Graphics.Systems
                 string source = mode.ColorSources != null && c < mode.ColorSources.Count ? mode.ColorSources[c] : "cell";
                 if (source == "transparent")
                     colours[c] = -1;
+                else if (source.StartsWith("master:", StringComparison.Ordinal)
+                    && int.TryParse(source.Substring(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out int fixedColour))
+                    colours[c] = fixedColour;
                 else if (source == "cell")
                     colours[c] = cell & (mode.CellMask ?? 0xFF);
                 else if (source.StartsWith("register:", StringComparison.Ordinal)

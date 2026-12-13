@@ -55,7 +55,21 @@ namespace WinASM65.Graphics
                 ["paletteGroups"] = PaletteGroups(system),
                 ["tileMode"] = system is DescribedGraphicsSystem current ? current.Mode.Name : null,
                 ["tileModes"] = TileModes(system),
+                ["screenModel"] = system.ScreenModel,
+                ["artifact"] = Artifact(system),
             };
+        }
+
+        /// <summary><c>{ colors: [[even, odd] per group], white, black }</c> for the artifact colour model (Apple II); null otherwise.</summary>
+        private static JsonObject Artifact(IGraphicsSystem system)
+        {
+            if (!(system is DescribedGraphicsSystem described) || described.ColorModel != "artifact")
+                return null;
+            ColorDescription colours = described.Description.Colors;
+            JsonArray groups = new JsonArray();
+            foreach (List<int> group in colours.ArtifactColors ?? new List<List<int>>())
+                groups.Add(new JsonArray(group[0], group[1]));
+            return new JsonObject { ["colors"] = groups, ["white"] = colours.ArtifactWhite, ["black"] = colours.ArtifactBlack };
         }
 
         /// <summary>

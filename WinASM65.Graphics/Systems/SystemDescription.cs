@@ -103,6 +103,16 @@ namespace WinASM65.Graphics.Systems
 
         /// <summary>For <c>cells</c>: bits of the colour each cell takes (colour RAM).</summary>
         public int CellColorBits { get; set; }
+
+        /// <summary>
+        /// For <c>artifact</c> (the Apple II): per colour group (bit 1 of a pixel),
+        /// the master colour of a lone lit pixel in an even then an odd screen column.
+        /// Two lit pixels side by side show <see cref="ArtifactWhite"/>, unlit ones <see cref="ArtifactBlack"/>.
+        /// </summary>
+        public List<List<int>> ArtifactColors { get; set; }
+
+        public int ArtifactWhite { get; set; }
+        public int ArtifactBlack { get; set; }
     }
 
     /// <summary>Palettes of one kind, one after the other in palette memory.</summary>
@@ -135,6 +145,14 @@ namespace WinASM65.Graphics.Systems
 
         /// <summary>Bytes of a screen image, padded with zeros; 0 for exactly the tiles then the attributes.</summary>
         public int Size { get; set; }
+
+        /// <summary>
+        /// For <c>bitmap</c>: where pixel row y starts in the screen image, as a
+        /// mixed-radix sum. Each [radix, weight] takes the next digit of y: the
+        /// Apple II's <c>[[8, 1024], [8, 128], [3, 40]]</c> is
+        /// (y % 8) * $400 + ((y / 8) % 8) * $80 + (y / 64) * $28. Absent: rows one after the other.
+        /// </summary>
+        public List<List<int>> RowOffset { get; set; }
     }
 
     /// <summary>

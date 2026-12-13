@@ -38,6 +38,10 @@ export interface GraphicsSystem {
   /** The tile mode this system draws in (c64:multicolor → 'multicolor'), and every mode of the machine. */
   tileMode?: string;
   tileModes?: TileMode[];
+  /** 'tiles', or 'bitmap' when the video hardware reads pixels (Apple II). */
+  screenModel?: string;
+  /** For the artifact colour model (Apple II): per colour group the colour of a lone lit pixel in an even then odd column; lit pairs are white. */
+  artifact?: { colors: [number, number][]; white: number; black: number };
 }
 
 /** One way a machine stores tiles (WinASM65.Graphics TileMode); width is the pixels stored. */

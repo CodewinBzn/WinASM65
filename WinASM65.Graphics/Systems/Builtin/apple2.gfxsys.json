@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../graphics-extension/schemas/gfxsys.schema.json",
+  "id": "apple2",
+  "aliases": ["appleii", "apple2e"],
+  "displayName": "Apple II (hi-res)",
+  "masterPalette": ["#000000", "#FF44FD", "#14F53C", "#14CFFD", "#FF6A3C", "#FFFFFF"],
+  "tile": {
+    "width": 7, "height": 8, "maxTiles": 256,
+    "modes": [
+      { "name": "hires", "bpp": 2, "layout": "apple2-hires",
+        "colorSources": ["master:0", "master:2", "master:0", "master:4"] }
+    ]
+  },
+  "colors": {
+    "model": "artifact",
+    "colorsPerPalette": 1,
+    "groups": [],
+    "artifactColors": [[1, 2], [3, 4]],
+    "artifactWhite": 5,
+    "artifactBlack": 0
+  },
+  "screen": {
+    "model": "bitmap",
+    "width": 40, "height": 24,
+    "attributeBlock": [1, 1],
+    "rowOffset": [[8, 1024], [8, 128], [3, 40]],
+    "size": 8192
+  },
+  "sprites": { "model": "software", "width": 7, "height": 8 }
+}

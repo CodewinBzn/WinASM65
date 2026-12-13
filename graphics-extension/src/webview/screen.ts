@@ -2,7 +2,7 @@ import { ScreenAsset } from '../shared/assets.js';
 import { HostMessage } from '../shared/protocol.js';
 import { GraphicsSystem, attributeColumns, attributeCount, attributeRows, cellColours, cellWidth, currentMode, hex2, screenHeight, screenWidth } from '../shared/system.js';
 import { Banner, Choice, LiveToggle, StatusBar, button, checkbox, clamp, el, loadState, post, saveState, selectBox, separator, start, typing } from './common.js';
-import { Rgb, TileSheet, ZoomCanvas, accent, drawCell, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
+import { Rgb, TileSheet, ZoomCanvas, accent, drawArtifactScreen, drawCell, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
 import { AssetFields, TileSources } from './tiled.js';
 
 /**
@@ -241,7 +241,9 @@ function render(): void {
   const colourSets: Rgb[][] = [];
   for (let p = 0; p < attributeCount(sys); p++) colourSets.push(paletteColours(sys, sources.palettes, p, true));
   image.data.fill(0);
-  for (let row = 0; row < sys.screenHeightTiles; row++) {
+  if (sys.colorModel === 'artifact' && sys.artifact) {
+    drawArtifactScreen(image, sys, cache?.data, tiles);
+  } else for (let row = 0; row < sys.screenHeightTiles; row++) {
     for (let column = 0; column < sys.screenWidthTiles; column++) {
       const palette = attributes[Math.floor(row / sys.attributeBlockHeight) * columns + Math.floor(column / sys.attributeBlockWidth)] ?? 0;
       const tile = tiles[row * sys.screenWidthTiles + column] ?? 0;
