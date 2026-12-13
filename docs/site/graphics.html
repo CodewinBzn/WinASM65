@@ -135,8 +135,23 @@
     </ul>
     <p>The tiles go to a new tile set or are appended to an existing one, reusing the tiles already there. What had to be merged (colours, blocks that did not fit a palette) is reported.</p>
 
-    <h2 id="systems">Other systems</h2>
-    <p>The editors draw from the system description the designer server returns (<code>describe</code>): tile size and encoding, colours per tile, the master palette, palettes and their layout, the sprite limits, the screen size and attribute blocks. A system is added in <code>WinASM65.Graphics</code> by implementing <code>IGraphicsSystem</code> and its exporters; the extension needs no NES-specific change for it. Only the NES is implemented today.</p>
+    <h2 id="systems">Machines</h2>
+    <p>Each machine is a description file, <code>&lt;id&gt;.gfxsys.json</code>, read by one generic engine: no code per machine. Built in: <code>nes</code>, <code>c64</code> (with the variants <code>c64:multicolor</code>, <code>c64:sprite</code>, <code>c64:sprite-mc</code>), <code>apple2</code> (hi-res) and <code>apple2lores</code>. A new asset asks for its machine; a tile set's machine is set with <em>Set Tile Set Machine</em>.</p>
+
+    <h3 id="add-machine">Add a machine</h3>
+    <p>Put a <code>.gfxsys.json</code> file in the workspace's <code>.winasm65/systems</code> folder, or in a folder listed in <code>winasm65Graphics.systemPaths</code> (the command line takes <code>--systems &lt;folder&gt;</code>). A file with the id of a built-in machine replaces it. VS Code completes and checks the file from its schema; an invalid file is reported and the other machines still load. Copying a built-in file (in <code>WinASM65.Graphics/Systems/Builtin</code>) is the quickest start.</p>
+    <table>
+      <thead><tr><th>Part</th><th>Describes</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code>, <code>aliases</code>, <code>displayName</code></td><td>The name assets use, other accepted names, the name shown.</td></tr>
+        <tr><td><code>masterPalette</code>, <code>avoidColors</code></td><td>Every colour of the machine as <code>#RRGGBB</code>; colours the pickers hide.</td></tr>
+        <tr><td><code>tile</code></td><td>Size, <code>maxTiles</code> and <code>modes</code>. A mode has <code>bpp</code> and a <code>layout</code>: <code>packed</code> (C64), <code>planar-sequential</code> (NES), <code>planar-interleaved</code> (Game Boy, SNES), <code>planar-row</code> (Master System), <code>apple2-hires</code>, <code>apple2-lores</code>. It may set its own <code>width</code>, <code>height</code>, <code>bytes</code> (padding), <code>pixelAspect</code> (wide pixels), and <code>colorSources</code>: per colour index, <code>transparent</code>, <code>cell</code> (the cell's or sprite's colour), <code>register:N</code> (entry N of the palette file) or <code>master:N</code> (a fixed colour). <code>cellModeBit</code> and <code>otherwise</code> switch a cell to another mode (C64 hires cells on a multicolour screen). Modes after the first become variants <code>id:mode</code>.</td></tr>
+        <tr><td><code>colors</code></td><td>The <code>model</code>: <code>palettes</code> (NES: <code>groups</code> of palettes with their address), <code>cells</code> (C64: a colour per cell of <code>cellColorBits</code>, shared registers as groups), <code>artifact</code> (Apple II hi-res: <code>artifactColors</code> per group and column parity, <code>artifactWhite</code>, <code>artifactBlack</code>) or <code>fixed</code> (pixels are master colours).</td></tr>
+        <tr><td><code>screen</code></td><td><code>tiles</code>: a name table of <code>width</code>×<code>height</code> cells then the attributes, packed by <code>attributePacking</code>. <code>bitmap</code>: the tiles' bytes laid out at <code>rowOffset</code>, a list of <code>[count, step]</code> digits (Apple II hi-res: <code>[[8,1024],[8,128],[3,40]]</code>), padded to <code>size</code>.</td></tr>
+        <tr><td><code>sprites</code></td><td><code>tiles</code> (NES, with <code>attributeBits</code> for palette, priority and flips), <code>bitmap</code> (C64, <code>width</code>×<code>height</code> in <code>bytes</code>) or <code>software</code> (Apple II: shapes exported pre-shifted with masks by <em>Export Pre-shifted Shapes</em>).</td></tr>
+      </tbody>
+    </table>
+    <p>Exports per machine: NES <code>.chr</code>, <code>.pal</code>, <code>.nam</code>; C64 characters, sprites (64 bytes each) and screen plus colour RAM; Apple II hi-res pages (<code>.hgr</code>, 8 KB) and lo-res pages (<code>.gr</code>, 1 KB). A machine a description cannot express (Amiga HAM, Atari 2600 playfield) still needs an <code>IGraphicsSystem</code> written in C#.</p>
 
     <h2 id="settings">Settings and commands</h2>
     <table>
@@ -145,10 +160,12 @@
         <tr><td><code>winasm65Graphics.designerPath</code></td><td><em>empty</em></td><td>The WinASM65.Designer executable (or <code>.dll</code>, run with <code>dotnet</code>); empty: the copy shipped with the extension.</td></tr>
         <tr><td><code>winasm65Graphics.exportOnSave</code></td><td><code>true</code></td><td>Export an asset when it is saved, and report its problems.</td></tr>
         <tr><td><code>winasm65Graphics.masterPaletteFile</code></td><td><code>""</code></td><td>An emulator palette file (<code>.pal</code>, 64 RGB triplets), absolute or relative to the workspace folder, whose colours the editors show instead of the built-in NES ones. Assets keep colour numbers; hover pictures keep the built-in colours.</td></tr>
+        <tr><td><code>winasm65Graphics.systemPaths</code></td><td><code>[]</code></td><td>Folders of extra <code>.gfxsys.json</code> machines, besides the workspace's <code>.winasm65/systems</code>.</td></tr>
+        <tr><td><code>winasm65Graphics.defaultSystem</code></td><td><code>nes</code></td><td>The machine of a tile set that does not say.</td></tr>
         <tr><td><code>winasm65Graphics.hoverPictures</code></td><td><code>true</code></td><td>Pictures when hovering exported labels and <code>.incbin</code>/<code>.include</code> lines.</td></tr>
       </tbody>
     </table>
-    <p>Commands, under <em>WinASM65 Graphics</em>: <em>New Palette…</em>, <em>New Tile Set…</em>, <em>New Screen…</em>, <em>New Map…</em>, <em>New Metasprites…</em> (also in the Explorer's menu on a folder), <em>Export Asset</em>, <em>Export All Assets in Folder</em>, <em>Import PNG…</em>.</p>
+    <p>Commands, under <em>WinASM65 Graphics</em>: <em>New Palette…</em>, <em>New Tile Set…</em>, <em>New Screen…</em>, <em>New Map…</em>, <em>New Metasprites…</em> (also in the Explorer's menu on a folder), <em>Export Asset</em>, <em>Export All Assets in Folder</em>, <em>Import PNG…</em>, <em>Set Tile Set Machine</em>, <em>Export Pre-shifted Shapes</em>.</p>
   </main>
 
   <aside class="toc" aria-label="On this page"></aside>

@@ -345,6 +345,9 @@ namespace WinASM65.Monitor.Tests
 
             TemporaryDirectory copy = new TemporaryDirectory();
             CopyTree(source, copy.Path);
+            // A build left in the example (ignored by git) is not part of the project.
+            foreach (string built in Directory.GetFiles(copy.Path, "*.nes"))
+                File.Delete(built);
             return copy;
         }
 
