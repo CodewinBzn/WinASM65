@@ -61,6 +61,13 @@ namespace WinASM65.Tooling.Dap
         // the bridge on its own thread and may come after configurationDone; it is
         // the adapter's own doing and must not reach VS Code as a stop.
         private bool _launchPausePending;
+
+        /// <summary>
+        /// An emulator the debugger cannot drive (AppleWin): started at
+        /// configurationDone with the symbols and breakpoints in its own debugger's
+        /// start-up script; the session lasts as long as the emulator.
+        /// </summary>
+        private (EmulatorConfiguration Emulator, string Rom, int Port)? _scriptedLaunch;
         private long? _cyclesAtThisStop;
         private long? _cyclesAtPreviousStop;
         private bool _terminated;
@@ -245,6 +252,16 @@ namespace WinASM65.Tooling.Dap
             if (port <= 0)
                 port = _environment.FreePort();
             int timeout = Int(args, "connectTimeoutMs", BridgeConnector.DefaultTimeoutMs);
+
+            if (adapter is AppleWinAdapter)
+            {
+                _system = SystemRegistry.Resolve(build.Target != null ? build.Target.SystemId : null, null, build.Image);
+                _scriptedLaunch = (emulator, rom, port);
+                _launched = true;
+                Respond(request, null);
+                SendEvent("initialized", null);
+                return;
+            }
 
             Output("starting " + adapter.DisplayName + " (" + Path.GetFileName(emulator.Path) + ") with " + rom
                 + " on port " + port + "\n", "console");
@@ -500,6 +517,12 @@ namespace WinASM65.Tooling.Dap
             Respond(request, null);
             _configured = true;
 
+            if (_scriptedLaunch.HasValue)
+            {
+                StartScripted(_scriptedLaunch.Value.Emulator, _scriptedLaunch.Value.Rom, _scriptedLaunch.Value.Port);
+                return;
+            }
+
             if (!_launched)
             {
                 // Attached to a machine that is already doing something: report it
@@ -529,6 +552,38 @@ namespace WinASM65.Tooling.Dap
             if (_stopOnEntry && entry.HasValue)
                 AddTemporary(entry.Value, "entry");
             _backend.Resume();
+        }
+
+        private void StartScripted(EmulatorConfiguration emulator, string rom, int port)
+        {
+            try
+            {
+                string script = AppleWinScript.Write(Path.GetDirectoryName(Path.GetFullPath(emulator.Path)), _map.Symbols, _userAddresses.Keys);
+                Output("wrote " + _map.Symbols.Count + " symbol(s) and " + _userAddresses.Count + " breakpoint(s) to " + script + "\n", "console");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Output("could not write AppleWin's debugger script: " + ex.Message + "\n", "stderr");
+            }
+            StringWriter launchLog = new StringWriter();
+            try
+            {
+                _emulator = _environment.Launch(emulator, rom, port, launchLog);
+            }
+            catch (MonitorException ex)
+            {
+                Output(ex.Message + "\n", "stderr");
+                Terminated(null);
+                return;
+            }
+            finally
+            {
+                if (launchLog.ToString().Length > 0)
+                    Output(launchLog.ToString(), "console");
+            }
+            Output("AppleWin runs " + Path.GetFileName(rom) + ". It cannot be driven from here: a breakpoint opens AppleWin's debugger,"
+                + " which knows the program's labels (F7 toggles it). Stop the session to close AppleWin.\n", "console");
+            _emulator.Exited += () => Post(() => Terminated("AppleWin exited"));
         }
 
         // ---------------------------------------------------------- breakpoints
