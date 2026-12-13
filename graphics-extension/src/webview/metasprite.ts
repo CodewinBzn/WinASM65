@@ -1,11 +1,11 @@
 import { AnimationFrame, Metasprite, MetaspriteAnimation, MetaspriteAsset, MetaspriteTile, framedMetasprite } from '../shared/assets.js';
 import { flipH, flipV } from '../shared/chr.js';
 import { HostMessage } from '../shared/protocol.js';
-import { GraphicsSystem, hex2 } from '../shared/system.js';
+import { GraphicsSystem, cellWidth, currentMode, hex2 } from '../shared/system.js';
 import {
   Banner, Choice, LiveToggle, StatusBar, button, checkbox, clamp, el, loadState, post, saveState, selectBox, separator, setInputValue, start, textInput, typing
 } from './common.js';
-import { Rgb, TileSheet, ZoomCanvas, accent, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
+import { Rgb, TileSheet, ZoomCanvas, accent, grid, onPointer, outline, paletteButton, paletteColours, sourceColours } from './render.js';
 import { AssetFields, TileSources } from './tiled.js';
 
 /**
@@ -124,8 +124,22 @@ function uniqueName(base: string, taken: string[]): string {
 
 // ---------------------------------------------------------------- drawing
 
+/** Values of a tile's palette: sprite palettes, or the sprite's own colour on a machine of colour cells (C64). */
+function spriteColourCount(sys: GraphicsSystem): number {
+  return sys.colorModel === 'cells' ? (sys.attributeValueCount ?? 16) : sys.spritePaletteCount;
+}
+
+/** Width of a sprite tile on screen: its pixels times their width (C64 multicolour sprites are 12 wide pixels). */
+function spriteWidth(sys: GraphicsSystem): number {
+  return cellWidth(sys);
+}
+
 function spriteColours(palette: number): Rgb[] {
   const sys = system!;
+  const mode = currentMode(sys);
+  if (mode?.colorSources) {
+    return sourceColours(sys, mode, clamp(palette, 0, spriteColourCount(sys) - 1), sources?.palettes) as Rgb[];
+  }
   const colours = paletteColours(sys, sources?.palettes, sys.backgroundPaletteCount + clamp(palette, 0, sys.spritePaletteCount - 1));
   // Colour 0 of a sprite is transparent: no colour, so drawing leaves the pixel alone.
   return [undefined as unknown as Rgb, ...colours.slice(1)];
@@ -153,13 +167,14 @@ function paintSprite(image: ImageData, sprite: Metasprite, ox: number, oy: numbe
     const colours = spriteColours(tile.palette);
     const left = ox + tile.x - sprite.originX;
     const top = oy + tile.y - sprite.originY;
+    const wide = Math.max(1, sys.pixelAspect ?? 1);
     for (let y = 0; y < sys.tileHeight; y++) {
       const iy = top + y;
       if (iy < 0 || iy >= image.height) continue;
-      for (let x = 0; x < sys.tileWidth; x++) {
+      for (let x = 0; x < sys.tileWidth * wide; x++) {
         const ix = left + x;
         if (ix < 0 || ix >= image.width) continue;
-        const colour = colours[pixels[y * sys.tileWidth + x]];
+        const colour = colours[pixels[y * sys.tileWidth + Math.floor(x / wide)]];
         if (!colour) continue;
         const o = (iy * image.width + ix) * 4;
         const a = alpha / 255;
@@ -181,7 +196,7 @@ function bounds(sprites: Metasprite[]): { minX: number; minY: number; maxX: numb
     for (const tile of sprite.tiles) {
       minX = Math.min(minX, tile.x - sprite.originX);
       minY = Math.min(minY, tile.y - sprite.originY);
-      maxX = Math.max(maxX, tile.x - sprite.originX + sys.tileWidth);
+      maxX = Math.max(maxX, tile.x - sprite.originX + spriteWidth(sys));
       maxY = Math.max(maxY, tile.y - sprite.originY + sys.tileHeight);
     }
   }
@@ -245,7 +260,7 @@ function build(): void {
 
   const palettes = el('span', { className: 'group' });
   paletteButtons.length = 0;
-  for (let p = 0; p < sys.spritePaletteCount; p++) {
+  for (let p = 0; p < spriteColourCount(sys); p++) {
     const b = paletteButton(sys, String(p), 'Sprite palette ' + p + ' (' + (p + 1) + '): for the selected tile and the next ones placed', () => setPalette(p));
     paletteButtons.push(b);
     palettes.append(b.element);
@@ -550,7 +565,7 @@ function tileAt(sprite: Metasprite, d: { x: number; y: number }): number | undef
   const sys = system!;
   for (let t = 0; t < sprite.tiles.length; t++) {
     const tile = sprite.tiles[t];
-    if (d.x >= tile.x && d.x < tile.x + sys.tileWidth && d.y >= tile.y && d.y < tile.y + sys.tileHeight) return t;
+    if (d.x >= tile.x && d.x < tile.x + spriteWidth(sys) && d.y >= tile.y && d.y < tile.y + sys.tileHeight) return t;
   }
   return undefined;
 }
@@ -565,7 +580,7 @@ function placement(d: { x: number; y: number }): { x: number; y: number } {
   const sys = system!;
   return state.snap === 8
     ? { x: Math.floor(d.x / 8) * 8, y: Math.floor(d.y / 8) * 8 }
-    : { x: d.x - Math.floor(sys.tileWidth / 2), y: d.y - Math.floor(sys.tileHeight / 2) };
+    : { x: d.x - Math.floor(spriteWidth(sys) / 2), y: d.y - Math.floor(sys.tileHeight / 2) };
 }
 
 function onDown(p: { x: number; y: number }, event: PointerEvent): void {
@@ -762,12 +777,12 @@ function drawOverlay(ctx: CanvasRenderingContext2D, zoom: number): void {
     ctx.save();
     if (tile.behind) ctx.setLineDash([3, 3]);
     const missing = !sources.cache || tile.tile >= sources.cache.count;
-    outline(ctx, zoom, x, y, sys.tileWidth, sys.tileHeight, missing ? 'rgba(255,80,80,0.9)' : tile.behind ? 'rgba(255,200,0,0.7)' : 'rgba(255,255,255,0.28)', 1);
+    outline(ctx, zoom, x, y, spriteWidth(sys), sys.tileHeight, missing ? 'rgba(255,80,80,0.9)' : tile.behind ? 'rgba(255,200,0,0.7)' : 'rgba(255,255,255,0.28)', 1);
     ctx.restore();
   });
   if (selected !== undefined && sprite.tiles[selected]) {
     const tile = sprite.tiles[selected];
-    outline(ctx, zoom, tile.x - view.left, tile.y - view.top, sys.tileWidth, sys.tileHeight, accent(), 2);
+    outline(ctx, zoom, tile.x - view.left, tile.y - view.top, spriteWidth(sys), sys.tileHeight, accent(), 2);
   }
 
   // The hitbox, from the origin.
@@ -862,7 +877,7 @@ function renderSelection(): void {
   editTileButton.disabled = !tile || !asset?.chr;
   const palette = tile ? tile.palette : state.palette;
   paletteButtons.forEach((b, p) => {
-    b.paint(paletteColours(sys, sources.palettes, sys.backgroundPaletteCount + p));
+    b.paint(currentMode(sys)?.colorSources ? spriteColours(p).map(c => c ?? [40, 40, 40]) : paletteColours(sys, sources.palettes, sys.backgroundPaletteCount + p));
     b.element.setAttribute('aria-pressed', String(p === palette));
   });
   snapChoice.set(state.snap);
@@ -937,7 +952,7 @@ function renderAnimations(): void {
       b.classList.toggle('pressed', !!frame[field]);
       return b;
     };
-    const paletteChoice = selectBox([{ value: -1, label: 'own' }, ...[0, 1, 2, 3].map(p => ({ value: p, label: 'pal ' + p }))],
+    const paletteChoice = selectBox([{ value: -1, label: 'own' }, ...Array.from({ length: spriteColourCount(system!) }, (_, p) => p).map(p => ({ value: p, label: 'pal ' + p }))],
       frame.palette ?? -1, value => editAnimation('Recolour a frame', a => {
         if (value < 0) delete a.frames[f].palette; else a.frames[f].palette = value;
       }), 'Every tile of the frame in this sprite palette (own: as drawn)');

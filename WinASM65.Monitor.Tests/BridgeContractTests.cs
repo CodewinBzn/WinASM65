@@ -172,6 +172,20 @@ namespace WinASM65.Monitor.Tests
         }
 
         [TestMethod]
+        public void AppleWinBootsTheDiskAndViceAutostartsTheProgram()
+        {
+            Assert.IsInstanceOfType(EmulatorAdapters.For(EmulatorConfiguration.Of(@"C:\x\AppleWin.exe", null)), typeof(AppleWinAdapter));
+            Assert.IsInstanceOfType(EmulatorAdapters.For(EmulatorConfiguration.Of(@"C:\x\x64sc.exe", null)), typeof(ViceAdapter));
+            ProcessStartInfo apple = new ProcessStartInfo("AppleWin.exe");
+            new AppleWinAdapter().AddArguments(apple, EmulatorConfiguration.Of("AppleWin.exe", "applewin"), "game.dsk", null, 1);
+            CollectionAssert.AreEqual(new[] { "-d1", "game.dsk" }, apple.ArgumentList.ToArray());
+            ProcessStartInfo vice = new ProcessStartInfo("x64sc.exe");
+            new ViceAdapter().AddArguments(vice, EmulatorConfiguration.Of("x64sc.exe", "vice"), "game.prg", null, 1);
+            CollectionAssert.AreEqual(new[] { "-autostart", "game.prg" }, vice.ArgumentList.ToArray());
+            Assert.IsNull(new AppleWinAdapter().BuiltInBridge);
+        }
+
+        [TestMethod]
         public void Mesen2LoadsTheRomThenItsBridge()
         {
             ProcessStartInfo start = new ProcessStartInfo("Mesen.exe");

@@ -41,12 +41,16 @@ namespace WinASM65.Monitor.Emulators
     {
         public const string Mesen2 = "mesen2";
         public const string MesenCe = "mesence";
+        public const string AppleWin = "applewin";
+        public const string Vice = "vice";
 
         private static readonly Dictionary<string, IEmulatorAdapter> Known =
             new Dictionary<string, IEmulatorAdapter>(StringComparer.OrdinalIgnoreCase)
             {
                 { Mesen2, new Mesen2Adapter() },
                 { MesenCe, new MesenCeAdapter() },
+                { AppleWin, new AppleWinAdapter() },
+                { Vice, new ViceAdapter() },
             };
 
         /// <summary>The names of the built-in adapters.</summary>
@@ -68,9 +72,13 @@ namespace WinASM65.Monitor.Emulators
                 return Known.TryGetValue(emulator.Name, out adapter) ? adapter : new CustomEmulatorAdapter(emulator.Name);
 
             string file = emulator != null && emulator.Path != null ? Path.GetFileNameWithoutExtension(emulator.Path) : null;
-            return string.Equals(file, "Mesen", StringComparison.OrdinalIgnoreCase)
-                ? Known[Mesen2]
-                : new CustomEmulatorAdapter(file);
+            if (string.Equals(file, "Mesen", StringComparison.OrdinalIgnoreCase))
+                return Known[Mesen2];
+            if (string.Equals(file, "AppleWin", StringComparison.OrdinalIgnoreCase))
+                return Known[AppleWin];
+            if (file != null && (file.Equals("x64sc", StringComparison.OrdinalIgnoreCase) || file.Equals("x64", StringComparison.OrdinalIgnoreCase)))
+                return Known[Vice];
+            return new CustomEmulatorAdapter(file);
         }
     }
 
@@ -119,6 +127,60 @@ namespace WinASM65.Monitor.Emulators
             start.ArgumentList.Add("--testrunner");
             start.ArgumentList.Add(rom);
             start.ArgumentList.Add(script);
+        }
+    }
+
+    /// <summary>
+    /// AppleWin: boots the built disk image from drive 1. It has no bridge: the
+    /// program runs without the debugger (a Bridge in config.json still adds one,
+    /// through the custom arguments).
+    /// </summary>
+    public sealed class AppleWinAdapter : IEmulatorAdapter
+    {
+        public string Name { get { return EmulatorAdapters.AppleWin; } }
+        public string DisplayName { get { return "AppleWin"; } }
+        public string BuiltInBridge { get { return null; } }
+        public string EarlyExitHint { get { return "AppleWin boots disk images (.dsk, .do, .po, .woz): build the program with an Apple DOS or ProDOS image target."; } }
+
+        public bool Prepare(EmulatorConfiguration emulator, TextWriter log)
+        {
+            return true;
+        }
+
+        public void AddArguments(ProcessStartInfo start, EmulatorConfiguration emulator, string rom, string script, int port)
+        {
+            if (!string.IsNullOrWhiteSpace(emulator.Arguments))
+            {
+                new CustomEmulatorAdapter(Name).AddArguments(start, emulator, rom, script, port);
+                return;
+            }
+            start.ArgumentList.Add("-d1");
+            start.ArgumentList.Add(rom);
+        }
+    }
+
+    /// <summary>VICE (x64sc): loads and starts the built program with -autostart; no bridge.</summary>
+    public sealed class ViceAdapter : IEmulatorAdapter
+    {
+        public string Name { get { return EmulatorAdapters.Vice; } }
+        public string DisplayName { get { return "VICE"; } }
+        public string BuiltInBridge { get { return null; } }
+        public string EarlyExitHint { get { return null; } }
+
+        public bool Prepare(EmulatorConfiguration emulator, TextWriter log)
+        {
+            return true;
+        }
+
+        public void AddArguments(ProcessStartInfo start, EmulatorConfiguration emulator, string rom, string script, int port)
+        {
+            if (!string.IsNullOrWhiteSpace(emulator.Arguments))
+            {
+                new CustomEmulatorAdapter(Name).AddArguments(start, emulator, rom, script, port);
+                return;
+            }
+            start.ArgumentList.Add("-autostart");
+            start.ArgumentList.Add(rom);
         }
     }
 

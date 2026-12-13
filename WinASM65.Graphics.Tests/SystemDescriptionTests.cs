@@ -440,6 +440,62 @@ namespace WinASM65.Graphics.Tests
         }
 
         [TestMethod]
+        public void AppleIILoResCellsAreTwoBlocksOnTheTextPage()
+        {
+            IGraphicsSystem lores = GraphicsSystems.For("apple2lores");
+            Assert.AreEqual(1, lores.BytesPerTile);
+            byte[] pixels = new byte[7 * 8];
+            for (int i = 0; i < 28; i++) pixels[i] = 9;       // top block: orange
+            for (int i = 28; i < 56; i++) pixels[i] = 6;      // bottom block: medium blue
+            CollectionAssert.AreEqual(new byte[] { 0x69 }, lores.EncodeTile(pixels));
+            CollectionAssert.AreEqual(pixels, lores.DecodeTile(new byte[] { 0x69 }, 0));
+
+            ChrFile chr = new ChrFile(lores);
+            chr.AddTile(new byte[56]);
+            chr.AddTile(pixels);
+            using (TempFolder folder = new TempFolder())
+            {
+                chr.Save(folder.File("blocks.chr"));
+                ScreenAsset screen = ScreenAsset.Blank(lores, "title");
+                screen.Chr = "blocks.chr";
+                screen.Tiles[8 * 40 + 3] = 1; // text row 8: $0428 + 3
+                screen.Save(folder.File("title.screen.json"));
+                ExportResult result = AssetExporter.Export(folder.File("title.screen.json"));
+                Assert.IsFalse(AssetDiagnostic.AnyErrors(result.Diagnostics), TestKit.Describe(result.Diagnostics));
+                byte[] page = File.ReadAllBytes(folder.File("title.gr"));
+                Assert.AreEqual(1024, page.Length);
+                Assert.AreEqual(0x69, page[0x28 + 3]);
+                Assert.AreEqual(1, Array.FindAll(page, b => b != 0).Length);
+
+                RgbaImage picture = AssetRenderer.RenderScreen(screen, chr, null);
+                Assert.AreEqual(lores.MasterPalette[9], picture.GetRgb(3 * 7, 64));
+                Assert.AreEqual(lores.MasterPalette[6], picture.GetRgb(3 * 7 + 6, 64 + 7));
+                ImportResult imported = PngImporter.Import(picture, new ImportOptions { System = lores, Name = "title" });
+                Assert.IsFalse(imported.HasErrors, TestKit.Describe(imported.Diagnostics));
+                RgbaImage again = AssetRenderer.RenderScreen(imported.Screen, imported.Chr, imported.Palettes);
+                for (int y = 0; y < picture.Height; y++)
+                    for (int x = 0; x < picture.Width; x++)
+                        Assert.AreEqual(picture.GetRgb(x, y), again.GetRgb(x, y), "pixel " + x + "," + y);
+            }
+        }
+
+        [TestMethod]
+        public void C64MetaspritesUseTheSpritesOwnColour()
+        {
+            IGraphicsSystem sprite = GraphicsSystems.For("c64:sprite");
+            ChrFile chr = new ChrFile(sprite);
+            byte[] pixels = new byte[24 * 21];
+            pixels[0] = 1;
+            chr.AddTile(pixels);
+            MetaspriteAsset asset = new MetaspriteAsset { System = "c64:sprite" };
+            asset.Metasprites.Add(new Metasprite { Name = "stand", Tiles = new List<MetaspriteTile> { new MetaspriteTile { Tile = 0, Palette = 7, X = 0, Y = 0 } } });
+            Assert.AreEqual(0, asset.Validate("hero.metasprites.json").FindAll(d => d.IsError).Count, TestKit.Describe(asset.Validate("hero.metasprites.json")));
+            RenderResult drawn = AssetRenderer.RenderMetasprite(asset, "stand", chr, null, 1, false);
+            Assert.AreEqual(24, drawn.Image.Width);
+            Assert.AreEqual(sprite.MasterPalette[7], drawn.Image.GetRgb(0, 0), "colour 7: the sprite's own colour");
+        }
+
+        [TestMethod]
         public void AFolderAddsAndReplacesMachines()
         {
             string folder = Path.Combine(Path.GetTempPath(), "gfxsys-" + Guid.NewGuid().ToString("N"));

@@ -95,9 +95,9 @@ namespace WinASM65.Graphics.Systems
                 }
             }
             if (d.Colors == null) Error("$.colors", "missing colors");
-            else if (d.Colors.Groups == null || (d.Colors.Groups.Count == 0 && d.Colors.Model != "artifact"))
+            else if (d.Colors.Groups == null || (d.Colors.Groups.Count == 0 && d.Colors.Model != "artifact" && d.Colors.Model != "fixed"))
                 Error("$.colors.groups", "missing palette groups");
-            if (d.Colors != null && d.Colors.Groups == null && d.Colors.Model == "artifact")
+            if (d.Colors != null && d.Colors.Groups == null && (d.Colors.Model == "artifact" || d.Colors.Model == "fixed"))
                 d.Colors.Groups = new List<PaletteGroup>();
             if (d.Screen != null && d.Screen.Model == "bitmap" && d.Screen.RowOffset != null
                 && d.Screen.RowOffset.Exists(digit => digit == null || digit.Count != 2 || digit[0] < 1 || digit[1] < 0))
@@ -209,6 +209,26 @@ namespace WinASM65.Graphics.Systems
             if (ScreenModel != "bitmap")
                 return null;
             int rowBytes = ModeBytes(_mode) / Math.Max(1, TileHeight);
+            if (rowBytes == 0)
+            {
+                // Fewer bytes than rows (Apple II lo-res): a tile is stored whole,
+                // and the row offsets count rows of cells.
+                int cellBytes = ModeBytes(_mode);
+                int cellSize = _d.Screen.Size > 0 ? _d.Screen.Size : RowOffset(ScreenHeightTiles - 1) + ScreenWidthTiles * cellBytes;
+                byte[] cells = new byte[cellSize];
+                for (int row = 0; row < ScreenHeightTiles; row++)
+                {
+                    for (int column = 0; column < ScreenWidthTiles; column++)
+                    {
+                        int index = row * ScreenWidthTiles + column;
+                        byte[] data = tileBytes(tiles != null && index < tiles.Count ? tiles[index] : 0);
+                        int at = RowOffset(row) + column * cellBytes;
+                        for (int b = 0; b < cellBytes && at + b < cells.Length && b < data.Length; b++)
+                            cells[at + b] = data[b];
+                    }
+                }
+                return cells;
+            }
             int size = _d.Screen.Size;
             int height = ScreenHeightTiles * TileHeight;
             if (size <= 0)

@@ -225,6 +225,8 @@ namespace WinASM65.Graphics.Import
                 ImportCells(image, cells, name, options.Chr, matcher, result, sourceName);
             else if (options.Mode == ImportMode.Background && system is DescribedGraphicsSystem artifact && artifact.ColorModel == "artifact")
                 ImportArtifact(image, artifact, name, options.Chr, matcher, result, sourceName);
+            else if (options.Mode == ImportMode.Background && system is DescribedGraphicsSystem fixedColours && fixedColours.ColorModel == "fixed")
+                ImportFixed(image, fixedColours, name, options.Chr, matcher, result, sourceName);
             else if (options.Mode == ImportMode.Background)
                 ImportBackground(image, system, name, options.Chr, matcher, result, sourceName);
             else if (system is DescribedGraphicsSystem bitmaps && bitmaps.SpriteModel == "bitmap")
@@ -710,6 +712,80 @@ namespace WinASM65.Graphics.Import
             }
             if (mixed > 0)
                 result.Diagnostics.Add(AssetDiagnostic.Warning(source, "$", mixed + " bytes (7-pixel runs) mixed both colour groups; each took the group most of its pixels have"));
+            if (chr.TileCount > system.MaxTiles)
+                result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", "the tile set now holds " + chr.TileCount + " tiles; a screen can only address " + system.MaxTiles));
+            result.Chr = chr;
+            result.Palettes = PaletteAsset.Blank(system, name, 0);
+            result.Screen = screen;
+            result.Statistics.Colors = new HashSet<int>(colours).Count;
+        }
+
+        /// <summary>
+        /// A background on a machine whose pixels are master colours (Apple II
+        /// lo-res): each pixel its nearest colour; in lo-res each block (half a
+        /// cell) takes the colour most of its pixels have.
+        /// </summary>
+        private static void ImportFixed(RgbaImage image, DescribedGraphicsSystem system, string name, ChrFile existing, ColourMatcher matcher, ImportResult result, string source)
+        {
+            int tw = system.TileWidth;
+            int th = system.TileHeight;
+            int screenWidth = system.ScreenWidthTiles * tw;
+            int screenHeight = system.ScreenHeightTiles * th;
+            if (image.Width > screenWidth || image.Height > screenHeight || image.Width % tw != 0 || image.Height % th != 0)
+            {
+                result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", "a background image is at most " + screenWidth + "x" + screenHeight
+                    + " and a multiple of " + tw + "x" + th + " pixels; this one is " + image.Width + "x" + image.Height));
+                return;
+            }
+            int[] colours = matcher.Index(image);
+            bool blocks = system.Mode.Layout == TileCodec.Apple2Lores;
+            int mask = (1 << system.BitsPerPixel) - 1;
+            ChrFile chr = existing ?? new ChrFile(system);
+            TileStore store = new TileStore(chr, false);
+            ScreenAsset screen = ScreenAsset.Blank(system, name);
+            int blended = 0;
+            for (int row = 0; row < system.ScreenHeightTiles; row++)
+            {
+                for (int column = 0; column < system.ScreenWidthTiles; column++)
+                {
+                    bool inside = column * tw < image.Width && row * th < image.Height;
+                    byte[] pixels = new byte[tw * th];
+                    for (int y = 0; y < th && inside; y++)
+                        for (int x = 0; x < tw; x++)
+                            pixels[y * tw + x] = (byte)(Math.Max(0, colours[(row * th + y) * image.Width + column * tw + x]) & mask);
+                    if (blocks && inside)
+                    {
+                        for (int half = 0; half < 2; half++)
+                        {
+                            int from = half * th / 2, to = (half + 1) * th / 2;
+                            int[] votes = new int[mask + 1];
+                            for (int y = from; y < to; y++)
+                                for (int x = 0; x < tw; x++)
+                                    votes[pixels[y * tw + x]]++;
+                            int best = 0;
+                            for (int c = 1; c < votes.Length; c++)
+                                if (votes[c] > votes[best]) best = c;
+                            if (votes[best] < tw * (to - from)) blended++;
+                            for (int y = from; y < to; y++)
+                                for (int x = 0; x < tw; x++)
+                                    pixels[y * tw + x] = (byte)best;
+                        }
+                    }
+                    TileRef tile = store.Find(pixels, out bool added);
+                    screen.Tiles[row * system.ScreenWidthTiles + column] = tile.Index;
+                    if (inside)
+                    {
+                        result.Statistics.Cells++;
+                        if (added) result.Statistics.NewTiles++; else result.Statistics.ReusedTiles++;
+                    }
+                    else if (added)
+                    {
+                        result.Statistics.NewTiles++;
+                    }
+                }
+            }
+            if (blended > 0)
+                result.Diagnostics.Add(AssetDiagnostic.Warning(source, "$", blended + " blocks held more than one colour; each took the colour most of its pixels have"));
             if (chr.TileCount > system.MaxTiles)
                 result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", "the tile set now holds " + chr.TileCount + " tiles; a screen can only address " + system.MaxTiles));
             result.Chr = chr;

@@ -118,16 +118,17 @@ export function drawCell(image: ImageData, system: GraphicsSystem, data: ArrayLi
  * a lit pixel next to another is white, a lone one the colour of its group and
  * of its column's parity, unlit black (as the designer's renderer).
  */
-export function drawArtifactScreen(image: ImageData, system: GraphicsSystem, data: ArrayLike<number> | undefined, tiles: ArrayLike<number>): void {
+export function drawArtifactScreen(image: ImageData, system: GraphicsSystem, data: ArrayLike<number> | undefined, tiles: ArrayLike<number>,
+  columns = system.screenWidthTiles, rows = system.screenHeightTiles): void {
   const art = system.artifact!;
   const tw = system.tileWidth;
   const th = system.tileHeight;
-  const width = system.screenWidthTiles * tw;
-  const height = system.screenHeightTiles * th;
+  const width = columns * tw;
+  const height = rows * th;
   const lit = new Uint8Array(width * height);
-  for (let row = 0; row < system.screenHeightTiles; row++) {
-    for (let column = 0; column < system.screenWidthTiles; column++) {
-      const tile = tiles[row * system.screenWidthTiles + column] ?? 0;
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const tile = tiles[row * columns + column] ?? 0;
       const pixels = data ? decodeTile(system, data, tile) : new Uint8Array(tw * th);
       for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) lit[(row * th + y) * width + column * tw + x] = pixels[y * tw + x];
     }

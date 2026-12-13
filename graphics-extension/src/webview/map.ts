@@ -5,7 +5,7 @@ import { GraphicsSystem, attributeCount, cellColours, cellWidth, hex2 } from '..
 import {
   Banner, Choice, LiveToggle, StatusBar, button, checkbox, clamp, el, loadState, post, saveState, selectBox, separator, start, textInput, setInputValue, typing
 } from './common.js';
-import { Rgb, TileSheet, ZoomCanvas, accent, drawCell, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
+import { Rgb, TileSheet, ZoomCanvas, accent, drawArtifactScreen, drawCell, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
 import { AssetFields, TileSources } from './tiled.js';
 
 /**
@@ -56,14 +56,14 @@ function save(): void {
   saveState(state);
 }
 
-/** Tiles across and down a metatile (2 x 2 on the NES: an attribute block). */
+/** Tiles across and down a metatile: 2 x 2 on every machine, as the map file stores them. */
 function metaSize(): { columns: number; rows: number; width: number; height: number } {
   const sys = system!;
   return {
-    columns: sys.attributeBlockWidth,
-    rows: sys.attributeBlockHeight,
-    width: sys.attributeBlockWidth * cellWidth(sys),
-    height: sys.attributeBlockHeight * sys.tileHeight
+    columns: 2,
+    rows: 2,
+    width: 2 * cellWidth(sys),
+    height: 2 * sys.tileHeight
   };
 }
 
@@ -376,6 +376,22 @@ function render(): void {
     for (let x = 0; x < asset.width; x++) {
       drawMetatile(canvas.image, asset.metatiles[cells[y * asset.width + x] ?? 0], x * meta.width, y * meta.height, colourSets);
     }
+  }
+  if (sys.colorModel === 'artifact' && sys.artifact) {
+    // Apple II hi-res: colour comes from neighbouring pixels, across metatiles,
+    // so the whole map is drawn at once from its tiles.
+    const columns = Math.max(1, asset.width) * meta.columns;
+    const tiles: number[] = new Array(columns * Math.max(1, asset.height) * meta.rows).fill(0);
+    for (let y = 0; y < asset.height; y++) {
+      for (let x = 0; x < asset.width; x++) {
+        const mt = asset.metatiles[cells[y * asset.width + x] ?? 0];
+        for (let part = 0; part < meta.columns * meta.rows; part++) {
+          const row = y * meta.rows + Math.floor(part / meta.columns);
+          tiles[row * columns + x * meta.columns + part % meta.columns] = mt?.tiles?.[part] ?? 0;
+        }
+      }
+    }
+    drawArtifactScreen(canvas.image, sys, sources.cache?.data, tiles, columns, Math.max(1, asset.height) * meta.rows);
   }
   canvas.present();
 

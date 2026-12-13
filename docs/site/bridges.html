@@ -82,7 +82,7 @@
       <thead><tr><th>Key</th><th>Required</th><th>Meaning</th></tr></thead>
       <tbody>
         <tr><td><code>Path</code></td><td>yes</td><td>The emulator's executable. Relative to config.json.</td></tr>
-        <tr><td><code>Name</code></td><td>no</td><td>The adapter: <code>mesen2</code>, <code>mesence</code>, or any other name for a custom emulator. Without it, a <code>Mesen.exe</code> is taken for Mesen2 and anything else is custom.</td></tr>
+        <tr><td><code>Name</code></td><td>no</td><td>The adapter: <code>mesen2</code>, <code>mesence</code>, <code>applewin</code> (boots the disk image with <code>-d1</code>), <code>vice</code> (<code>-autostart</code>), or any other name for a custom emulator. AppleWin and VICE have no bridge: the program runs without the debugger. Without a name, a <code>Mesen.exe</code> is taken for Mesen2, an <code>AppleWin.exe</code> for AppleWin, an <code>x64sc.exe</code> or <code>x64.exe</code> for VICE, and anything else is custom.</td></tr>
         <tr><td><code>Bridge</code></td><td>no</td><td>The bridge script, replacing the adapter's own: a path (relative to config.json) or the file name of a bridge shipped with WinASM65.</td></tr>
         <tr><td><code>Arguments</code></td><td>custom only</td><td>The command line of a custom emulator. <code>{rom}</code>, <code>{script}</code> and <code>{port}</code> are replaced; double quotes group words. Without it, the ROM alone is passed.</td></tr>
         <tr><td><code>Port</code></td><td>no</td><td>The port the terminal monitor uses for an emulator it starts (the debug adapter picks a free one).</td></tr>

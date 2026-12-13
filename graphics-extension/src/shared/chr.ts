@@ -9,6 +9,7 @@ import { GraphicsSystem } from './system.js';
  * - planar-row: per row, one byte of each plane (Master System);
  * - packed: pixels side by side, `bitsPerPixel` bits each (C64);
  * - apple2-hires: 7 pixels per byte, leftmost in bit 0, bit 7 the colour group.
+ * - apple2-lores: two blocks per byte (top half low nybble), one byte per 7 pixels across.
  *
  * Elsewhere the leftmost pixel is the most significant bit. Pixels are colour
  * indexes, row-major, `tileWidth * tileHeight` of them.
@@ -54,7 +55,10 @@ export function decodeTile(system: GraphicsSystem, data: ArrayLike<number>, inde
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       let colour = 0;
-      if (layout === 'apple2-hires') {
+      if (layout === 'apple2-lores') {
+        const value = data[offset + Math.floor(x / 7)];
+        colour = (y < height / 2 ? value : value >> 4) & 15;
+      } else if (layout === 'apple2-hires') {
         const value = data[offset + y * Math.ceil(width / 7) + Math.floor(x / 7)];
         colour = ((value >> (x % 7)) & 1) | (value & 0x80 ? 2 : 0);
       } else if (layout === 'packed') {
@@ -84,7 +88,9 @@ export function encodeTile(system: GraphicsSystem, pixels: ArrayLike<number>): U
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const colour = pixels[y * width + x] & mask;
-      if (layout === 'apple2-hires') {
+      if (layout === 'apple2-lores') {
+        if (x % 7 === 0 && (y === 0 || y === height / 2)) bytes[Math.floor(x / 7)] |= (colour & 15) << (y === 0 ? 0 : 4);
+      } else if (layout === 'apple2-hires') {
         const b = y * Math.ceil(width / 7) + Math.floor(x / 7);
         if (colour & 1) bytes[b] |= 1 << (x % 7);
         if (colour & 2) bytes[b] |= 0x80;

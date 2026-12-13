@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../graphics-extension/schemas/gfxsys.schema.json",
+  "id": "apple2lores",
+  "aliases": ["apple2-lores", "appleiilores"],
+  "displayName": "Apple II (lo-res)",
+  "masterPalette": [
+    "#000000", "#DD0033", "#000099", "#DD22DD", "#007722", "#555555", "#2222FF", "#66AAFF",
+    "#885500", "#FF6600", "#AAAAAA", "#FF9988", "#11DD00", "#FFFF00", "#44FF99", "#FFFFFF"
+  ],
+  "tile": {
+    "width": 7, "height": 8, "maxTiles": 256,
+    "modes": [
+      { "name": "lores", "bpp": 4, "layout": "apple2-lores",
+        "colorSources": ["master:0", "master:1", "master:2", "master:3", "master:4", "master:5", "master:6", "master:7",
+                         "master:8", "master:9", "master:10", "master:11", "master:12", "master:13", "master:14", "master:15"] }
+    ]
+  },
+  "colors": {
+    "model": "fixed",
+    "colorsPerPalette": 1,
+    "groups": []
+  },
+  "screen": {
+    "model": "bitmap",
+    "width": 40, "height": 24,
+    "attributeBlock": [1, 1],
+    "rowOffset": [[8, 128], [3, 40]],
+    "size": 1024
+  },
+  "sprites": { "model": "software", "width": 7, "height": 8 }
+}

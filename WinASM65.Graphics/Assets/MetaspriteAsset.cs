@@ -157,7 +157,7 @@ namespace WinASM65.Graphics.Assets
                     }
                     check.Tile(tileAt + ".tile", tile.Tile, tileCount, system);
                     if (system != null)
-                        check.Range(tileAt + ".palette", tile.Palette, 0, system.SpritePaletteCount - 1, "sprite palette");
+                        check.Range(tileAt + ".palette", tile.Palette, 0, SpriteColourCount(system) - 1, SpriteColourName(system));
                     int dx = tile.X - sprite.OriginX;
                     int dy = tile.Y - sprite.OriginY;
                     check.Range(tileAt + ".x", dx, -128, 127, "offset from the origin");
@@ -204,10 +204,25 @@ namespace WinASM65.Graphics.Assets
                     if (frame.Dy.HasValue)
                         check.Range(frameAt + ".dy", frame.Dy.Value, -128, 127, "offset");
                     if (frame.Palette.HasValue && system != null)
-                        check.Range(frameAt + ".palette", frame.Palette.Value, 0, system.SpritePaletteCount - 1, "sprite palette");
+                        check.Range(frameAt + ".palette", frame.Palette.Value, 0, SpriteColourCount(system) - 1, SpriteColourName(system));
                 }
             }
             return check.Diagnostics;
+        }
+
+        /// <summary>
+        /// Values a sprite's palette field may take: a sprite palette on a machine
+        /// with palettes (the NES), the sprite's own colour on one with colour
+        /// per cell (the C64).
+        /// </summary>
+        private static int SpriteColourCount(IGraphicsSystem system)
+        {
+            return system.ColorModel == "cells" ? system.AttributeValueCount : system.SpritePaletteCount;
+        }
+
+        private static string SpriteColourName(IGraphicsSystem system)
+        {
+            return system.ColorModel == "cells" ? "sprite colour" : "sprite palette";
         }
     }
 

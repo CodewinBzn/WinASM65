@@ -115,7 +115,8 @@ namespace WinASM65.Graphics.Rendering
         {
             IGraphicsSystem system = SystemOf(screen.System);
             if (system is DescribedGraphicsSystem artifact && artifact.ColorModel == "artifact")
-                return RenderArtifactScreen(screen, chr, artifact).Scale(scale);
+                return RenderArtifact(artifact, chr, system.ScreenWidthTiles, system.ScreenHeightTiles,
+                    (column, row) => screen.TileAt(column, row, system)).Scale(scale);
             int cellWidth = CellWidth(system);
             RgbaImage image = new RgbaImage(system.ScreenWidthTiles * cellWidth, system.ScreenHeightTiles * system.TileHeight);
             for (int row = 0; row < system.ScreenHeightTiles; row++)
@@ -136,6 +137,18 @@ namespace WinASM65.Graphics.Rendering
             int cellWidth = CellWidth(system);
             int metaWidth = cellWidth * 2;
             int metaHeight = system.TileHeight * 2;
+            if (system is DescribedGraphicsSystem artifact && artifact.ColorModel == "artifact")
+            {
+                // Colour comes from neighbouring pixels, across metatiles: the
+                // whole map at once, from its tiles.
+                return RenderArtifact(artifact, chr, Math.Max(1, map.Width) * 2, Math.Max(1, map.Height) * 2, (column, row) =>
+                {
+                    int index = column / 2 < map.Width && row / 2 < map.Height ? map.CellAt(column / 2, row / 2) : -1;
+                    Metatile metatile = index >= 0 && index < map.Metatiles.Count ? map.Metatiles[index] : null;
+                    int part = (row % 2) * 2 + column % 2;
+                    return metatile != null && metatile.Tiles != null && part < metatile.Tiles.Count ? metatile.Tiles[part] : 0;
+                }).Scale(scale);
+            }
             RgbaImage image = new RgbaImage(Math.Max(1, map.Width) * metaWidth, Math.Max(1, map.Height) * metaHeight);
             for (int row = 0; row < map.Height; row++)
             {
@@ -356,7 +369,7 @@ namespace WinASM65.Graphics.Rendering
                 {
                     minX = Math.Min(minX, tile.X - sprite.OriginX);
                     minY = Math.Min(minY, tile.Y - sprite.OriginY);
-                    maxX = Math.Max(maxX, tile.X - sprite.OriginX + system.TileWidth);
+                    maxX = Math.Max(maxX, tile.X - sprite.OriginX + CellWidth(system));
                     maxY = Math.Max(maxY, tile.Y - sprite.OriginY + system.TileHeight);
                 }
             }
@@ -369,6 +382,14 @@ namespace WinASM65.Graphics.Rendering
             for (int t = shown.Tiles.Count - 1; t >= 0; t--)
             {
                 MetaspriteTile tile = shown.Tiles[t];
+                if (system is DescribedGraphicsSystem described && described.Mode.ColorSources != null)
+                {
+                    // Bitmap sprites (the C64): the sprite's colour plus the shared
+                    // registers, transparent where the mode says so; no flips.
+                    DrawCell(image, system, chr, palettes, tile.Tile, tile.Palette,
+                        originX + tile.X - shown.OriginX, originY + tile.Y - shown.OriginY);
+                    continue;
+                }
                 int[] colours = Colours(system, palettes, system.BackgroundPaletteCount + tile.Palette);
                 DrawTile(image, system, TilePixels(chr, system, tile.Tile),
                     originX + tile.X - shown.OriginX, originY + tile.Y - shown.OriginY, colours, true, tile.FlipH, tile.FlipV);
@@ -418,17 +439,17 @@ namespace WinASM65.Graphics.Rendering
         /// next to another lit one is white; a lone one takes the colour of its group
         /// (bit 7 of its byte) and of the parity of its column; unlit pixels are black.
         /// </summary>
-        private static RgbaImage RenderArtifactScreen(ScreenAsset screen, ChrFile chr, DescribedGraphicsSystem system)
+        private static RgbaImage RenderArtifact(DescribedGraphicsSystem system, ChrFile chr, int columns, int rows, Func<int, int, int> tileAt)
         {
             ColorDescription colours = system.Description.Colors;
-            int width = system.ScreenWidthTiles * system.TileWidth;
-            int height = system.ScreenHeightTiles * system.TileHeight;
+            int width = columns * system.TileWidth;
+            int height = rows * system.TileHeight;
             byte[] lit = new byte[width * height];
-            for (int row = 0; row < system.ScreenHeightTiles; row++)
+            for (int row = 0; row < rows; row++)
             {
-                for (int column = 0; column < system.ScreenWidthTiles; column++)
+                for (int column = 0; column < columns; column++)
                 {
-                    byte[] pixels = TilePixels(chr, system, screen.TileAt(column, row, system));
+                    byte[] pixels = TilePixels(chr, system, tileAt(column, row));
                     for (int y = 0; y < system.TileHeight; y++)
                         for (int x = 0; x < system.TileWidth; x++)
                             lit[(row * system.TileHeight + y) * width + column * system.TileWidth + x] = pixels[y * system.TileWidth + x];

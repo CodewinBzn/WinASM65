@@ -24,10 +24,17 @@ namespace WinASM65.Graphics.Systems
         /// <summary>Apple II hi-res: 7 pixels per byte, leftmost in bit 0; bit 7 chooses the colour group.</summary>
         public const string Apple2Hires = "apple2-hires";
 
+        /// <summary>
+        /// Apple II lo-res: a text cell of two blocks, one byte per 7 pixels across;
+        /// the top half of the tile is the low nybble, the bottom half the high one.
+        /// A block takes the colour of its top left pixel.
+        /// </summary>
+        public const string Apple2Lores = "apple2-lores";
+
         public static bool IsKnown(string layout)
         {
             return layout == Packed || layout == PlanarSequential || layout == PlanarInterleaved
-                || layout == PlanarRow || layout == Apple2Hires;
+                || layout == PlanarRow || layout == Apple2Hires || layout == Apple2Lores;
         }
 
         /// <summary>Bytes one row of a tile takes in one plane.</summary>
@@ -37,6 +44,8 @@ namespace WinASM65.Graphics.Systems
         {
             if (layout == Apple2Hires)
                 return height * ((width + 6) / 7);
+            if (layout == Apple2Lores)
+                return (width + 6) / 7;
             if (layout == Packed)
                 return height * ((width * bpp + 7) / 8);
             return height * RowBytes(width) * bpp;
@@ -53,6 +62,12 @@ namespace WinASM65.Graphics.Systems
                 for (int x = 0; x < width; x++)
                 {
                     int colour = pixels[y * width + x] & mask;
+                    if (layout == Apple2Lores)
+                    {
+                        if (x % 7 == 0 && (y == 0 || y == height / 2))
+                            data[x / 7] |= (byte)((colour & 15) << (y == 0 ? 0 : 4));
+                        continue;
+                    }
                     if (layout == Apple2Hires)
                     {
                         // Bit 0 is the pixel; bit 1 is the colour group, which the
@@ -96,7 +111,12 @@ namespace WinASM65.Graphics.Systems
                 for (int x = 0; x < width; x++)
                 {
                     int colour = 0;
-                    if (layout == Apple2Hires)
+                    if (layout == Apple2Lores)
+                    {
+                        int value = data[offset + x / 7];
+                        colour = (y < height / 2 ? value : value >> 4) & 15;
+                    }
+                    else if (layout == Apple2Hires)
                     {
                         int value = data[offset + y * ((width + 6) / 7) + x / 7];
                         colour = ((value >> (x % 7)) & 1) | ((value & 0x80) != 0 ? 2 : 0);

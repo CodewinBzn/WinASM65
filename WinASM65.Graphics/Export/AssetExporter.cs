@@ -62,7 +62,7 @@ namespace WinASM65.Graphics.Export
                 case AssetKind.Screen:
                     ScreenAsset screen = (ScreenAsset)document.Asset;
                     byte[] data = ScreenBinary(screen, ChrNextTo(full, screen.Chr, screen.System));
-                    string dataPath = basePath + (IsRle(screen) ? ".rle" : SystemOf(screen.System).ScreenModel == "bitmap" ? ".hgr" : ".nam");
+                    string dataPath = basePath + (IsRle(screen) ? ".rle" : ScreenExtension(SystemOf(screen.System)));
                     WriteBytes(result, dataPath, data);
                     WriteText(result, basePath + ".screen.asm", ScreenSource(screen, sourceName, Path.GetFileName(dataPath), data.Length));
                     break;
@@ -263,6 +263,14 @@ namespace WinASM65.Graphics.Export
         #endregion
 
         #region Screens
+
+        /// <summary>A screen's file: .hgr for a hi-res page, .gr for a lo-res one (a byte holds more than a row), .nam for a name table.</summary>
+        private static string ScreenExtension(IGraphicsSystem system)
+        {
+            if (system.ScreenModel != "bitmap")
+                return ".nam";
+            return system.BytesPerTile < system.TileHeight ? ".gr" : ".hgr";
+        }
 
         /// <summary>The screen as the video chip reads it, run-length encoded when the asset asks for it.</summary>
         public static byte[] ScreenBinary(ScreenAsset screen, ChrFile chr = null)

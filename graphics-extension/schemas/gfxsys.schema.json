@@ -92,9 +92,10 @@
                   "planar-sequential",
                   "planar-interleaved",
                   "planar-row",
-                  "apple2-hires"
+                  "apple2-hires",
+                  "apple2-lores"
                 ],
-                "description": "packed: pixels side by side (C64). planar-sequential: all rows of plane 0, then plane 1 (NES). planar-interleaved: per row plane 0 then plane 1 (Game Boy, SNES). planar-row: per row one byte per plane (Master System). apple2-hires: 7 pixels per byte, bit 7 the colour group."
+                "description": "packed: pixels side by side (C64). planar-sequential: all rows of plane 0, then plane 1 (NES). planar-interleaved: per row plane 0 then plane 1 (Game Boy, SNES). planar-row: per row one byte per plane (Master System). apple2-hires: 7 pixels per byte, bit 7 the colour group. apple2-lores: two blocks per byte, top half in the low nybble."
               },
               "pixelAspect": {
                 "type": "integer",
@@ -158,7 +159,8 @@
           "enum": [
             "palettes",
             "cells",
-            "artifact"
+            "artifact",
+            "fixed"
           ],
           "default": "palettes"
         },

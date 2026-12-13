@@ -43,6 +43,7 @@
   "sprites": {
     "model": "bitmap",
     "width": 24, "height": 21, "bytes": 64,
-    "perScanline": 8
+    "perScanline": 8,
+    "attributeBits": { "palette": [0, 4], "behind": 7 }
   }
 }
