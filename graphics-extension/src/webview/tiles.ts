@@ -497,7 +497,17 @@ function strokeDown(p: { x: number; y: number }, event: PointerEvent): void {
 function plot(pixels: Uint8Array, points: Array<[number, number]>): void {
   const b = block();
   for (const [x, y] of points) {
-    if (inBlock({ x, y })) pixels[y * b.width + x] = stroke!.colour;
+    if (!inBlock({ x, y })) continue;
+    if (system?.tileLayout === 'apple2-lores') {
+      // Lo-res: a pixel is a whole block, 7 wide and half a tile high.
+      const tw = system.tileWidth;
+      const half = Math.max(1, system.tileHeight / 2);
+      const x0 = x - (x % tw);
+      const y0 = y - (y % half);
+      for (let by = y0; by < y0 + half; by++) for (let bx = x0; bx < x0 + tw; bx++) pixels[by * b.width + bx] = stroke!.colour;
+      continue;
+    }
+    pixels[y * b.width + x] = stroke!.colour;
   }
 }
 

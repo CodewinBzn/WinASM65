@@ -85,6 +85,18 @@ namespace WinASM65.Tooling.Tests
                 return Next(m => (string)m["type"] == "event" && (string)m["event"] == name, "no " + name + " event", timeoutMs);
             }
 
+            /// <summary>Waits for the machine to have been called so: the session answers a request before it acts on it.</summary>
+            public void WaitForCall(string call, int timeoutMs = 5000)
+            {
+                DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+                while (DateTime.UtcNow < deadline)
+                {
+                    lock (Machine.Calls)
+                        if (Machine.Calls.Contains(call)) return;
+                    Thread.Sleep(10);
+                }
+            }
+
             public bool NoEvent(string name, int waitMs = 500)
             {
                 return TryNext(m => (string)m["type"] == "event" && (string)m["event"] == name, waitMs) == null;
@@ -514,6 +526,7 @@ namespace WinASM65.Tooling.Tests
                 Assert.IsTrue((bool)launch["success"], (string)launch["message"]);
                 h.Event("initialized");
                 Assert.IsTrue((bool)h.Request("configurationDone")["success"]);
+                h.WaitForCall("RESUME");
 
                 CollectionAssert.DoesNotContain(h.Machine.Calls, "RESET", "a C64 program is not a cartridge");
                 CollectionAssert.Contains(h.Machine.Calls, "RESUME");

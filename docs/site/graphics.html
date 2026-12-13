@@ -151,7 +151,7 @@
         <tr><td><code>sprites</code></td><td><code>tiles</code> (NES, with <code>attributeBits</code> for palette, priority and flips), <code>bitmap</code> (C64, <code>width</code>×<code>height</code> in <code>bytes</code>) or <code>software</code> (Apple II: shapes exported pre-shifted with masks by <em>Export Pre-shifted Shapes</em>).</td></tr>
       </tbody>
     </table>
-    <p>Exports per machine: NES <code>.chr</code>, <code>.pal</code>, <code>.nam</code>; C64 characters, sprites (64 bytes each) and screen plus colour RAM; Apple II hi-res pages (<code>.hgr</code>, 8 KB) and lo-res pages (<code>.gr</code>, 1 KB). A machine a description cannot express (Amiga HAM, Atari 2600 playfield) still needs an <code>IGraphicsSystem</code> written in C#.</p>
+    <p>Exports per machine: NES <code>.chr</code>, <code>.pal</code>, <code>.nam</code>; C64 characters, sprites (64 bytes each) and screen plus colour RAM; Apple II hi-res pages (<code>.hgr</code>, 8 KB) and lo-res pages (<code>.gr</code>, 1 KB). In lo-res, the tile editor paints whole blocks (7×4 pixels). Not yet described: the Apple IIe double hi-res and double lo-res (80 columns, auxiliary memory), and the C64 extended colour mode and FLI. A machine a description cannot express (Amiga HAM, Atari 2600 playfield) still needs an <code>IGraphicsSystem</code> written in C#.</p>
 
     <h2 id="settings">Settings and commands</h2>
     <table>
