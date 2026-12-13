@@ -307,6 +307,109 @@ namespace WinASM65.Graphics.Tests
         }
 
         [TestMethod]
+        public void C64SpriteSheetsImportWithTheirColours()
+        {
+            foreach (string id in new[] { "c64:sprite", "c64:sprite-mc" })
+            {
+                DescribedGraphicsSystem sprites = (DescribedGraphicsSystem)GraphicsSystems.For(id);
+                int wide = sprites.PixelAspect;
+                int w = sprites.TileWidth, h = sprites.TileHeight;
+                // Two frames side by side on a transparent sheet: frame 0 in red (2), frame 1 in cyan (3);
+                // in multicolour, also light blue (14, $D025) and grey (12, $D026), the most frequent colours.
+                RgbaImage sheet = new RgbaImage(2 * w * wide, h);
+                Random random = new Random(21);
+                int[] own = { 2, 3 };
+                for (int f = 0; f < 2; f++)
+                {
+                    for (int y = 0; y < h; y++)
+                    {
+                        for (int x = 0; x < w; x++)
+                        {
+                            int pick = random.Next(wide == 1 ? 2 : 4);
+                            int colour = pick == 0 ? -1 : pick == 1 ? own[f] : pick == 2 ? 14 : 12;
+                            if (wide > 1 && y == 0 && x < 2) colour = 14; // make $D025 the most frequent for sure
+                            for (int k = 0; k < wide; k++)
+                            {
+                                if (colour >= 0)
+                                    sheet.SetPixel((f * w + x) * wide + k, y, sprites.MasterPalette[colour]);
+                            }
+                        }
+                    }
+                }
+                ImportResult result = PngImporter.Import(sheet, new ImportOptions { Mode = ImportMode.Sprites, System = sprites, Name = "hero" });
+                Assert.IsFalse(result.HasErrors, TestKit.Describe(result.Diagnostics));
+                Assert.AreEqual(2, result.Chr.TileCount, id);
+                CollectionAssert.AreEqual(new List<int> { 2, 3 }, result.SpriteColours, id);
+                Assert.AreEqual(64 * 2, result.Chr.ToArray().Length);
+                // Every pixel comes back: transparent stays 0, colours their sources.
+                for (int f = 0; f < 2; f++)
+                {
+                    byte[] pixels = result.Chr.GetTile(f);
+                    int[] slots = sprites.SourceColours(sprites.Mode, result.SpriteColours[f], r => result.Palettes.ColorOr(r, 0, 0));
+                    for (int y = 0; y < h; y++)
+                    {
+                        for (int x = 0; x < w; x++)
+                        {
+                            int expected = sheet.GetAlpha((f * w + x) * wide, y) < 128 ? -1 : Array.IndexOf(sprites.MasterPalette as int[] ?? new List<int>(sprites.MasterPalette).ToArray(), sheet.GetRgb((f * w + x) * wide, y));
+                            Assert.AreEqual(expected, slots[pixels[y * w + x]], id + " frame " + f + " pixel " + x + "," + y);
+                        }
+                    }
+                }
+                using (TempFolder folder = new TempFolder())
+                {
+                    result.WriteTo(folder.Path);
+                    string asm = File.ReadAllText(folder.File("hero.sprites.asm"));
+                    StringAssert.Contains(asm, "hero_colors:");
+                    StringAssert.Contains(asm, "$02, $03");
+                }
+            }
+        }
+
+        [TestMethod]
+        public void AnAppleIIPictureImportsAndRendersBackTheSame()
+        {
+            IGraphicsSystem apple = GraphicsSystems.For("apple2");
+            Random random = new Random(1977);
+            ChrFile chr = new ChrFile(apple);
+            for (int t = 0; t < 12; t++)
+            {
+                byte[] bytes = new byte[8];
+                for (int i = 0; i < 8; i++) bytes[i] = (byte)random.Next(256);
+                chr.AddTile(apple.DecodeTile(bytes, 0));
+            }
+            ScreenAsset screen = ScreenAsset.Blank(apple, "s");
+            for (int i = 0; i < screen.Tiles.Count; i++) screen.Tiles[i] = random.Next(12);
+            RgbaImage picture = AssetRenderer.RenderScreen(screen, chr, null);
+
+            ImportResult imported = PngImporter.Import(picture, new ImportOptions { System = apple, Name = "s" });
+            Assert.IsFalse(imported.HasErrors, TestKit.Describe(imported.Diagnostics));
+            RgbaImage again = AssetRenderer.RenderScreen(imported.Screen, imported.Chr, imported.Palettes);
+            for (int y = 0; y < picture.Height; y++)
+                for (int x = 0; x < picture.Width; x++)
+                    Assert.AreEqual(picture.GetRgb(x, y), again.GetRgb(x, y), "pixel " + x + "," + y);
+        }
+
+        [TestMethod]
+        public void AppleIIShapesArePreshiftedWithMasks()
+        {
+            IGraphicsSystem apple = GraphicsSystems.For("apple2");
+            // One shape: row 0 is pixels 0 and 6 lit, colour group 2 ($80 | $41).
+            byte[] bytes = new byte[8];
+            bytes[0] = 0x80 | 0x41;
+            ChrFile chr = new ChrFile(apple);
+            chr.AddTile(apple.DecodeTile(bytes, 0));
+            string asm = AssetExporter.PreshiftedShapes(chr, "ship", "ship.shapes.asm");
+            StringAssert.Contains(asm, "ship_shapes:");
+            StringAssert.Contains(asm, "SHIP_SHAPE_SIZE = 32");
+            StringAssert.Contains(asm, "SHIP_SHAPE_SHIFTS = 7");
+            // Shift 0: row 0 is $C1 $80 (both bytes keep the group), its mask $3E $7F; empty rows are $00.
+            StringAssert.Contains(asm, "$C1, $80, $00, $00");
+            StringAssert.Contains(asm, "$3E, $7F, $7F, $7F");
+            // Shift 1: pixel 0 → 1, pixel 6 → 7, the first of the next byte: $82 $81.
+            StringAssert.Contains(asm, "$82, $81, $00, $00");
+        }
+
+        [TestMethod]
         public void C64SpritesAre64ByteBitmaps()
         {
             DescribedGraphicsSystem sprite = (DescribedGraphicsSystem)GraphicsSystems.For("c64:sprite");

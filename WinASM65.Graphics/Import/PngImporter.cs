@@ -79,6 +79,12 @@ namespace WinASM65.Graphics.Import
         /// <summary>The metasprite file, in sprite mode.</summary>
         public MetaspriteAsset Metasprites { get; set; }
 
+        /// <summary>
+        /// For hardware bitmap sprites (the C64): each sprite's own colour, in the
+        /// order of the tile set; written as <c>name.sprites.asm</c>.
+        /// </summary>
+        public List<int> SpriteColours { get; set; }
+
         public ImportStatistics Statistics { get; private set; }
         public List<AssetDiagnostic> Diagnostics { get; private set; }
 
@@ -112,6 +118,19 @@ namespace WinASM65.Graphics.Import
                 Screen.Palettes = AssetKinds.Relative(screen, palettes);
                 Screen.Save(screen);
                 Written.Add(screen);
+            }
+            if (SpriteColours != null)
+            {
+                string colours = Path.GetFullPath(Path.Combine(folder, Name + ".sprites.asm"));
+                Export.AsmWriter asm = new Export.AsmWriter(Path.GetFileName(colours));
+                asm.Comment("The colour of each sprite of " + Path.GetFileName(chr) + ", for its colour register ($D027 + sprite on the C64).");
+                asm.Blank();
+                asm.Label(Export.AsmNames.Label(string.Empty, Name + "_colors"));
+                asm.HexBytes(SpriteColours);
+                asm.Blank();
+                asm.Constant(Export.AsmNames.Constant(string.Empty, Name + "_count"), SpriteColours.Count);
+                File.WriteAllText(colours, asm.ToString());
+                Written.Add(colours);
             }
             if (Metasprites != null)
             {
@@ -202,13 +221,16 @@ namespace WinASM65.Graphics.Import
             string name = string.IsNullOrWhiteSpace(options.Name) ? "imported" : options.Name;
             ImportResult result = new ImportResult { Mode = options.Mode, Name = name };
             ColourMatcher matcher = new ColourMatcher(system);
-            if (options.Mode == ImportMode.Background && system is DescribedGraphicsSystem cells && cells.Mode.ColorSources != null)
+            if (options.Mode == ImportMode.Background && system is DescribedGraphicsSystem cells && cells.ColorModel == "cells" && cells.Mode.ColorSources != null)
                 ImportCells(image, cells, name, options.Chr, matcher, result, sourceName);
+            else if (options.Mode == ImportMode.Background && system is DescribedGraphicsSystem artifact && artifact.ColorModel == "artifact")
+                ImportArtifact(image, artifact, name, options.Chr, matcher, result, sourceName);
             else if (options.Mode == ImportMode.Background)
                 ImportBackground(image, system, name, options.Chr, matcher, result, sourceName);
-            else if (system.ColorModel == "cells")
-                result.Diagnostics.Add(AssetDiagnostic.Error(sourceName, "$", "sprites are not imported for " + system.DisplayName
-                    + " yet: draw them in a tile set of the machine's sprite mode (" + system.Id.Split(':')[0] + ":sprite)"));
+            else if (system is DescribedGraphicsSystem bitmaps && bitmaps.SpriteModel == "bitmap")
+                ImportBitmapSprites(image, bitmaps, name, options.Chr, matcher, result, sourceName);
+            else if (system.SpriteModel != "tiles")
+                result.Diagnostics.Add(AssetDiagnostic.Error(sourceName, "$", system.DisplayName + " has no hardware sprites to import into; import the picture as a background"));
             else
                 ImportSprites(image, system, name, options.Chr, matcher, result, sourceName);
 
@@ -487,6 +509,213 @@ namespace WinASM65.Graphics.Import
             result.Screen = screen;
             result.Statistics.Palettes = registers.Count;
             result.Statistics.Colors = frequency.Count;
+        }
+
+        /// <summary>
+        /// Hardware bitmap sprites (the C64): the picture is cut into frames of the
+        /// sprite size (24x21), left to right then top to bottom, each one sprite.
+        /// Pixels with alpha below 128 are transparent; a picture without any takes
+        /// the colour of its top left pixel as transparent. The colour registers the
+        /// mode reads (sprite multicolour 1 and 2) take the most frequent colours, and
+        /// each sprite its most frequent other colour.
+        /// </summary>
+        private static void ImportBitmapSprites(RgbaImage image, DescribedGraphicsSystem system, string name, ChrFile existing, ColourMatcher matcher, ImportResult result, string source)
+        {
+            // The sprite mode: the system's own when it is one (c64:sprite-mc), else the one named "sprite".
+            TileMode mode = system.Mode.ColorSources != null && system.Mode.ColorSources.Count > 0 && system.Mode.ColorSources[0] == "transparent"
+                ? system.Mode : system.ModeNamed("sprite");
+            if (mode == null || mode.ColorSources == null)
+            {
+                result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", system.DisplayName + " describes no sprite mode (a tile mode named \"sprite\")"));
+                return;
+            }
+            DescribedGraphicsSystem sprites = system.WithMode(mode);
+            int wide = Math.Max(1, mode.PixelAspect);
+            int frameWidth = sprites.CellWidth;
+            int frameHeight = sprites.TileHeight;
+            if (image.Width % frameWidth != 0 || image.Height % frameHeight != 0)
+            {
+                result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", "a sprite sheet is frames of " + frameWidth + "x" + frameHeight
+                    + " pixels; this picture is " + image.Width + "x" + image.Height));
+                return;
+            }
+
+            int[] colours = matcher.Index(image);
+            if (Array.IndexOf(colours, -1) < 0)
+            {
+                int corner = colours[0];
+                for (int i = 0; i < colours.Length; i++)
+                {
+                    if (colours[i] == corner)
+                        colours[i] = -1;
+                }
+            }
+            Dictionary<int, int> frequency = new Dictionary<int, int>();
+            foreach (int colour in colours)
+            {
+                if (colour >= 0)
+                    frequency[colour] = (frequency.TryGetValue(colour, out int n) ? n : 0) + 1;
+            }
+            List<int> ranked = new List<int>(frequency.Keys);
+            ranked.Sort((a, b) => frequency[b] != frequency[a] ? frequency[b].CompareTo(frequency[a]) : a.CompareTo(b));
+            Dictionary<int, int> registers = new Dictionary<int, int>();
+            foreach (string s in mode.ColorSources)
+            {
+                if (s.StartsWith("register:", StringComparison.Ordinal))
+                {
+                    int r = int.Parse(s.Substring(9), CultureInfo.InvariantCulture);
+                    registers[r] = registers.Count < ranked.Count ? ranked[registers.Count] : 0;
+                }
+            }
+            HashSet<int> shared = new HashSet<int>(registers.Values);
+
+            ChrFile chr = existing ?? new ChrFile(sprites);
+            List<int> spriteColours = new List<int>();
+            int crowded = 0;
+            int tw = sprites.TileWidth;
+            for (int fy = 0; fy < image.Height / frameHeight; fy++)
+            {
+                for (int fx = 0; fx < image.Width / frameWidth; fx++)
+                {
+                    Dictionary<int, int> own = new Dictionary<int, int>();
+                    for (int y = 0; y < frameHeight; y++)
+                    {
+                        for (int x = 0; x < tw; x++)
+                        {
+                            int colour = colours[(fy * frameHeight + y) * image.Width + fx * frameWidth + x * wide];
+                            if (colour >= 0 && !shared.Contains(colour))
+                                own[colour] = (own.TryGetValue(colour, out int n) ? n : 0) + 1;
+                        }
+                    }
+                    if (own.Count > 1)
+                        crowded++;
+                    int cell = MostFrequent(own, 1) & (mode.CellMask ?? 0xFF);
+                    int[] slots = sprites.SourceColours(mode, cell, r => registers.TryGetValue(r, out int v) ? v : 0);
+                    byte[] pixels = new byte[tw * frameHeight];
+                    for (int y = 0; y < frameHeight; y++)
+                    {
+                        for (int x = 0; x < tw; x++)
+                        {
+                            int colour = colours[(fy * frameHeight + y) * image.Width + fx * frameWidth + x * wide];
+                            int best = Array.IndexOf(slots, -1);
+                            if (colour >= 0)
+                            {
+                                long bestDistance = long.MaxValue;
+                                for (int c = 0; c < slots.Length; c++)
+                                {
+                                    if (slots[c] < 0)
+                                        continue;
+                                    long distance = matcher.Distance(colour, slots[c]);
+                                    if (distance < bestDistance)
+                                    {
+                                        best = c;
+                                        bestDistance = distance;
+                                    }
+                                }
+                            }
+                            pixels[y * tw + x] = (byte)Math.Max(0, best);
+                        }
+                    }
+                    chr.AddTile(pixels);
+                    spriteColours.Add(cell);
+                    result.Statistics.Cells++;
+                    result.Statistics.NewTiles++;
+                }
+            }
+            if (crowded > 0)
+                result.Diagnostics.Add(AssetDiagnostic.Warning(source, "$", crowded + " sprites had more colours than the shared ones and one of their own; "
+                    + "their other colours became the nearest they can show"));
+            if (chr.TileCount > system.MaxTiles)
+                result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", "the sprite set now holds " + chr.TileCount + " sprites; a bank holds " + system.MaxTiles));
+
+            PaletteAsset paletteAsset = PaletteAsset.Blank(system, name, 0);
+            foreach (KeyValuePair<int, int> register in registers)
+            {
+                if (register.Key < paletteAsset.Palettes.Count)
+                    paletteAsset.Palettes[register.Key].Colors[0] = register.Value;
+            }
+            result.Chr = chr;
+            result.Palettes = paletteAsset;
+            result.SpriteColours = spriteColours;
+            result.Statistics.Palettes = registers.Count;
+            result.Statistics.Colors = frequency.Count;
+        }
+
+        /// <summary>
+        /// A background of the artifact colour model (Apple II hi-res): every pixel
+        /// not black is lit; each byte's colour group is the one most of its lone
+        /// coloured pixels belong to (white pixels fit either).
+        /// </summary>
+        private static void ImportArtifact(RgbaImage image, DescribedGraphicsSystem system, string name, ChrFile existing, ColourMatcher matcher, ImportResult result, string source)
+        {
+            ColorDescription description = system.Description.Colors;
+            int tw = system.TileWidth;
+            int th = system.TileHeight;
+            int screenWidth = system.ScreenWidthTiles * tw;
+            int screenHeight = system.ScreenHeightTiles * th;
+            if (image.Width > screenWidth || image.Height > screenHeight || image.Width % tw != 0 || image.Height % th != 0)
+            {
+                result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", "a background image is at most " + screenWidth + "x" + screenHeight
+                    + " and a multiple of " + tw + "x" + th + " pixels; this one is " + image.Width + "x" + image.Height));
+                return;
+            }
+            int[] colours = matcher.Index(image);
+            Dictionary<int, int> groupOf = new Dictionary<int, int>();
+            for (int g = 0; description.ArtifactColors != null && g < description.ArtifactColors.Count; g++)
+            {
+                foreach (int colour in description.ArtifactColors[g])
+                    groupOf[colour] = g;
+            }
+            ChrFile chr = existing ?? new ChrFile(system);
+            TileStore store = new TileStore(chr, false);
+            ScreenAsset screen = ScreenAsset.Blank(system, name);
+            int mixed = 0;
+            for (int row = 0; row < system.ScreenHeightTiles; row++)
+            {
+                for (int column = 0; column < system.ScreenWidthTiles; column++)
+                {
+                    bool inside = column * tw < image.Width && row * th < image.Height;
+                    byte[] pixels = new byte[tw * th];
+                    for (int y = 0; y < th && inside; y++)
+                    {
+                        int[] votes = new int[2];
+                        for (int x = 0; x < tw; x++)
+                        {
+                            int colour = colours[(row * th + y) * image.Width + column * tw + x];
+                            if (colour >= 0 && groupOf.TryGetValue(colour, out int g))
+                                votes[Math.Min(g, 1)]++;
+                        }
+                        if (votes[0] > 0 && votes[1] > 0)
+                            mixed++;
+                        int group = votes[1] > votes[0] ? 2 : 0;
+                        for (int x = 0; x < tw; x++)
+                        {
+                            int colour = colours[(row * th + y) * image.Width + column * tw + x];
+                            bool lit = colour >= 0 && colour != description.ArtifactBlack;
+                            pixels[y * tw + x] = (byte)((lit ? 1 : 0) | group);
+                        }
+                    }
+                    TileRef tile = store.Find(pixels, out bool added);
+                    screen.Tiles[row * system.ScreenWidthTiles + column] = tile.Index;
+                    if (inside)
+                    {
+                        result.Statistics.Cells++;
+                        if (added) result.Statistics.NewTiles++; else result.Statistics.ReusedTiles++;
+                    }
+                    else if (added)
+                    {
+                        result.Statistics.NewTiles++;
+                    }
+                }
+            }
+            if (mixed > 0)
+                result.Diagnostics.Add(AssetDiagnostic.Warning(source, "$", mixed + " bytes (7-pixel runs) mixed both colour groups; each took the group most of its pixels have"));
+            if (chr.TileCount > system.MaxTiles)
+                result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", "the tile set now holds " + chr.TileCount + " tiles; a screen can only address " + system.MaxTiles));
+            result.Chr = chr;
+            result.Palettes = PaletteAsset.Blank(system, name, 0);
+            result.Screen = screen;
+            result.Statistics.Colors = new HashSet<int>(colours).Count;
         }
 
         #endregion

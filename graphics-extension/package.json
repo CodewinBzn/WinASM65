@@ -209,12 +209,22 @@
         "command": "winasm65Graphics.setTileSetMachine",
         "title": "Set Tile Set Machine",
         "category": "WinASM65 Graphics"
+      },
+      {
+        "command": "winasm65Graphics.exportShapes",
+        "title": "Export Pre-shifted Shapes",
+        "category": "WinASM65 Graphics"
       }
     ],
     "menus": {
       "explorer/context": [
         {
           "command": "winasm65Graphics.setTileSetMachine",
+          "when": "!explorerResourceIsFolder && resourceExtname == .chr",
+          "group": "2_export@0"
+        },
+        {
+          "command": "winasm65Graphics.exportShapes",
           "when": "!explorerResourceIsFolder && resourceExtname == .chr",
           "group": "2_export@0"
         },

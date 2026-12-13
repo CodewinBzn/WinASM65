@@ -275,6 +275,71 @@ namespace WinASM65.Graphics.Export
             return IsRle(screen) ? Rle.Encode(table) : table;
         }
 
+        /// <summary>
+        /// Every tile of a set shifted right by 0 to (pixels per byte - 1) pixels, for
+        /// a program that draws software sprites at any column without shifting
+        /// (the Apple II). Per tile and shift: each row as the bytes of a row twice the
+        /// tile's width, then the same rows as a mask, a bit set where the shape has no
+        /// pixel (AND it with the screen, then OR the shape). The colour group of a row
+        /// goes to both its bytes. Shift tables: <c>name_shapes</c>, <c>name_shape_size</c>.
+        /// </summary>
+        public static string PreshiftedShapes(ChrFile chr, string name, string sourceName)
+        {
+            IGraphicsSystem system = chr.GraphicsSystem;
+            DescribedGraphicsSystem described = system as DescribedGraphicsSystem;
+            string layout = described != null ? described.Mode.Layout : TileCodec.PlanarSequential;
+            int width = system.TileWidth;
+            int height = system.TileHeight;
+            int bpp = system.BitsPerPixel;
+            int shifts = layout == TileCodec.Apple2Hires ? 7 : 8;
+            int rowBytes = TileCodec.BytesPerTile(layout, width * 2, 1, bpp);
+
+            AsmWriter asm = new AsmWriter(sourceName);
+            asm.Comment(chr.TileCount + " shapes of " + width + "x" + height + ", " + shifts + " shifts each; per shift "
+                + height + " rows of " + rowBytes + " bytes, then the mask (bits set where the shape has no pixel).");
+            asm.Blank();
+            asm.Label(AsmNames.Label(string.Empty, name + "_shapes"));
+            for (int t = 0; t < chr.TileCount; t++)
+            {
+                byte[] pixels = chr.GetTile(t);
+                for (int s = 0; s < shifts; s++)
+                {
+                    List<int> data = new List<int>();
+                    List<int> mask = new List<int>();
+                    for (int y = 0; y < height; y++)
+                    {
+                        byte[] row = new byte[width * 2];
+                        byte[] holes = new byte[width * 2];
+                        int group = 0;
+                        for (int x = 0; x < width; x++)
+                            group |= pixels[y * width + x] & ~1;
+                        for (int x = 0; x < width * 2; x++)
+                        {
+                            row[x] = (byte)(layout == TileCodec.Apple2Hires ? group : 0);
+                            holes[x] = 1;
+                        }
+                        for (int x = 0; x < width; x++)
+                        {
+                            int value = pixels[y * width + x];
+                            row[x + s] = (byte)(layout == TileCodec.Apple2Hires ? (value & 1) | group : value);
+                            holes[x + s] = (byte)(value == 0 || (layout == TileCodec.Apple2Hires && (value & 1) == 0) ? 1 : 0);
+                        }
+                        foreach (byte b in TileCodec.Encode(layout, width * 2, 1, bpp, row))
+                            data.Add(b);
+                        foreach (byte b in TileCodec.Encode(layout, width * 2, 1, layout == TileCodec.Apple2Hires ? 2 : 1, holes))
+                            mask.Add(layout == TileCodec.Apple2Hires ? b & 0x7F : b);
+                    }
+                    asm.HexBytes(data, "shape " + t + ", shift " + s);
+                    asm.HexBytes(mask, "mask");
+                }
+            }
+            asm.Blank();
+            asm.Constant(AsmNames.Constant(string.Empty, name + "_shape_size"), height * rowBytes * 2);
+            asm.Constant(AsmNames.Constant(string.Empty, name + "_shape_shifts"), shifts);
+            asm.Constant(AsmNames.Constant(string.Empty, name + "_shape_count"), chr.TileCount);
+            return asm.ToString();
+        }
+
         /// <summary>The tile set an asset names, next to it; null when it names none or it is missing.</summary>
         private static ChrFile ChrNextTo(string assetPath, string chr, string systemId)
         {

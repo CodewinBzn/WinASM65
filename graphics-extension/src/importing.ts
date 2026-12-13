@@ -38,6 +38,8 @@ export interface ImportStatistics {
 
 export interface ImportReply {
   written: string[];
+  /** The machine of the tile set written (c64:sprite for C64 sprites). */
+  system?: string;
   statistics: ImportStatistics;
   diagnostics: AssetDiagnostic[];
 }
@@ -164,7 +166,7 @@ export class PngImport {
       + s.palettes + ' palette' + (s.palettes === 1 ? '' : 's') + ', ' + s.colors + ' colour' + (s.colors === 1 ? '' : 's');
     this.log.appendLine('import ' + png.fsPath + ' (' + mode + ') → ' + folder + ': ' + summary);
     for (const written of reply.written) this.log.appendLine('  wrote ' + written);
-    if (!chr) await setTileSetSystemId(vscode.Uri.file(path.join(folder, name + '.chr')), system);
+    if (!chr) await setTileSetSystemId(vscode.Uri.file(path.join(folder, name + '.chr')), reply.system ?? system);
     for (const d of reply.diagnostics) this.log.appendLine('  ' + d.severity + ': ' + (d.path && d.path !== '$' ? d.path + ': ' : '') + d.message);
 
     // A tile editor open on the tile set shows the appended tiles.

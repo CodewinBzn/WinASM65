@@ -26,6 +26,7 @@ export function registerCommands(designer: Designer, exporter: Exporter, registr
     vscode.commands.registerCommand('winasm65Graphics.newMetasprites', (folder?: vscode.Uri) => newAsset(designer, 'metasprite', folder)),
     vscode.commands.registerCommand('winasm65Graphics.newEntities', (folder?: vscode.Uri) => newAsset(designer, 'entities', folder)),
     vscode.commands.registerCommand('winasm65Graphics.setTileSetMachine', (file?: vscode.Uri) => setTileSetMachine(designer, file)),
+    vscode.commands.registerCommand('winasm65Graphics.exportShapes', (file?: vscode.Uri) => exportShapes(designer, file)),
     vscode.commands.registerCommand('winasm65Graphics.exportAsset', (file?: vscode.Uri) => exportAsset(exporter, registry, file)),
     vscode.commands.registerCommand('winasm65Graphics.exportFolder', (folder?: vscode.Uri) => exportFolder(exporter, folder))
   ];
@@ -115,6 +116,23 @@ async function setTileSetMachine(designer: Designer, file?: vscode.Uri): Promise
   if (!id) return;
   await setTileSetSystemId(uri, id);
   void vscode.window.showInformationMessage(path.basename(uri.fsPath) + ' is drawn for ' + id + '. Reopen its editor to see it.');
+}
+
+/** Writes name.shapes.asm next to a tile set: its tiles pre-shifted for software sprites (Apple II). */
+async function exportShapes(designer: Designer, file?: vscode.Uri): Promise<void> {
+  const uri = file instanceof vscode.Uri ? file
+    : vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputCustom
+      ? (vscode.window.tabGroups.activeTabGroup.activeTab.input as vscode.TabInputCustom).uri : undefined;
+  if (!uri || !uri.fsPath.toLowerCase().endsWith('.chr')) {
+    void vscode.window.showErrorMessage('Choose a tile set (.chr) in the Explorer or open it first.');
+    return;
+  }
+  try {
+    const reply = await designer.client.request<{ written: string[] }>('shapes', { chr: uri.fsPath, system: tileSetSystemId(uri) });
+    void vscode.window.showInformationMessage('Wrote ' + reply.written.map(f => vscode.workspace.asRelativePath(f)).join(', '));
+  } catch (error) {
+    void vscode.window.showErrorMessage('Export of shapes failed: ' + (error instanceof Error ? error.message : String(error)));
+  }
 }
 
 async function chooseFolder(title: string): Promise<vscode.Uri | undefined> {

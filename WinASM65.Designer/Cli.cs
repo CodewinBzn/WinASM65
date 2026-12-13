@@ -10,6 +10,7 @@ using WinASM65.Graphics.Export;
 using WinASM65.Graphics.Import;
 using WinASM65.Graphics.Imaging;
 using WinASM65.Graphics.Rendering;
+using WinASM65.Graphics.Systems;
 
 namespace WinASM65.Designer
 {
@@ -46,6 +47,20 @@ namespace WinASM65.Designer
                     return positional.Count == 1 ? Render(positional[0], options, output, error) : PrintUsage(error);
                 case "import":
                     return positional.Count == 1 ? Import(positional[0], options, output, error) : PrintUsage(error);
+                case "shapes":
+                    if (positional.Count != 1 || !options.TryGetValue("system", out string shapeSystem))
+                        return PrintUsage(error);
+                    IGraphicsSystem shapesFor = GraphicsSystems.For(shapeSystem);
+                    if (shapesFor == null)
+                    {
+                        error.WriteLine("unknown graphics system '" + shapeSystem + "'");
+                        return PrintUsage(error);
+                    }
+                    string shapeName = Path.GetFileNameWithoutExtension(positional[0]);
+                    string shapeTarget = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(positional[0])), shapeName + ".shapes.asm");
+                    File.WriteAllText(shapeTarget, AssetExporter.PreshiftedShapes(ChrFile.Load(positional[0], shapesFor), shapeName, Path.GetFileName(shapeTarget)));
+                    output.WriteLine("wrote " + shapeTarget);
+                    return Ok;
                 case "systems":
                     if (positional.Count != 0 || options.Count != 0)
                         return PrintUsage(error);
@@ -231,6 +246,7 @@ namespace WinASM65.Designer
             error.WriteLine("                                                make tiles, palettes and a screen or metasprite");
             error.WriteLine("  validate <asset|folder>                       report what is wrong with assets");
             error.WriteLine("  systems                                       describe the graphics systems as JSON");
+            error.WriteLine("  shapes <chr> --system <id>                    write <chr>.shapes.asm: its tiles pre-shifted with masks (software sprites)");
             error.WriteLine("  --server                                      JSON-RPC 2.0 on stdin/stdout");
             error.WriteLine("  --systems <folder>                            also load the machines (*.gfxsys.json) of a folder; repeatable");
             return Usage;

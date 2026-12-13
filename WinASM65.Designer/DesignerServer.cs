@@ -125,6 +125,8 @@ namespace WinASM65.Designer
                     return Render(RequiredString(parameters, "path"), OptionalString(parameters, "item"), OptionalInt(parameters, "scale", 1));
                 case "import":
                     return Import(parameters);
+                case "shapes":
+                    return Shapes(RequiredString(parameters, "chr"), RequiredString(parameters, "system"));
                 case "format":
                     return Format(RequiredString(parameters, "kind"), parameters["asset"], OptionalString(parameters, "path"));
                 case "shutdown":
@@ -216,8 +218,21 @@ namespace WinASM65.Designer
             {
                 ["written"] = GraphicsJson.Paths(result.Written),
                 ["statistics"] = GraphicsJson.Statistics(result.Statistics),
+                ["system"] = result.Chr?.GraphicsSystem.Id,
                 ["diagnostics"] = GraphicsJson.Diagnostics(result.Diagnostics),
             };
+        }
+
+        /// <summary>Writes <c>name.shapes.asm</c> next to a tile set: its tiles pre-shifted (see AssetExporter.PreshiftedShapes).</summary>
+        private static JsonNode Shapes(string chrPath, string systemId)
+        {
+            IGraphicsSystem system = GraphicsSystems.For(systemId) ?? throw new RpcException(InvalidParams, "unknown graphics system '" + systemId + "'", null);
+            if (!File.Exists(chrPath))
+                throw new RpcException(InvalidParams, "no tile set " + chrPath, null);
+            string name = Path.GetFileNameWithoutExtension(chrPath);
+            string target = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(chrPath)), name + ".shapes.asm");
+            File.WriteAllText(target, AssetExporter.PreshiftedShapes(ChrFile.Load(chrPath, system), name, Path.GetFileName(target)));
+            return new JsonObject { ["written"] = new JsonArray(target) };
         }
 
         private static JsonNode Format(string kindName, JsonNode asset, string path)
