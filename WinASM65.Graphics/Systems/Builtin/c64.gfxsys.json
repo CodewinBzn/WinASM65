@@ -1,0 +1,48 @@
+{
+  "$schema": "../../../graphics-extension/schemas/gfxsys.schema.json",
+  "id": "c64",
+  "aliases": ["commodore64"],
+  "displayName": "Commodore 64",
+  "masterPalette": [
+    "#000000", "#FFFFFF", "#68372B", "#70A4B2", "#6F3D86", "#588D43", "#352879", "#B8C76F",
+    "#6F4F25", "#433900", "#9A6759", "#444444", "#6C6C6C", "#9AD284", "#6C5EB5", "#959595"
+  ],
+  "tile": {
+    "width": 8, "height": 8, "maxTiles": 256,
+    "modes": [
+      { "name": "hires", "bpp": 1, "layout": "packed",
+        "colorSources": ["register:0", "cell"] },
+      { "name": "multicolor", "bpp": 2, "layout": "packed", "pixelAspect": 2,
+        "colorSources": ["register:0", "register:1", "register:2", "cell"], "cellMask": 7,
+        "cellModeBit": 8, "otherwise": "hires" },
+      { "name": "sprite", "bpp": 1, "layout": "packed", "width": 24, "height": 21, "bytes": 64,
+        "colorSources": ["transparent", "cell"] },
+      { "name": "sprite-mc", "bpp": 2, "layout": "packed", "width": 24, "height": 21, "bytes": 64, "pixelAspect": 2,
+        "colorSources": ["transparent", "register:3", "cell", "register:4"] }
+    ]
+  },
+  "colors": {
+    "model": "cells",
+    "colorsPerPalette": 1,
+    "groups": [
+      { "name": "Background", "kind": "shared", "count": 1, "address": "$D021" },
+      { "name": "Multicolour 1", "kind": "shared", "count": 1, "address": "$D022" },
+      { "name": "Multicolour 2", "kind": "shared", "count": 1, "address": "$D023" },
+      { "name": "Sprite multicolour 1", "kind": "sprite", "count": 1, "address": "$D025" },
+      { "name": "Sprite multicolour 2", "kind": "sprite", "count": 1, "address": "$D026" }
+    ],
+    "colorMask": 15,
+    "cellColorBits": 4
+  },
+  "screen": {
+    "model": "tiles",
+    "width": 40, "height": 25,
+    "attributeBlock": [1, 1],
+    "attributePacking": { "byteCovers": [1, 1], "bitsPerBlock": 4 }
+  },
+  "sprites": {
+    "model": "bitmap",
+    "width": 24, "height": 21, "bytes": 64,
+    "perScanline": 8
+  }
+}

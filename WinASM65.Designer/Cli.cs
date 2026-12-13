@@ -160,6 +160,7 @@ namespace WinASM65.Designer
             options.TryGetValue("out", out folder);
             options.TryGetValue("name", out name);
             options.TryGetValue("chr", out chr);
+            options.TryGetValue("system", out string systemId);
             ImportMode mode;
             if (!TryParseMode(modeText, out mode) || string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(name))
             {
@@ -168,14 +169,14 @@ namespace WinASM65.Designer
             }
             foreach (string key in options.Keys)
             {
-                if (key != "mode" && key != "out" && key != "name" && key != "chr")
+                if (key != "mode" && key != "out" && key != "name" && key != "chr" && key != "system")
                 {
                     error.WriteLine("import does not take --" + key);
                     return PrintUsage(error);
                 }
             }
 
-            ImportResult result = PngImporter.ImportFile(png, mode, folder, name, chr);
+            ImportResult result = PngImporter.ImportFile(png, mode, folder, name, chr, systemId);
             foreach (string written in result.Written)
                 output.WriteLine("wrote " + written);
             Print(result.Diagnostics, output);
@@ -226,11 +227,12 @@ namespace WinASM65.Designer
             error.WriteLine("  export <asset|folder>                         write the .asm/.bin files of assets");
             error.WriteLine("  render <asset> -o <out.png> [--item <name>] [--scale n]");
             error.WriteLine("                                                draw an asset as a PNG");
-            error.WriteLine("  import <png> --mode background|sprites --out <folder> --name <name> [--chr <existing.chr>]");
+            error.WriteLine("  import <png> --mode background|sprites --out <folder> --name <name> [--chr <existing.chr>] [--system nes|c64|c64:multicolor|...]");
             error.WriteLine("                                                make tiles, palettes and a screen or metasprite");
             error.WriteLine("  validate <asset|folder>                       report what is wrong with assets");
             error.WriteLine("  systems                                       describe the graphics systems as JSON");
             error.WriteLine("  --server                                      JSON-RPC 2.0 on stdin/stdout");
+            error.WriteLine("  --systems <folder>                            also load the machines (*.gfxsys.json) of a folder; repeatable");
             return Usage;
         }
     }

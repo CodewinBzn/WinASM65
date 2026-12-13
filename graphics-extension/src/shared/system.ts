@@ -23,6 +23,83 @@ export interface GraphicsSystem {
   masterPalette: string[];
   /** The master indexes worth choosing (the others repeat black or upset televisions). */
   selectableColors: number[];
+  /** Where a pixel's colour comes from: 'palettes' (NES), 'cells' (C64) or 'artifact' (Apple II). Absent from older designers. */
+  colorModel?: string;
+  /** 'tiles' (NES), 'bitmap' (C64) or 'software' (Apple II). */
+  spriteModel?: string;
+  /** Width of a tile pixel in screen pixels (2: wide multicolour pixels). */
+  pixelAspect?: number;
+  /** Values a screen attribute takes: background palettes (NES) or cell colours (C64: 16). */
+  attributeValueCount?: number;
+  /** How a tile is stored (see chr.ts); planar-sequential when absent. */
+  tileLayout?: string;
+  /** The palettes in memory order, as the palette editor groups them. */
+  paletteGroups?: PaletteGroup[];
+  /** The tile mode this system draws in (c64:multicolor → 'multicolor'), and every mode of the machine. */
+  tileMode?: string;
+  tileModes?: TileMode[];
+}
+
+/** One way a machine stores tiles (WinASM65.Graphics TileMode); width is the pixels stored. */
+export interface TileMode {
+  name: string;
+  bpp: number;
+  layout: string;
+  width: number;
+  height: number;
+  bytes: number;
+  pixelAspect: number;
+  /** Per colour index: 'transparent', 'cell' or 'register:N'. Absent: the palette's colours (NES). */
+  colorSources?: string[];
+  cellMask?: number;
+  /** A cell colour bit that switches this mode on per cell; cells without it use `otherwise`. */
+  cellModeBit?: number;
+  otherwise?: string;
+}
+
+/** The system's own tile mode, when the designer describes modes. */
+export function currentMode(system: GraphicsSystem): TileMode | undefined {
+  return system.tileModes?.find(m => m.name === system.tileMode);
+}
+
+/** The system reading its tile bytes in another mode (a C64 hires cell on a multicolour screen). */
+export function inMode(system: GraphicsSystem, mode: TileMode): GraphicsSystem {
+  return {
+    ...system, tileWidth: mode.width, tileHeight: mode.height, bitsPerPixel: mode.bpp, tileLayout: mode.layout,
+    bytesPerTile: mode.bytes, pixelAspect: mode.pixelAspect, tileMode: mode.name
+  };
+}
+
+/** Width of a tile on screen: its pixels times their width (8 for a C64 multicolour tile of 4). */
+export function cellWidth(system: GraphicsSystem): number {
+  return system.tileWidth * (system.pixelAspect ?? 1);
+}
+
+/** Palettes of one kind, one after the other in palette memory. */
+export interface PaletteGroup {
+  name: string;
+  /** 'background', 'sprite' or 'shared' (a colour register). */
+  kind: string;
+  count: number;
+  address?: string;
+}
+
+/** Whether a pixel's colour comes from its cell (C64) rather than from a palette per block. */
+export function cellColours(system: GraphicsSystem): boolean {
+  return system.colorModel === 'cells';
+}
+
+/** Values a screen attribute can take: a background palette, or a cell colour. */
+export function attributeCount(system: GraphicsSystem): number {
+  return system.attributeValueCount ?? system.backgroundPaletteCount;
+}
+
+/** The palette groups, background then sprites when the designer does not say. */
+export function paletteGroups(system: GraphicsSystem): PaletteGroup[] {
+  return system.paletteGroups ?? [
+    { name: 'Background', kind: 'background', count: system.backgroundPaletteCount },
+    { name: 'Sprites', kind: 'sprite', count: system.spritePaletteCount }
+  ];
 }
 
 /**
@@ -46,6 +123,9 @@ export const NES_FALLBACK: GraphicsSystem = {
   attributeBlockWidth: 2,
   attributeBlockHeight: 2,
   spritesPerScanline: 8,
+  colorModel: 'palettes',
+  spriteModel: 'tiles',
+  pixelAspect: 1,
   masterPalette: [
     '#7C7C7C', '#0000FC', '#0000BC', '#4428BC', '#940084', '#A80020', '#A81000', '#881400',
     '#503000', '#007800', '#006800', '#005800', '#004058', '#000000', '#000000', '#000000',
@@ -79,7 +159,7 @@ export function attributeRows(system: GraphicsSystem): number {
 
 /** Pixel width of a screen. */
 export function screenWidth(system: GraphicsSystem): number {
-  return system.screenWidthTiles * system.tileWidth;
+  return system.screenWidthTiles * cellWidth(system);
 }
 
 /** Pixel height of a screen. */

@@ -4,6 +4,8 @@ import * as vscode from 'vscode';
 import { DesignerClient } from './server';
 import { AssetDiagnostic } from './shared/assets';
 import { TilesEditorProvider } from './editors/tilesEditor';
+import { chooseSystem, setTileSetSystemId, tileSetSystemId } from './machines';
+import { GraphicsSystem } from './shared/system';
 
 export type ImportMode = 'background' | 'sprites';
 
@@ -130,6 +132,11 @@ export class PngImport {
       }
     }
 
+    // The machine: the appended tile set's, else chosen (when there are several).
+    const system = chr ? tileSetSystemId(vscode.Uri.file(chr)) : await chooseSystem(
+      { allSystems: async () => (await this.client.request<{ systems: GraphicsSystem[] }>('describe', {})).systems ?? [] }, title);
+    if (!system) return undefined;
+
     const targets = [name + '.pal.json', name + (mode === 'background' ? '.screen.json' : '.msprite.json')];
     if (!chr) targets.push(name + '.chr');
     const existing = targets.filter(t => fs.existsSync(path.join(folder!, t)));
@@ -143,7 +150,7 @@ export class PngImport {
     let reply: ImportReply;
     try {
       reply = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Importing ' + path.basename(png.fsPath) + '…' },
-        () => this.client.request<ImportReply>('import', { png: png!.fsPath, mode, out: folder, name, chr: chr ?? undefined }));
+        () => this.client.request<ImportReply>('import', { png: png!.fsPath, mode, out: folder, name, chr: chr ?? undefined, system }));
     } catch (error) {
       const message = 'Import of ' + path.basename(png.fsPath) + ' failed: ' + (error instanceof Error ? error.message : String(error));
       this.log.appendLine(message);
@@ -157,6 +164,7 @@ export class PngImport {
       + s.palettes + ' palette' + (s.palettes === 1 ? '' : 's') + ', ' + s.colors + ' colour' + (s.colors === 1 ? '' : 's');
     this.log.appendLine('import ' + png.fsPath + ' (' + mode + ') → ' + folder + ': ' + summary);
     for (const written of reply.written) this.log.appendLine('  wrote ' + written);
+    if (!chr) await setTileSetSystemId(vscode.Uri.file(path.join(folder, name + '.chr')), system);
     for (const d of reply.diagnostics) this.log.appendLine('  ' + d.severity + ': ' + (d.path && d.path !== '$' ? d.path + ': ' : '') + d.message);
 
     // A tile editor open on the tile set shows the appended tiles.

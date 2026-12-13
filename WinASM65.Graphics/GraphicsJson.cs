@@ -47,7 +47,78 @@ namespace WinASM65.Graphics
                 ["spritesPerScanline"] = system.SpritesPerScanline,
                 ["masterPalette"] = master,
                 ["selectableColors"] = selectable,
+                ["colorModel"] = system.ColorModel,
+                ["spriteModel"] = system.SpriteModel,
+                ["pixelAspect"] = system.PixelAspect,
+                ["attributeValueCount"] = system.AttributeValueCount,
+                ["tileLayout"] = system is DescribedGraphicsSystem described ? described.Mode.Layout : TileCodec.PlanarSequential,
+                ["paletteGroups"] = PaletteGroups(system),
+                ["tileMode"] = system is DescribedGraphicsSystem current ? current.Mode.Name : null,
+                ["tileModes"] = TileModes(system),
             };
+        }
+
+        /// <summary>
+        /// <c>[{ name, bpp, layout, width, height, bytes, pixelAspect, colorSources?, cellMask?, cellModeBit?, otherwise? }]</c>:
+        /// every mode of a described machine, width being the pixels stored; empty otherwise.
+        /// </summary>
+        private static JsonArray TileModes(IGraphicsSystem system)
+        {
+            JsonArray modes = new JsonArray();
+            if (!(system is DescribedGraphicsSystem described))
+                return modes;
+            foreach (TileMode mode in described.Description.Tile.Modes)
+            {
+                JsonArray sources = null;
+                if (mode.ColorSources != null)
+                {
+                    sources = new JsonArray();
+                    foreach (string source in mode.ColorSources)
+                        sources.Add(source);
+                }
+                modes.Add(new JsonObject
+                {
+                    ["name"] = mode.Name,
+                    ["bpp"] = mode.Bpp,
+                    ["layout"] = mode.Layout,
+                    ["width"] = described.ModeWidth(mode),
+                    ["height"] = described.ModeHeight(mode),
+                    ["bytes"] = described.ModeBytes(mode),
+                    ["pixelAspect"] = mode.PixelAspect,
+                    ["colorSources"] = sources,
+                    ["cellMask"] = mode.CellMask,
+                    ["cellModeBit"] = mode.CellModeBit,
+                    ["otherwise"] = mode.Otherwise,
+                });
+            }
+            return modes;
+        }
+
+        /// <summary>
+        /// <c>[{ name, kind, count, address }]</c>: the palettes in memory order, as
+        /// the palette editor groups them; background then sprites when the system
+        /// does not say.
+        /// </summary>
+        private static JsonArray PaletteGroups(IGraphicsSystem system)
+        {
+            JsonArray groups = new JsonArray();
+            if (system is DescribedGraphicsSystem described)
+            {
+                foreach (PaletteGroup group in described.Description.Colors.Groups)
+                {
+                    groups.Add(new JsonObject
+                    {
+                        ["name"] = group.Name ?? group.Kind,
+                        ["kind"] = group.Kind,
+                        ["count"] = group.Count,
+                        ["address"] = group.Address,
+                    });
+                }
+                return groups;
+            }
+            groups.Add(new JsonObject { ["name"] = "Background", ["kind"] = "background", ["count"] = system.BackgroundPaletteCount });
+            groups.Add(new JsonObject { ["name"] = "Sprites", ["kind"] = "sprite", ["count"] = system.SpritePaletteCount });
+            return groups;
         }
 
         /// <summary>Every graphics system, as an array of <see cref="Describe"/>.</summary>

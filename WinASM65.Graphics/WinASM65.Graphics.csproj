@@ -20,6 +20,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The built-in machines, as description files (see Systems/GraphicsSystems.cs). -->
+    <EmbeddedResource Include="Systems\Builtin\*.gfxsys.json" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\WinASM65.Systems\WinASM65.Systems.csproj" />
   </ItemGroup>
 

@@ -1,6 +1,6 @@
 import { PaletteAsset, PaletteCycle, cycledColours } from '../shared/assets.js';
 import { HostMessage } from '../shared/protocol.js';
-import { GraphicsSystem, hex2 } from '../shared/system.js';
+import { GraphicsSystem, hex2, paletteGroups } from '../shared/system.js';
 import { Banner, LiveToggle, StatusBar, button, el, post, selectBox, setInputValue, start, textInput, typing } from './common.js';
 import { contrastOf, cssOf, masterRgb } from './render.js';
 
@@ -14,6 +14,8 @@ import { contrastOf, cssOf, masterRgb } from './render.js';
 let system: GraphicsSystem | undefined;
 let asset: PaletteAsset | undefined;
 let selected = { palette: 0, color: 1 };
+/** The folded groups of palettes: false for background, true for sprites. */
+const folded = new Set<boolean>();
 
 const app = document.getElementById('app')!;
 const banner = new Banner();
@@ -210,11 +212,22 @@ function render(): void {
   // The palettes, grouped: background then sprites.
   palettesBox.textContent = '';
   const universal = asset.palettes[0]?.colors?.[0];
+  // Machines with colour registers (C64): one entry per register, labelled by its address.
+  const registers = (sys.colorModel ?? 'palettes') !== 'palettes';
+  const slots = paletteGroups(sys).flatMap(g => Array.from({ length: g.count }, () => g));
   asset.palettes.forEach((entry, p) => {
-    if (p === 0 || p === sys.backgroundPaletteCount) {
-      palettesBox.append(el('div', { className: 'group-title', text: p === 0 ? 'Background' : 'Sprites' }));
+    const sprite = registers ? false : p >= sys.backgroundPaletteCount;
+    if (p === 0 || (!registers && p === sys.backgroundPaletteCount)) {
+      const open = !folded.has(sprite);
+      palettesBox.append(el('button', {
+        type: 'button',
+        className: 'group-title',
+        text: (open ? '▾ ' : '▸ ') + (registers ? 'Colour registers' : sprite ? 'Sprites' : 'Background'),
+        title: open ? 'Hide these palettes' : 'Show these palettes',
+        onclick: () => { if (open) folded.add(sprite); else folded.delete(sprite); render(); }
+      }));
     }
-    const sprite = p >= sys.backgroundPaletteCount;
+    if (folded.has(sprite)) return;
     const local = sprite ? p - sys.backgroundPaletteCount : p;
     const nameField = textInput(entry.name ?? '', 'name', value => edit('Rename palette ' + p, a => { a.palettes[p].name = value; }));
     nameField.className = 'palette-name';
@@ -226,13 +239,15 @@ function render(): void {
       const swatch = el('button', {
         type: 'button',
         className: 'swatch big' + (selected.palette === p && selected.color === c ? ' selected' : ''),
-        title: (sprite ? 'Sprite' : 'Background') + ' palette ' + local + ', colour ' + c + ': ' + hex2(index)
+        title: registers
+          ? (slots[p]?.name ?? 'Register ' + p) + (slots[p]?.address ? ' (' + slots[p].address + ')' : '') + ': ' + hex2(index)
+          : (sprite ? 'Sprite' : 'Background') + ' palette ' + local + ', colour ' + c + ': ' + hex2(index)
           + (c === 0 ? (sprite ? ' (transparent for sprites)' : p === 0 ? ' (the universal background colour)' : ' (shown as the universal background colour)') : ''),
         onclick: () => { selected = { palette: p, color: c }; render(); }
       }, el('span', { className: 'tag', text: hex2(index).slice(1) }));
       swatch.style.background = cssOf(rgb);
       swatch.style.color = contrastOf(rgb);
-      if (c === 0 && p > 0) {
+      if (!registers && c === 0 && p > 0) {
         swatch.classList.add('shared');
         if (index !== universal) {
           swatch.append(el('span', { className: 'mark', text: '≠', title: 'Differs from the universal background colour ' + hex2(universal ?? 0) + ', which the hardware shows instead' }));
@@ -241,7 +256,7 @@ function render(): void {
       swatches.append(swatch);
     }
     palettesBox.append(el('div', { className: 'palette-row' + (selected.palette === p ? ' current' : '') },
-      el('span', { className: 'palette-index mono', text: String(local) }),
+      el('span', { className: 'palette-index mono', text: registers ? (slots[p]?.address ?? String(p)) : String(local) }),
       nameField,
       swatches));
   });

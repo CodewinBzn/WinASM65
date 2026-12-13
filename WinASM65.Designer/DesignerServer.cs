@@ -209,7 +209,7 @@ namespace WinASM65.Designer
             if (!Cli.TryParseMode(modeName, out mode))
                 throw new RpcException(InvalidParams, "mode must be background or sprites", null);
 
-            ImportResult result = PngImporter.ImportFile(png, mode, folder, name, chr);
+            ImportResult result = PngImporter.ImportFile(png, mode, folder, name, chr, OptionalString(parameters, "system"));
             if (result.Written.Count == 0)
                 throw new RpcException(AssetError, "cannot import " + png, new JsonObject { ["diagnostics"] = GraphicsJson.Diagnostics(result.Diagnostics) });
             return new JsonObject

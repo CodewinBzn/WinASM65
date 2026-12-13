@@ -5,6 +5,7 @@ import { Exporter } from './exporting';
 import { relativePath } from './resources';
 import { AssetKind, EXTENSIONS, blankEntities, blankMap, blankMetasprites, blankPalette, blankScreen, kindOf } from './shared/assets';
 import { EditorRegistry } from './editors/context';
+import { chooseSystem, defaultSystemId, setTileSetSystemId, tileSetSystemId } from './machines';
 
 const VIEW_TYPES: Partial<Record<AssetKind, string>> = {
   chr: 'winasm65Graphics.tiles',
@@ -24,6 +25,7 @@ export function registerCommands(designer: Designer, exporter: Exporter, registr
     vscode.commands.registerCommand('winasm65Graphics.newTileSet', (folder?: vscode.Uri) => newAsset(designer, 'chr', folder)),
     vscode.commands.registerCommand('winasm65Graphics.newMetasprites', (folder?: vscode.Uri) => newAsset(designer, 'metasprite', folder)),
     vscode.commands.registerCommand('winasm65Graphics.newEntities', (folder?: vscode.Uri) => newAsset(designer, 'entities', folder)),
+    vscode.commands.registerCommand('winasm65Graphics.setTileSetMachine', (file?: vscode.Uri) => setTileSetMachine(designer, file)),
     vscode.commands.registerCommand('winasm65Graphics.exportAsset', (file?: vscode.Uri) => exportAsset(exporter, registry, file)),
     vscode.commands.registerCommand('winasm65Graphics.exportFolder', (folder?: vscode.Uri) => exportFolder(exporter, folder))
   ];
@@ -51,7 +53,11 @@ async function newAsset(designer: Designer, kind: AssetKind, folderArg?: vscode.
     return undefined;
   }
 
-  const { system } = await designer.system('nes');
+  const systemId = kind === 'entities' ? defaultSystemId() : await chooseSystem(designer, title);
+  if (!systemId) {
+    return undefined;
+  }
+  const { system } = await designer.system(systemId);
   let bytes: Uint8Array;
   if (kind === 'chr') {
     const size = await vscode.window.showQuickPick([
@@ -88,9 +94,27 @@ async function newAsset(designer: Designer, kind: AssetKind, folderArg?: vscode.
     const formatted = await designer.format(kind, asset);
     bytes = Buffer.from(formatted.text, 'utf8');
   }
+  if (kind === 'chr') {
+    await setTileSetSystemId(target, system.id);
+  }
   await vscode.workspace.fs.writeFile(target, bytes);
   await vscode.commands.executeCommand('vscode.openWith', target, VIEW_TYPES[kind]);
   return target;
+}
+
+/** Chooses the machine a .chr is drawn for; its open editors show it after being reopened. */
+async function setTileSetMachine(designer: Designer, file?: vscode.Uri): Promise<void> {
+  const uri = file instanceof vscode.Uri ? file
+    : vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputCustom
+      ? (vscode.window.tabGroups.activeTabGroup.activeTab.input as vscode.TabInputCustom).uri : undefined;
+  if (!uri || !uri.fsPath.toLowerCase().endsWith('.chr')) {
+    void vscode.window.showErrorMessage('Choose a tile set (.chr) in the Explorer or open it first.');
+    return;
+  }
+  const id = await chooseSystem(designer, 'Machine of ' + path.basename(uri.fsPath), tileSetSystemId(uri));
+  if (!id) return;
+  await setTileSetSystemId(uri, id);
+  void vscode.window.showInformationMessage(path.basename(uri.fsPath) + ' is drawn for ' + id + '. Reopen its editor to see it.');
 }
 
 async function chooseFolder(title: string): Promise<vscode.Uri | undefined> {

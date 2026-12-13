@@ -45,7 +45,7 @@ namespace WinASM65.Graphics.Tests
                 Assert.AreEqual("$.palettes[0].colors", parsed.Diagnostics.Single().Path);
 
                 string other = folder.File("other.screen.json");
-                File.WriteAllText(other, "{ \"version\": 2, \"system\": \"c64\", \"name\": \"x\" }");
+                File.WriteAllText(other, "{ \"version\": 2, \"system\": \"msx\", \"name\": \"x\" }");
                 AssetLoadResult<ScreenAsset> screen = ScreenAsset.Load(other);
                 CollectionAssert.AreEqual(new[] { "$.version", "$.system" }, screen.Diagnostics.Select(d => d.Path).ToArray());
 

@@ -104,6 +104,15 @@ namespace WinASM65.Graphics.Assets
             return GetTile(index);
         }
 
+        /// <summary>The stored bytes of a tile, zeros outside the set: to read it in another mode of the machine.</summary>
+        public byte[] GetTileBytes(int index)
+        {
+            int size = GraphicsSystem.BytesPerTile;
+            if (index < 0 || index >= TileCount)
+                return new byte[size];
+            return _data.GetRange(index * size, size).ToArray();
+        }
+
         /// <summary>Replaces a tile, growing the set with blank tiles when the index is past its end.</summary>
         public void SetTile(int index, byte[] pixels)
         {

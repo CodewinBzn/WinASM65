@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using WinASM65.Graphics.Assets;
 using WinASM65.Graphics.Imaging;
@@ -158,7 +159,7 @@ namespace WinASM65.Graphics.Import
         /// Imports a PNG file and writes the assets: the whole operation of the
         /// <c>import</c> command. An existing tile set is appended to and saved in place.
         /// </summary>
-        public static ImportResult ImportFile(string pngPath, ImportMode mode, string outFolder, string name, string chrPath = null)
+        public static ImportResult ImportFile(string pngPath, ImportMode mode, string outFolder, string name, string chrPath = null, string systemId = null)
         {
             ImportResult failed = new ImportResult { Mode = mode, Name = name };
             RgbaImage image;
@@ -172,7 +173,12 @@ namespace WinASM65.Graphics.Import
                 return failed;
             }
 
-            IGraphicsSystem system = GraphicsSystems.For(NesGraphics.SystemId);
+            IGraphicsSystem system = GraphicsSystems.For(string.IsNullOrWhiteSpace(systemId) ? NesGraphics.SystemId : systemId);
+            if (system == null)
+            {
+                failed.Diagnostics.Add(AssetDiagnostic.Error(pngPath, "$", "unknown graphics system '" + systemId + "'"));
+                return failed;
+            }
             ChrFile chr = null;
             if (!string.IsNullOrEmpty(chrPath) && File.Exists(chrPath))
                 chr = ChrFile.Load(chrPath, system);
@@ -196,8 +202,13 @@ namespace WinASM65.Graphics.Import
             string name = string.IsNullOrWhiteSpace(options.Name) ? "imported" : options.Name;
             ImportResult result = new ImportResult { Mode = options.Mode, Name = name };
             ColourMatcher matcher = new ColourMatcher(system);
-            if (options.Mode == ImportMode.Background)
+            if (options.Mode == ImportMode.Background && system is DescribedGraphicsSystem cells && cells.Mode.ColorSources != null)
+                ImportCells(image, cells, name, options.Chr, matcher, result, sourceName);
+            else if (options.Mode == ImportMode.Background)
                 ImportBackground(image, system, name, options.Chr, matcher, result, sourceName);
+            else if (system.ColorModel == "cells")
+                result.Diagnostics.Add(AssetDiagnostic.Error(sourceName, "$", "sprites are not imported for " + system.DisplayName
+                    + " yet: draw them in a tile set of the machine's sprite mode (" + system.Id.Split(':')[0] + ":sprite)"));
             else
                 ImportSprites(image, system, name, options.Chr, matcher, result, sourceName);
 
@@ -326,6 +337,156 @@ namespace WinASM65.Graphics.Import
             result.Screen = screen;
             result.Statistics.Palettes = palettes.Count;
             result.Statistics.Colors = DistinctColours(palettes);
+        }
+
+        /// <summary>
+        /// A background on a machine with a colour per cell (the C64). The picture is
+        /// in screen pixels (320x200 at most); in a mode of wide pixels, the left
+        /// pixel of each pair is read. The most frequent colour becomes register 0
+        /// (the background); a mode with more registers takes the next most frequent
+        /// colours for them (multicolour 1 and 2); each cell then takes its most
+        /// frequent other colour as its own, and every pixel the nearest of the
+        /// colours its cell can show. Cells that had more colours are reported.
+        /// </summary>
+        private static void ImportCells(RgbaImage image, DescribedGraphicsSystem system, string name, ChrFile existing, ColourMatcher matcher, ImportResult result, string source)
+        {
+            TileMode mode = system.Mode;
+            int wide = Math.Max(1, mode.PixelAspect);
+            int cellWidth = system.CellWidth;
+            int tw = system.TileWidth;
+            int th = system.TileHeight;
+            int screenWidth = system.ScreenWidthTiles * cellWidth;
+            int screenHeight = system.ScreenHeightTiles * th;
+            if (image.Width > screenWidth || image.Height > screenHeight || image.Width % cellWidth != 0 || image.Height % th != 0)
+            {
+                result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", "a background image is at most " + screenWidth + "x" + screenHeight
+                    + " and a multiple of " + cellWidth + "x" + th + " pixels; this one is " + image.Width + "x" + image.Height));
+                return;
+            }
+
+            int[] colours = matcher.Index(image);
+            Dictionary<int, int> frequency = new Dictionary<int, int>();
+            foreach (int colour in colours)
+            {
+                if (colour >= 0)
+                    frequency[colour] = (frequency.TryGetValue(colour, out int n) ? n : 0) + 1;
+            }
+
+            // Registers in order of use: register:0 the background, then the others the mode reads.
+            List<int> registerIndexes = new List<int>();
+            int cellSlot = -1;
+            for (int c = 0; c < mode.ColorSources.Count; c++)
+            {
+                string s = mode.ColorSources[c];
+                if (s.StartsWith("register:", StringComparison.Ordinal))
+                    registerIndexes.Add(int.Parse(s.Substring(9), CultureInfo.InvariantCulture));
+                else if (s == "cell")
+                    cellSlot = c;
+            }
+            List<int> ranked = new List<int>(frequency.Keys);
+            ranked.Sort((a, b) => frequency[b] != frequency[a] ? frequency[b].CompareTo(frequency[a]) : a.CompareTo(b));
+            Dictionary<int, int> registers = new Dictionary<int, int>();
+            for (int r = 0; r < registerIndexes.Count; r++)
+                registers[registerIndexes[r]] = r < ranked.Count ? ranked[r] : 0;
+            int background = registers.TryGetValue(0, out int bg) ? bg : 0;
+            for (int i = 0; i < colours.Length; i++)
+            {
+                if (colours[i] < 0)
+                    colours[i] = background;
+            }
+            HashSet<int> shared = new HashSet<int>(registers.Values);
+            int cellMask = mode.CellMask ?? 0xFF;
+            int modeBit = mode.CellModeBit ?? 0;
+
+            ChrFile chr = existing ?? new ChrFile(system);
+            TileStore store = new TileStore(chr, false);
+            ScreenAsset screen = ScreenAsset.Blank(system, name);
+            int crowded = 0;
+            for (int row = 0; row < system.ScreenHeightTiles; row++)
+            {
+                for (int column = 0; column < system.ScreenWidthTiles; column++)
+                {
+                    bool inside = column * cellWidth < image.Width && row * th < image.Height;
+                    Dictionary<int, int> own = new Dictionary<int, int>();
+                    for (int y = 0; y < th && inside; y++)
+                    {
+                        for (int x = 0; x < tw; x++)
+                        {
+                            int colour = colours[(row * th + y) * image.Width + column * cellWidth + x * wide];
+                            if (!shared.Contains(colour))
+                                own[colour] = (own.TryGetValue(colour, out int n) ? n : 0) + 1;
+                        }
+                    }
+                    int cell = MostFrequent(own, registers.Count > 1 || background != 1 ? 1 : 0);
+                    if (own.Count > 1)
+                        crowded++;
+                    if ((cell & cellMask) != cell)
+                    {
+                        // A colour the mode cannot give a cell (multicolour takes the first 8): the nearest it can.
+                        List<int> allowed = new List<int>();
+                        for (int c = 0; c <= cellMask && c < system.MasterPalette.Count; c++)
+                            allowed.Add(c);
+                        cell = matcher.NearestOf(cell, -1, allowed);
+                    }
+                    int[] slots = new int[mode.ColorSources.Count];
+                    for (int c = 0; c < slots.Length; c++)
+                    {
+                        string s = mode.ColorSources[c];
+                        slots[c] = c == cellSlot ? cell : registers.TryGetValue(int.Parse(s.Substring(9), CultureInfo.InvariantCulture), out int v) ? v : 0;
+                    }
+                    byte[] pixels = new byte[tw * th];
+                    for (int y = 0; y < th; y++)
+                    {
+                        for (int x = 0; x < tw; x++)
+                        {
+                            int colour = inside ? colours[(row * th + y) * image.Width + column * cellWidth + x * wide] : background;
+                            int best = 0;
+                            long bestDistance = long.MaxValue;
+                            for (int c = 0; c < slots.Length; c++)
+                            {
+                                long distance = matcher.Distance(colour, slots[c]);
+                                if (distance < bestDistance)
+                                {
+                                    best = c;
+                                    bestDistance = distance;
+                                }
+                            }
+                            pixels[y * tw + x] = (byte)best;
+                        }
+                    }
+                    TileRef tile = store.Find(pixels, out bool added);
+                    int index = row * system.ScreenWidthTiles + column;
+                    screen.Tiles[index] = tile.Index;
+                    screen.Attributes[index] = cell | modeBit;
+                    if (inside)
+                    {
+                        result.Statistics.Cells++;
+                        if (added) result.Statistics.NewTiles++; else result.Statistics.ReusedTiles++;
+                    }
+                    else if (added)
+                    {
+                        result.Statistics.NewTiles++;
+                    }
+                }
+            }
+            if (crowded > 0)
+                result.Diagnostics.Add(AssetDiagnostic.Warning(source, "$", crowded + " cells had more colours than the shared ones and one of their own; "
+                    + "their other colours became the nearest they can show"));
+            if (chr.TileCount > system.MaxTiles)
+                result.Diagnostics.Add(AssetDiagnostic.Error(source, "$", "the tile set now holds " + chr.TileCount
+                    + " tiles; a screen can only address " + system.MaxTiles));
+
+            PaletteAsset paletteAsset = PaletteAsset.Blank(system, name, 0);
+            foreach (KeyValuePair<int, int> register in registers)
+            {
+                if (register.Key < paletteAsset.Palettes.Count)
+                    paletteAsset.Palettes[register.Key].Colors[0] = register.Value;
+            }
+            result.Chr = chr;
+            result.Palettes = paletteAsset;
+            result.Screen = screen;
+            result.Statistics.Palettes = registers.Count;
+            result.Statistics.Colors = frequency.Count;
         }
 
         #endregion

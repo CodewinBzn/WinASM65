@@ -69,6 +69,25 @@ namespace WinASM65.Graphics.Systems
         int SpritesPerScanline { get; }
 
         /// <summary>
+        /// Where a pixel's colour comes from: <c>palettes</c> (a palette per
+        /// attribute block, the NES), <c>cells</c> (a colour per cell plus shared
+        /// registers, the C64) or <c>artifact</c> (the Apple II's colour groups).
+        /// </summary>
+        string ColorModel { get { return "palettes"; } }
+
+        /// <summary><c>tiles</c> (sprites made of tiles), <c>bitmap</c> (hardware bitmaps) or <c>software</c> (none in hardware).</summary>
+        string SpriteModel { get { return "tiles"; } }
+
+        /// <summary>
+        /// Values a screen attribute can take: a background palette on the NES,
+        /// a colour of colour RAM on the C64.
+        /// </summary>
+        int AttributeValueCount { get { return BackgroundPaletteCount; } }
+
+        /// <summary>Width of a tile pixel in screen pixels: 2 for wide multicolour pixels.</summary>
+        int PixelAspect { get { return 1; } }
+
+        /// <summary>
         /// The machine's bytes for one tile.
         /// </summary>
         /// <param name="pixels">TileWidth x TileHeight colour indexes, row-major, each below 2^BitsPerPixel.</param>

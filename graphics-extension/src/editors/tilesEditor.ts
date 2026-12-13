@@ -1,3 +1,4 @@
+import { tileSetSystemId } from '../machines';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { HostMessage, WebviewMessage } from '../shared/protocol';
@@ -181,7 +182,7 @@ export class TilesEditorProvider implements vscode.CustomEditorProvider<ChrDocum
       switch (message.type) {
         case 'ready': {
           context.registry.markReady(document.uri, 'tiles');
-          const { system, note } = await context.designer.system('nes');
+          const { system, note } = await context.designer.system(tileSetSystemId(document.uri));
           post({ type: 'init', kind: 'tiles', system, fileName: path.basename(document.uri.fsPath), systemNote: note });
           post({ type: 'chr', data: Array.from(document.bytes) });
           // A tile another editor asked for (a metasprite's "Edit tile").

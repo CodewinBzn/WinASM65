@@ -158,6 +158,7 @@ section { min-width: 0; }
 .palette-layout { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
 .palettes { display: flex; flex-direction: column; gap: 4px; }
 .group-title { margin: 8px 0 2px; color: var(--vscode-descriptionForeground); font-size: 12px; }
+button.group-title { display: block; background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 12px; }
 .group-title:first-child { margin-top: 0; }
 .palette-row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 3px; }
 .palette-row.current { background: var(--vscode-list-inactiveSelectionBackground, #8882); }

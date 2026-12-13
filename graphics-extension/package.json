@@ -53,6 +53,12 @@
     "onLanguage:winasm65"
   ],
   "contributes": {
+    "jsonValidation": [
+      {
+        "fileMatch": "*.gfxsys.json",
+        "url": "./schemas/gfxsys.schema.json"
+      }
+    ],
     "customEditors": [
       {
         "viewType": "winasm65Graphics.palettes",
@@ -123,6 +129,19 @@
           "default": "",
           "description": "WinASM65.Designer executable (or .dll, run with dotnet). Empty: the copy shipped with the extension."
         },
+        "winasm65Graphics.defaultSystem": {
+          "type": "string",
+          "default": "nes",
+          "description": "Machine of a tile set (.chr) not given one with \"Set Tile Set Machine\", and proposed first for new files: nes, c64, c64:multicolor, or the id of a *.gfxsys.json."
+        },
+        "winasm65Graphics.systemPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Folders of machine description files (*.gfxsys.json) to load besides the built-in machines and each workspace folder's .winasm65/systems. Restart the designer after a change."
+        },
         "winasm65Graphics.exportOnSave": {
           "type": "boolean",
           "default": true,
@@ -185,10 +204,20 @@
         "command": "winasm65Graphics.importPng",
         "title": "Import PNG…",
         "category": "WinASM65 Graphics"
+      },
+      {
+        "command": "winasm65Graphics.setTileSetMachine",
+        "title": "Set Tile Set Machine",
+        "category": "WinASM65 Graphics"
       }
     ],
     "menus": {
       "explorer/context": [
+        {
+          "command": "winasm65Graphics.setTileSetMachine",
+          "when": "!explorerResourceIsFolder && resourceExtname == .chr",
+          "group": "2_export@0"
+        },
         {
           "submenu": "winasm65Graphics.context",
           "group": "navigation@91"

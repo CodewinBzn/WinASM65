@@ -30,6 +30,22 @@ namespace WinASM65.Graphics.Assets
         public static PaletteAsset Blank(IGraphicsSystem system, string name, int color)
         {
             PaletteAsset asset = new PaletteAsset { System = system.Id, Name = name };
+            if (system is DescribedGraphicsSystem described && system.ColorModel != "palettes")
+            {
+                // Colour registers: one entry each, named after its group (background, multicolour_1...).
+                foreach (PaletteGroup group in described.Description.Colors.Groups)
+                {
+                    for (int k = 0; k < group.Count; k++)
+                    {
+                        string label = (group.Name ?? group.Kind).ToLowerInvariant().Replace(' ', '_') + (group.Count > 1 ? k.ToString() : "");
+                        PaletteEntry register = new PaletteEntry { Name = label };
+                        for (int c = 0; c < system.ColorsPerPalette; c++)
+                            register.Colors.Add(color);
+                        asset.Palettes.Add(register);
+                    }
+                }
+                return asset;
+            }
             for (int p = 0; p < system.BackgroundPaletteCount + system.SpritePaletteCount; p++)
             {
                 bool sprite = p >= system.BackgroundPaletteCount;

@@ -68,6 +68,17 @@ namespace WinASM65.Graphics.Rendering
             IGraphicsSystem system = chr.GraphicsSystem;
             int count = Math.Max(1, chr.TileCount);
             int rows = (count + SheetColumns - 1) / SheetColumns;
+            if (system is DescribedGraphicsSystem described && described.Mode.ColorSources != null)
+            {
+                // Colour sources (C64): every tile in its own mode, "palette" being the cell colour
+                // (with the multicolour bit, so that a multicolour sheet shows multicolour).
+                int cellWidth = CellWidth(system);
+                RgbaImage sheet = new RgbaImage(SheetColumns * cellWidth, rows * system.TileHeight);
+                int cell = palette | (described.Mode.CellModeBit ?? 0);
+                for (int t = 0; t < chr.TileCount; t++)
+                    DrawCell(sheet, system, chr, palettes, t, cell, (t % SheetColumns) * cellWidth, (t / SheetColumns) * system.TileHeight);
+                return sheet.Scale(scale);
+            }
             RgbaImage image = new RgbaImage(SheetColumns * system.TileWidth, rows * system.TileHeight);
             int[] colours = Colours(system, palettes, palette);
             for (int t = 0; t < chr.TileCount; t++)
@@ -103,14 +114,14 @@ namespace WinASM65.Graphics.Rendering
         public static RgbaImage RenderScreen(ScreenAsset screen, ChrFile chr, PaletteAsset palettes, int scale = 1)
         {
             IGraphicsSystem system = SystemOf(screen.System);
-            RgbaImage image = new RgbaImage(system.ScreenWidthTiles * system.TileWidth, system.ScreenHeightTiles * system.TileHeight);
+            int cellWidth = CellWidth(system);
+            RgbaImage image = new RgbaImage(system.ScreenWidthTiles * cellWidth, system.ScreenHeightTiles * system.TileHeight);
             for (int row = 0; row < system.ScreenHeightTiles; row++)
             {
                 for (int column = 0; column < system.ScreenWidthTiles; column++)
                 {
-                    int[] colours = BackgroundColours(system, palettes, screen.PaletteAt(column, row, system));
-                    byte[] pixels = TilePixels(chr, system, screen.TileAt(column, row, system));
-                    DrawTile(image, system, pixels, column * system.TileWidth, row * system.TileHeight, colours, false, false, false);
+                    DrawCell(image, system, chr, palettes, screen.TileAt(column, row, system), screen.PaletteAt(column, row, system),
+                        column * cellWidth, row * system.TileHeight);
                 }
             }
             return image.Scale(scale);
@@ -120,7 +131,8 @@ namespace WinASM65.Graphics.Rendering
         public static RgbaImage RenderMap(MapAsset map, ChrFile chr, PaletteAsset palettes, int scale = 1)
         {
             IGraphicsSystem system = SystemOf(map.System);
-            int metaWidth = system.TileWidth * 2;
+            int cellWidth = CellWidth(system);
+            int metaWidth = cellWidth * 2;
             int metaHeight = system.TileHeight * 2;
             RgbaImage image = new RgbaImage(Math.Max(1, map.Width) * metaWidth, Math.Max(1, map.Height) * metaHeight);
             for (int row = 0; row < map.Height; row++)
@@ -129,13 +141,12 @@ namespace WinASM65.Graphics.Rendering
                 {
                     int index = map.CellAt(column, row);
                     Metatile metatile = index >= 0 && index < map.Metatiles.Count ? map.Metatiles[index] : null;
-                    int[] colours = BackgroundColours(system, palettes, metatile == null ? 0 : metatile.Palette);
+                    int attribute = metatile == null ? 0 : metatile.Palette;
                     for (int part = 0; part < 4; part++)
                     {
                         int tile = metatile != null && metatile.Tiles != null && part < metatile.Tiles.Count ? metatile.Tiles[part] : 0;
-                        DrawTile(image, system, TilePixels(chr, system, tile),
-                            column * metaWidth + (part % 2) * system.TileWidth, row * metaHeight + (part / 2) * system.TileHeight,
-                            colours, false, false, false);
+                        DrawCell(image, system, chr, palettes, tile, attribute,
+                            column * metaWidth + (part % 2) * cellWidth, row * metaHeight + (part / 2) * system.TileHeight);
                     }
                 }
             }
@@ -400,6 +411,50 @@ namespace WinASM65.Graphics.Rendering
             }
         }
 
+        /// <summary>Width of a background cell in picture pixels: the tile's pixels times their width.</summary>
+        private static int CellWidth(IGraphicsSystem system)
+        {
+            return system.TileWidth * Math.Max(1, system.PixelAspect);
+        }
+
+        /// <summary>
+        /// One background cell: its tile in the colours of its attribute. On a
+        /// machine whose modes give colour sources (the C64) the attribute is the
+        /// cell's colour, which may also switch the cell to another mode (hires
+        /// cells on a multicolour screen); wide pixels are drawn wide.
+        /// </summary>
+        private static void DrawCell(RgbaImage image, IGraphicsSystem system, ChrFile chr, PaletteAsset palettes, int tile, int attribute, int left, int top)
+        {
+            if (system is DescribedGraphicsSystem described && described.Mode.ColorSources != null)
+            {
+                TileMode mode = described.ModeOfCell(attribute);
+                byte[] pixels = chr == null
+                    ? new byte[described.ModeWidth(mode) * described.ModeHeight(mode)]
+                    : described.DecodeTile(mode, chr.GetTileBytes(tile), 0);
+                int[] sources = described.SourceColours(mode, attribute, r => palettes == null ? 0 : palettes.ColorOr(r, 0, 0));
+                int width = described.ModeWidth(mode);
+                int wide = Math.Max(1, mode.PixelAspect);
+                for (int y = 0; y < described.ModeHeight(mode); y++)
+                {
+                    for (int x = 0; x < width; x++)
+                    {
+                        int source = sources[pixels[y * width + x]];
+                        if (source < 0)
+                            continue;
+                        for (int k = 0; k < wide; k++)
+                        {
+                            int px = left + x * wide + k;
+                            int py = top + y;
+                            if (px < image.Width && py < image.Height)
+                                image.SetPixel(px, py, Master(system, source));
+                        }
+                    }
+                }
+                return;
+            }
+            DrawTile(image, system, TilePixels(chr, system, tile), left, top, BackgroundColours(system, palettes, attribute), false, false, false);
+        }
+
         private static byte[] TilePixels(ChrFile chr, IGraphicsSystem system, int tile)
         {
             return chr == null ? new byte[system.TileWidth * system.TileHeight] : chr.GetTileOrBlank(tile);
@@ -408,9 +463,27 @@ namespace WinASM65.Graphics.Rendering
         /// <summary>A background palette's colours, colour 0 being the universal background.</summary>
         private static int[] BackgroundColours(IGraphicsSystem system, PaletteAsset palettes, int palette)
         {
+            if (system.ColorModel == "cells")
+                return CellColours(system, palettes, palette);
             int[] colours = Colours(system, palettes, palette);
             if (palettes != null)
                 colours[0] = Master(system, palettes.ColorOr(0, 0, 0x0F));
+            return colours;
+        }
+
+        /// <summary>
+        /// A cell's colours on a machine with colour per cell (the C64): colour 0
+        /// is the first shared register (background); in 2 bits per pixel, 1 and 2
+        /// are the next two (multicolour 1 and 2); the last is the cell's own colour,
+        /// of the first 8 in multicolour. Without a palette file the shared colours are black.
+        /// </summary>
+        public static int[] CellColours(IGraphicsSystem system, PaletteAsset palettes, int cell)
+        {
+            int count = 1 << system.BitsPerPixel;
+            int[] colours = new int[count];
+            for (int c = 0; c < count - 1; c++)
+                colours[c] = Master(system, palettes == null ? 0 : palettes.ColorOr(c, 0, 0));
+            colours[count - 1] = Master(system, count > 2 ? cell & 7 : cell);
             return colours;
         }
 

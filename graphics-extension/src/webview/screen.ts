@@ -1,8 +1,8 @@
 import { ScreenAsset } from '../shared/assets.js';
 import { HostMessage } from '../shared/protocol.js';
-import { GraphicsSystem, attributeColumns, attributeRows, hex2, screenHeight, screenWidth } from '../shared/system.js';
+import { GraphicsSystem, attributeColumns, attributeCount, attributeRows, cellColours, cellWidth, currentMode, hex2, screenHeight, screenWidth } from '../shared/system.js';
 import { Banner, Choice, LiveToggle, StatusBar, button, checkbox, clamp, el, loadState, post, saveState, selectBox, separator, start, typing } from './common.js';
-import { Rgb, TileSheet, ZoomCanvas, accent, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
+import { Rgb, TileSheet, ZoomCanvas, accent, drawCell, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
 import { AssetFields, TileSources } from './tiled.js';
 
 /**
@@ -68,8 +68,8 @@ function build(): void {
 
   const palettes = el('span', { className: 'group' });
   paletteButtons.length = 0;
-  for (let p = 0; p < sys.backgroundPaletteCount; p++) {
-    const b = paletteButton(sys, String(p), 'Background palette ' + p + ' (' + (p + 1) + '): for the attribute tool, and the colours of the tile sheet', () => {
+  for (let p = 0; p < attributeCount(sys); p++) {
+    const b = paletteButton(sys, String(p), (cellColours(sys) ? 'Cell colour ' + p + (currentMode(sys)?.cellModeBit !== undefined && p & currentMode(sys)!.cellModeBit! ? ' (multicolour: colour ' + (p & 7) + ')' : currentMode(sys)?.cellModeBit !== undefined ? ' (hires)' : '') : 'Background palette ' + p + ' (' + (p + 1) + ')') + ': for the attribute tool, and the colours of the tile sheet', () => {
       state.palette = p;
       save();
       render();
@@ -89,8 +89,8 @@ function build(): void {
     tools.element, separator(),
     el('label', {}, 'Palette', palettes), separator(),
     el('label', {}, 'Zoom', zoom),
-    checkbox('Grid', 'Tile grid, every ' + sys.tileWidth + ' pixels', state.grid, on => { state.grid = on; save(); render(); }),
-    checkbox('Attributes', 'Attribute grid, every ' + sys.tileWidth * sys.attributeBlockWidth + ' pixels', state.attributeGrid, on => { state.attributeGrid = on; save(); render(); }),
+    checkbox('Grid', 'Tile grid, every ' + cellWidth(sys) + ' pixels', state.grid, on => { state.grid = on; save(); render(); }),
+    checkbox('Attributes', 'Attribute grid, every ' + cellWidth(sys) * sys.attributeBlockWidth + ' pixels', state.attributeGrid, on => { state.attributeGrid = on; save(); render(); }),
     checkbox('Overscan', 'Shade the top and bottom 8 pixel rows, which many televisions do not show', state.overscan, on => { state.overscan = on; save(); render(); }),
     separator(),
     button('Import PNG…', 'Make tiles, palettes and a screen from a picture, into this folder (and this tile set, if you choose)', () => post({ type: 'importPng' })),
@@ -149,7 +149,7 @@ function build(): void {
 function cellOf(p: { x: number; y: number }): { column: number; row: number } {
   const sys = system!;
   return {
-    column: clamp(Math.floor(p.x / sys.tileWidth), 0, sys.screenWidthTiles - 1),
+    column: clamp(Math.floor(p.x / cellWidth(sys)), 0, sys.screenWidthTiles - 1),
     row: clamp(Math.floor(p.y / sys.tileHeight), 0, sys.screenHeightTiles - 1)
   };
 }
@@ -239,19 +239,15 @@ function render(): void {
   const image = canvas.image;
   const columns = attributeColumns(sys);
   const colourSets: Rgb[][] = [];
-  for (let p = 0; p < sys.backgroundPaletteCount; p++) colourSets.push(paletteColours(sys, sources.palettes, p, true));
+  for (let p = 0; p < attributeCount(sys); p++) colourSets.push(paletteColours(sys, sources.palettes, p, true));
   image.data.fill(0);
   for (let row = 0; row < sys.screenHeightTiles; row++) {
     for (let column = 0; column < sys.screenWidthTiles; column++) {
       const palette = attributes[Math.floor(row / sys.attributeBlockHeight) * columns + Math.floor(column / sys.attributeBlockWidth)] ?? 0;
       const tile = tiles[row * sys.screenWidthTiles + column] ?? 0;
       const colours = colourSets[palette] ?? colourSets[0];
-      const pixels = cache && tile < cache.count ? cache.pixels(tile) : undefined;
-      if (pixels) {
-        drawPixels(image, pixels, sys.tileWidth, sys.tileHeight, column * sys.tileWidth, row * sys.tileHeight, colours);
-      } else {
-        drawPixels(image, new Uint8Array(sys.tileWidth * sys.tileHeight), sys.tileWidth, sys.tileHeight, column * sys.tileWidth, row * sys.tileHeight, colours);
-      }
+      drawCell(image, sys, cache && tile < cache.count ? cache.data : undefined, tile, palette, sources.palettes,
+        column * cellWidth(sys), row * sys.tileHeight, colours);
     }
   }
   canvas.present();
@@ -286,22 +282,22 @@ function drawOverlay(ctx: CanvasRenderingContext2D, zoom: number): void {
     ctx.restore();
   }
   if (state.grid && zoom >= 2) {
-    grid(ctx, zoom, width, height, sys.tileWidth, sys.tileHeight, 'rgba(128,128,128,0.4)');
+    grid(ctx, zoom, width, height, cellWidth(sys), sys.tileHeight, 'rgba(128,128,128,0.4)');
   }
   if (state.attributeGrid || state.tool === 'attribute') {
-    grid(ctx, zoom, width, height, sys.tileWidth * sys.attributeBlockWidth, sys.tileHeight * sys.attributeBlockHeight, 'rgba(255,255,255,0.45)');
+    grid(ctx, zoom, width, height, cellWidth(sys) * sys.attributeBlockWidth, sys.tileHeight * sys.attributeBlockHeight, 'rgba(255,255,255,0.45)');
   }
   if (stroke && state.tool === 'rect') {
     const x0 = Math.min(stroke.start.x, stroke.end.x), y0 = Math.min(stroke.start.y, stroke.end.y);
-    outline(ctx, zoom, x0 * sys.tileWidth, y0 * sys.tileHeight,
-      (Math.abs(stroke.end.x - stroke.start.x) + 1) * sys.tileWidth, (Math.abs(stroke.end.y - stroke.start.y) + 1) * sys.tileHeight, accent());
+    outline(ctx, zoom, x0 * cellWidth(sys), y0 * sys.tileHeight,
+      (Math.abs(stroke.end.x - stroke.start.x) + 1) * cellWidth(sys), (Math.abs(stroke.end.y - stroke.start.y) + 1) * sys.tileHeight, accent());
   } else if (hoverCell) {
     if (state.tool === 'attribute') {
-      const bw = sys.tileWidth * sys.attributeBlockWidth;
+      const bw = cellWidth(sys) * sys.attributeBlockWidth;
       const bh = sys.tileHeight * sys.attributeBlockHeight;
       outline(ctx, zoom, Math.floor(hoverCell.column / sys.attributeBlockWidth) * bw, Math.floor(hoverCell.row / sys.attributeBlockHeight) * bh, bw, bh, accent());
     } else {
-      outline(ctx, zoom, hoverCell.column * sys.tileWidth, hoverCell.row * sys.tileHeight, sys.tileWidth, sys.tileHeight, accent());
+      outline(ctx, zoom, hoverCell.column * cellWidth(sys), hoverCell.row * sys.tileHeight, cellWidth(sys), sys.tileHeight, accent());
     }
   }
 }

@@ -107,7 +107,8 @@ namespace WinASM65.Tooling.Mcp
                     Arg.Required_("mode", "string", "background or sprites"),
                     Arg.Required_("out", "string", "Folder to write the assets into"),
                     Arg.Required_("name", "string", "Base name of the assets"),
-                    Arg.Optional("chr", "string", "An existing .chr to add the tiles to")),
+                    Arg.Optional("chr", "string", "An existing .chr to add the tiles to"),
+                    Arg.Optional("system", "string", "The machine: nes (default), c64, c64:multicolor, or the id of a *.gfxsys.json")),
                 ImportPng);
 
             yield return new McpTool("export_assets", "Export assets",
@@ -315,7 +316,7 @@ namespace WinASM65.Tooling.Mcp
                 : throw new McpArgumentException("mode is background or sprites");
             string chr = Text(arguments, "chr", false);
             ImportResult result = PngImporter.ImportFile(png, importMode, Path.GetFullPath(Text(arguments, "out")), Text(arguments, "name"),
-                string.IsNullOrWhiteSpace(chr) ? null : Path.GetFullPath(chr));
+                string.IsNullOrWhiteSpace(chr) ? null : Path.GetFullPath(chr), Text(arguments, "system", false));
 
             StringBuilder text = new StringBuilder();
             text.AppendLine(result.HasErrors ? "Import failed." : "Imported " + Path.GetFileName(png) + ".");

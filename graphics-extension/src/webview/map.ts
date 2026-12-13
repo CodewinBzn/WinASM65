@@ -1,11 +1,11 @@
 import { MapAsset, Metatile, metatilesPerScreen, removeMetatile, resizeMap } from '../shared/assets.js';
 import { floodFill } from '../shared/chr.js';
 import { HostMessage } from '../shared/protocol.js';
-import { GraphicsSystem, hex2 } from '../shared/system.js';
+import { GraphicsSystem, attributeCount, cellColours, cellWidth, hex2 } from '../shared/system.js';
 import {
   Banner, Choice, LiveToggle, StatusBar, button, checkbox, clamp, el, loadState, post, saveState, selectBox, separator, start, textInput, setInputValue, typing
 } from './common.js';
-import { Rgb, TileSheet, ZoomCanvas, accent, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
+import { Rgb, TileSheet, ZoomCanvas, accent, drawCell, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
 import { AssetFields, TileSources } from './tiled.js';
 
 /**
@@ -62,7 +62,7 @@ function metaSize(): { columns: number; rows: number; width: number; height: num
   return {
     columns: sys.attributeBlockWidth,
     rows: sys.attributeBlockHeight,
-    width: sys.attributeBlockWidth * sys.tileWidth,
+    width: sys.attributeBlockWidth * cellWidth(sys),
     height: sys.attributeBlockHeight * sys.tileHeight
   };
 }
@@ -150,15 +150,15 @@ function build(): void {
   onPointer(metaCanvas, {
     down: p => {
       if (!metaCanvas.inside(p)) return;
-      state.slot = Math.floor(p.y / sys.tileHeight) * meta.columns + Math.floor(p.x / sys.tileWidth);
+      state.slot = Math.floor(p.y / sys.tileHeight) * meta.columns + Math.floor(p.x / cellWidth(sys));
       save();
       render();
     }
   });
   const palettes = el('span', { className: 'group' });
   metaPalettes.length = 0;
-  for (let p = 0; p < sys.backgroundPaletteCount; p++) {
-    const b = paletteButton(sys, String(p), 'Background palette ' + p, () => editMetatile('Set the palette of metatile', m => { m.palette = p; }));
+  for (let p = 0; p < attributeCount(sys); p++) {
+    const b = paletteButton(sys, String(p), (cellColours(sys) ? 'Cell colour ' : 'Background palette ') + p, () => editMetatile('Set the palette of metatile', m => { m.palette = p; }));
     metaPalettes.push(b);
     palettes.append(b.element);
   }
@@ -350,12 +350,11 @@ function drawMetatile(image: ImageData, m: Metatile | undefined, x: number, y: n
   const sys = system!;
   const meta = metaSize();
   const colours = colourSets[m?.palette ?? 0] ?? colourSets[0];
-  const blank = new Uint8Array(sys.tileWidth * sys.tileHeight);
   for (let part = 0; part < meta.columns * meta.rows; part++) {
     const tile = m?.tiles?.[part] ?? 0;
     const cache = sources.cache;
-    const pixels = cache && tile < cache.count ? cache.pixels(tile) : blank;
-    drawPixels(image, pixels, sys.tileWidth, sys.tileHeight, x + (part % meta.columns) * sys.tileWidth, y + Math.floor(part / meta.columns) * sys.tileHeight, colours);
+    drawCell(image, sys, cache && tile < cache.count ? cache.data : undefined, tile, m?.palette ?? 0, sources.palettes,
+      x + (part % meta.columns) * cellWidth(sys), y + Math.floor(part / meta.columns) * sys.tileHeight, colours);
   }
 }
 
@@ -364,7 +363,7 @@ function render(): void {
   const sys = system;
   const meta = metaSize();
   const colourSets: Rgb[][] = [];
-  for (let p = 0; p < sys.backgroundPaletteCount; p++) colourSets.push(paletteColours(sys, sources.palettes, p, true));
+  for (let p = 0; p < attributeCount(sys); p++) colourSets.push(paletteColours(sys, sources.palettes, p, true));
   if (state.metatile >= asset.metatiles.length) state.metatile = Math.max(0, asset.metatiles.length - 1);
 
   // The map.
@@ -450,9 +449,9 @@ function drawSetOverlay(ctx: CanvasRenderingContext2D, zoom: number): void {
 function drawMetaOverlay(ctx: CanvasRenderingContext2D, zoom: number): void {
   if (!system) return;
   const meta = metaSize();
-  grid(ctx, zoom, meta.width, meta.height, system.tileWidth, system.tileHeight, 'rgba(255,255,255,0.5)');
-  outline(ctx, zoom, (state.slot % meta.columns) * system.tileWidth, Math.floor(state.slot / meta.columns) * system.tileHeight,
-    system.tileWidth, system.tileHeight, accent(), 3);
+  grid(ctx, zoom, meta.width, meta.height, cellWidth(system), system.tileHeight, 'rgba(255,255,255,0.5)');
+  outline(ctx, zoom, (state.slot % meta.columns) * cellWidth(system), Math.floor(state.slot / meta.columns) * system.tileHeight,
+    cellWidth(system), system.tileHeight, accent(), 3);
 }
 
 function onKey(event: KeyboardEvent): void {

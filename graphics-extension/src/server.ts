@@ -42,6 +42,23 @@ export function resolveDesigner(extensionPath: string): { command: string; args:
 }
 
 /**
+ * `--systems folder` for each folder of machine description files that exists:
+ * every workspace folder's `.winasm65/systems`, then the
+ * `winasm65Graphics.systemPaths` setting (later folders override earlier ones).
+ */
+export function systemArgs(): string[] {
+  const folders = (vscode.workspace.workspaceFolders ?? []).map(f => path.join(f.uri.fsPath, '.winasm65', 'systems'));
+  const configured = vscode.workspace.getConfiguration('winasm65Graphics').get<string[]>('systemPaths') ?? [];
+  const base = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  for (const entry of configured) {
+    if (typeof entry === 'string' && entry.trim()) {
+      folders.push(path.isAbsolute(entry) || !base ? entry.trim() : path.join(base, entry.trim()));
+    }
+  }
+  return folders.filter(f => fs.existsSync(f)).flatMap(f => ['--systems', f]);
+}
+
+/**
  * The designer server (`WinASM65.Designer --server`): JSON-RPC 2.0 over its
  * stdin/stdout with Content-Length framing. It is started on the first request
  * and started again on the next request after it dies; a request in flight when
@@ -98,8 +115,9 @@ export class DesignerClient implements vscode.Disposable {
     if (!designer) {
       throw new Error('WinASM65.Designer was not found. Set "winasm65Graphics.designerPath".');
     }
-    this.log.appendLine('starting ' + [designer.command, ...designer.args, '--server'].join(' '));
-    const child = spawn(designer.command, [...designer.args, '--server'], { stdio: 'pipe', windowsHide: true });
+    const args = [...designer.args, ...systemArgs(), '--server'];
+    this.log.appendLine('starting ' + [designer.command, ...args].join(' '));
+    const child = spawn(designer.command, args, { stdio: 'pipe', windowsHide: true });
     this.process = child;
     this.buffer = Buffer.alloc(0);
     child.stdout.on('data', (chunk: Buffer) => this.onData(chunk));

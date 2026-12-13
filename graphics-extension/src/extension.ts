@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { registerCommands } from './commands';
+import { initMachines } from './machines';
 import { Designer } from './designer';
 import { EditorRegistry } from './editors/context';
 import { JsonAssetEditorProvider, JsonEditorSpec } from './editors/jsonEditor';
@@ -62,6 +63,7 @@ let client: DesignerClient | undefined;
 
 export function activate(context: vscode.ExtensionContext): GraphicsApi {
   const log = vscode.window.createOutputChannel('WinASM65 Graphics');
+  initMachines(context.workspaceState);
   client = new DesignerClient(context.extensionPath, log);
   const designer = new Designer(client, log);
   const resources = new AssetResources();

@@ -1,7 +1,7 @@
 import { PaletteAsset } from '../shared/assets.js';
 import { decodeTile, floodFill, flipH, flipV, linePoints, rectanglePoints, rotateClockwise, tileCount, withTileCount, writeTile } from '../shared/chr.js';
 import { HostMessage } from '../shared/protocol.js';
-import { GraphicsSystem, colorsPerTile, hex2 } from '../shared/system.js';
+import { GraphicsSystem, cellColours, colorsPerTile, currentMode, hex2 } from '../shared/system.js';
 import {
   Banner, Choice, LiveToggle, StatusBar, button, checkbox, clamp, el, fillSelect, loadState, post, saveState, selectBox, separator, start, typing
 } from './common.js';
@@ -221,6 +221,7 @@ function build(): void {
   });
 
   editor = new ZoomCanvas(sys.tileWidth, sys.tileHeight, drawEditorOverlay);
+  editor.aspect = sys.pixelAspect ?? 1;
   editor.frame.classList.add('checker');
   onPointer(editor, { down: strokeDown, drag: strokeMove, up: strokeUp, hover: editorHover });
   editorHost.textContent = '';
@@ -274,8 +275,20 @@ function updatePaletteControls(): void {
   if (!system) return;
   fillSelect(paletteSelect, [{ value: '', label: 'Greys' }, ...paletteFiles.map(f => ({ value: f.path, label: f.label }))],
     paletteFiles.some(f => f.path === state.palettePath) ? state.palettePath : '');
-  const count = paletteFile?.palettes.length ?? system.backgroundPaletteCount + system.spritePaletteCount;
   const options = [];
+  if (cellColours(system)) {
+    // The C64: a tile is shown in a cell colour; the shared colours come from the palette file.
+    const cells = system.attributeValueCount ?? 16;
+    const mask = currentMode(system)?.cellMask;
+    const usable = mask !== undefined ? Math.min(mask + 1, cells) : cells;
+    const sprite = currentMode(system)?.colorSources?.[0] === 'transparent';
+    for (let p = 0; p < usable; p++) options.push({ value: p, label: (sprite ? 'sprite colour ' : 'cell colour ') + p });
+    fillSelect(paletteIndexSelect, options, Math.min(state.paletteIndex, usable - 1));
+    paletteIndexSelect.disabled = false;
+    updateColours();
+    return;
+  }
+  const count = paletteFile?.palettes.length ?? system.backgroundPaletteCount + system.spritePaletteCount;
   for (let p = 0; p < count; p++) {
     const sprite = p >= system.backgroundPaletteCount;
     const name = paletteFile?.palettes[p]?.name;

@@ -43,6 +43,12 @@ export class Designer {
     }
   }
 
+  /** Every machine the designer knows, the built-in ones first. */
+  async allSystems(): Promise<GraphicsSystem[]> {
+    const answer = await this.client.request<{ systems: GraphicsSystem[] }>('describe', {});
+    return answer.systems ?? [];
+  }
+
   private describedSystem(id: string): Promise<{ system: GraphicsSystem; note?: string }> {
     const key = id.toLowerCase();
     let found = this.systems.get(key);

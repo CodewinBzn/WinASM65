@@ -86,7 +86,7 @@ namespace WinASM65.Graphics.Tests
         [TestMethod]
         public void UnknownSystemsAreNull()
         {
-            Assert.IsNull(GraphicsSystems.For("c64"));
+            Assert.IsNull(GraphicsSystems.For("msx"));
             Assert.AreSame(GraphicsSystems.For("nes"), GraphicsSystems.For("NES"));
             Assert.AreEqual(64, GraphicsSystems.For("famicom").MasterPalette.Count);
         }

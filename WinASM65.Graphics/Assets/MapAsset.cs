@@ -90,7 +90,7 @@ namespace WinASM65.Graphics.Assets
                     if (!string.IsNullOrWhiteSpace(metatile.Name))
                         check.Name(at + ".name", metatile.Name, names, "metatile");
                     if (system != null)
-                        check.Range(at + ".palette", metatile.Palette, 0, system.BackgroundPaletteCount - 1, "background palette");
+                        check.Range(at + ".palette", metatile.Palette, 0, system.AttributeValueCount - 1, system.ColorModel == "cells" ? "cell colour" : "background palette");
                     if (!check.Length(at + ".tiles", metatile.Tiles, 4, "tiles (top left, top right, bottom left, bottom right)"))
                         continue;
                     for (int t = 0; t < 4; t++)

@@ -200,3 +200,54 @@ test('a palette cycle turns its colours round, one step at a time', () => {
   assert.deepEqual(cycledColours([0x0F, 0x11, 0x21, 0x31], cycle, 1), [0x0F, 0x31, 0x11, 0x21]);
   assert.deepEqual(cycledColours([0x0F, 0x11, 0x21, 0x31], cycle, 3), [0x0F, 0x11, 0x21, 0x31]);
 });
+
+// Machines other than the NES, as their description files make them (see WinASM65.Graphics/Systems/Builtin).
+
+test('every tile layout round-trips and matches the hardware bit order', () => {
+  const machine = (tileWidth: number, bitsPerPixel: number, tileLayout: string, bytesPerTile: number) =>
+    ({ ...nes, tileWidth, bitsPerPixel, tileLayout, bytesPerTile });
+  const cases = [
+    machine(8, 2, 'planar-sequential', 16),
+    machine(8, 2, 'planar-interleaved', 16),
+    machine(8, 4, 'planar-row', 32),
+    machine(8, 1, 'packed', 8),
+    machine(4, 2, 'packed', 8),
+    machine(7, 2, 'apple2-hires', 8)
+  ];
+  for (const sys of cases) {
+    const pixels = new Uint8Array(sys.tileWidth * 8);
+    for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 7 + 3) % (1 << sys.bitsPerPixel);
+    if (sys.tileLayout === 'apple2-hires') {
+      // One colour group per byte: bit 1 of every pixel of a row is the same.
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 7; x++) pixels[y * 7 + x] = (pixels[y * 7 + x] & 1) | (y & 1 ? 2 : 0);
+    }
+    const bytes = encodeTile(sys, pixels);
+    assert.equal(bytes.length, sys.bytesPerTile, sys.tileLayout);
+    assert.deepEqual(decodeTile(sys, bytes, 0), pixels, sys.tileLayout);
+  }
+  const first = (sys: ReturnType<typeof machine>, colour: number) => {
+    const pixels = new Uint8Array(sys.tileWidth * 8);
+    pixels[0] = colour;
+    return Array.from(encodeTile(sys, pixels));
+  };
+  assert.deepEqual(first(cases[1], 3).slice(0, 2), [0x80, 0x80]); // Game Boy: row 0 of plane 0, then of plane 1
+  assert.equal(first(cases[4], 3)[0], 0xC0); // C64 multicolour: 2 bits from the top
+  assert.equal(first(cases[5], 3)[0], 0x81); // Apple II: leftmost pixel in bit 0, bit 7 the colour group
+});
+
+test('a C64 palette file is its colour registers', () => {
+  const c64 = {
+    ...nes, id: 'c64', colorModel: 'cells', colorsPerPalette: 1, backgroundPaletteCount: 3, spritePaletteCount: 2,
+    masterPalette: nes.masterPalette.slice(0, 16),
+    paletteGroups: [
+      { name: 'Background', kind: 'shared', count: 1, address: '$D021' },
+      { name: 'Multicolour 1', kind: 'shared', count: 1, address: '$D022' },
+      { name: 'Multicolour 2', kind: 'shared', count: 1, address: '$D023' },
+      { name: 'Sprite multicolour 1', kind: 'sprite', count: 1, address: '$D025' },
+      { name: 'Sprite multicolour 2', kind: 'sprite', count: 1, address: '$D026' }
+    ]
+  };
+  const palette = blankPalette(c64, 'game', 6);
+  assert.deepEqual(palette.palettes.map(p => p.name), ['background', 'multicolour_1', 'multicolour_2', 'sprite_multicolour_1', 'sprite_multicolour_2']);
+  assert.deepEqual(palette.palettes.map(p => p.colors), [[6], [6], [6], [6], [6]]);
+});

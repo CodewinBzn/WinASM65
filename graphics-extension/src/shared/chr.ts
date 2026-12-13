@@ -1,14 +1,17 @@
 import { GraphicsSystem } from './system.js';
 
 /**
- * Tile data in the machine's own bytes, as a .chr file holds it.
+ * Tile data in the machine's own bytes, as a .chr file holds it, in the layout
+ * the machine's description names (`tileLayout`, as the designer's TileCodec):
  *
- * The layout is the NES one, written for any size the descriptor gives: a tile
- * is `bitsPerPixel` planes stored one after the other, each plane one row of
- * bits per `tileWidth / 8` bytes, most significant bit leftmost. On the NES:
- * 8 bytes of bit 0, then 8 bytes of bit 1, 16 bytes per tile.
+ * - planar-sequential: every row of plane 0, then of plane 1 (NES: 16 bytes);
+ * - planar-interleaved: per row, plane 0 then plane 1 (Game Boy, SNES 2bpp);
+ * - planar-row: per row, one byte of each plane (Master System);
+ * - packed: pixels side by side, `bitsPerPixel` bits each (C64);
+ * - apple2-hires: 7 pixels per byte, leftmost in bit 0, bit 7 the colour group.
  *
- * Pixels are colour indexes, row-major, `tileWidth * tileHeight` of them.
+ * Elsewhere the leftmost pixel is the most significant bit. Pixels are colour
+ * indexes, row-major, `tileWidth * tileHeight` of them.
  */
 
 /** Whole tiles in the data. */
@@ -16,28 +19,54 @@ export function tileCount(system: GraphicsSystem, data: ArrayLike<number>): numb
   return Math.floor(data.length / system.bytesPerTile);
 }
 
-function rowBytes(system: GraphicsSystem): number {
-  return Math.ceil(system.tileWidth / 8);
+function layoutOf(system: GraphicsSystem): string {
+  return system.tileLayout ?? 'planar-sequential';
+}
+
+/** Offset in a tile of the first byte of a row of a plane, for the planar layouts. */
+function planeByte(system: GraphicsSystem, layout: string, plane: number, y: number): number {
+  const row = Math.ceil(system.tileWidth / 8);
+  const bpp = system.bitsPerPixel;
+  const height = system.tileHeight;
+  switch (layout) {
+    case 'planar-interleaved': {
+      const pair = Math.floor(plane / 2);
+      const planesInPair = Math.min(2, bpp - pair * 2);
+      return (pair * height * 2 + y * planesInPair + (plane % 2)) * row;
+    }
+    case 'planar-row':
+      return (y * bpp + plane) * row;
+    default:
+      return (plane * height + y) * row;
+  }
 }
 
 /** The pixels of the tile at an index; a blank tile past the end of the data. */
 export function decodeTile(system: GraphicsSystem, data: ArrayLike<number>, index: number): Uint8Array {
-  const pixels = new Uint8Array(system.tileWidth * system.tileHeight);
+  const { tileWidth: width, tileHeight: height, bitsPerPixel: bpp } = system;
+  const pixels = new Uint8Array(width * height);
   const offset = index * system.bytesPerTile;
   if (index < 0 || offset + system.bytesPerTile > data.length) {
     return pixels;
   }
-  const perRow = rowBytes(system);
-  const planeSize = perRow * system.tileHeight;
-  for (let y = 0; y < system.tileHeight; y++) {
-    for (let x = 0; x < system.tileWidth; x++) {
-      const byte = y * perRow + (x >> 3);
-      const bit = 7 - (x & 7);
+  const layout = layoutOf(system);
+  const mask = (1 << bpp) - 1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
       let colour = 0;
-      for (let p = 0; p < system.bitsPerPixel; p++) {
-        colour |= ((data[offset + p * planeSize + byte] >> bit) & 1) << p;
+      if (layout === 'apple2-hires') {
+        const value = data[offset + y * Math.ceil(width / 7) + Math.floor(x / 7)];
+        colour = ((value >> (x % 7)) & 1) | (value & 0x80 ? 2 : 0);
+      } else if (layout === 'packed') {
+        const bit = x * bpp;
+        const value = data[offset + y * Math.ceil(width * bpp / 8) + (bit >> 3)];
+        colour = (value >> (8 - bpp - (bit & 7))) & mask;
+      } else {
+        for (let p = 0; p < bpp; p++) {
+          colour |= ((data[offset + planeByte(system, layout, p, y) + (x >> 3)] >> (7 - (x & 7))) & 1) << p;
+        }
       }
-      pixels[y * system.tileWidth + x] = colour;
+      pixels[y * width + x] = colour;
     }
   }
   return pixels;
@@ -45,21 +74,28 @@ export function decodeTile(system: GraphicsSystem, data: ArrayLike<number>, inde
 
 /** The bytes of a tile. */
 export function encodeTile(system: GraphicsSystem, pixels: ArrayLike<number>): Uint8Array {
-  if (pixels.length !== system.tileWidth * system.tileHeight) {
-    throw new RangeError('a tile is ' + system.tileWidth * system.tileHeight + ' pixels, not ' + pixels.length);
+  const { tileWidth: width, tileHeight: height, bitsPerPixel: bpp } = system;
+  if (pixels.length !== width * height) {
+    throw new RangeError('a tile is ' + width * height + ' pixels, not ' + pixels.length);
   }
   const bytes = new Uint8Array(system.bytesPerTile);
-  const perRow = rowBytes(system);
-  const planeSize = perRow * system.tileHeight;
-  const mask = (1 << system.bitsPerPixel) - 1;
-  for (let y = 0; y < system.tileHeight; y++) {
-    for (let x = 0; x < system.tileWidth; x++) {
-      const colour = pixels[y * system.tileWidth + x] & mask;
-      const byte = y * perRow + (x >> 3);
-      const bit = 7 - (x & 7);
-      for (let p = 0; p < system.bitsPerPixel; p++) {
-        if ((colour >> p) & 1) {
-          bytes[p * planeSize + byte] |= 1 << bit;
+  const layout = layoutOf(system);
+  const mask = (1 << bpp) - 1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const colour = pixels[y * width + x] & mask;
+      if (layout === 'apple2-hires') {
+        const b = y * Math.ceil(width / 7) + Math.floor(x / 7);
+        if (colour & 1) bytes[b] |= 1 << (x % 7);
+        if (colour & 2) bytes[b] |= 0x80;
+      } else if (layout === 'packed') {
+        const bit = x * bpp;
+        bytes[y * Math.ceil(width * bpp / 8) + (bit >> 3)] |= colour << (8 - bpp - (bit & 7));
+      } else {
+        for (let p = 0; p < bpp; p++) {
+          if ((colour >> p) & 1) {
+            bytes[planeByte(system, layout, p, y) + (x >> 3)] |= 0x80 >> (x & 7);
+          }
         }
       }
     }

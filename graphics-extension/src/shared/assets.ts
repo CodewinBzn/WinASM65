@@ -255,6 +255,18 @@ export interface AssetDiagnostic {
 /** Every palette of the system set to one colour (as PaletteAsset.Blank). */
 export function blankPalette(system: GraphicsSystem, name: string, color = 0x0f): PaletteAsset {
   const palettes: PaletteEntry[] = [];
+  if ((system.colorModel ?? 'palettes') !== 'palettes' && system.paletteGroups) {
+    // Colour registers (C64): one entry each, named after its group (as PaletteAsset.Blank).
+    for (const group of system.paletteGroups) {
+      for (let k = 0; k < group.count; k++) {
+        palettes.push({
+          name: (group.name || group.kind).toLowerCase().replace(/ /g, '_') + (group.count > 1 ? String(k) : ''),
+          colors: new Array(system.colorsPerPalette).fill(color & (system.masterPalette.length - 1))
+        });
+      }
+    }
+    return { version: ASSET_VERSION, system: system.id, name, prefix: '', palettes };
+  }
   for (let p = 0; p < system.backgroundPaletteCount + system.spritePaletteCount; p++) {
     const sprite = p >= system.backgroundPaletteCount;
     palettes.push({

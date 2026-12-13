@@ -112,7 +112,7 @@ namespace WinASM65.Graphics.Assets
             if (check.Length("$.attributes", Attributes, AttributeColumns(system) * AttributeRows(system), "attributes"))
             {
                 for (int i = 0; i < Attributes.Count; i++)
-                    check.Range("$.attributes[" + i + "]", Attributes[i], 0, system.BackgroundPaletteCount - 1, "background palette");
+                    check.Range("$.attributes[" + i + "]", Attributes[i], 0, system.AttributeValueCount - 1, system.ColorModel == "cells" ? "cell colour" : "background palette");
             }
             return check.Diagnostics;
         }

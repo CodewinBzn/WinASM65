@@ -1,6 +1,6 @@
 import { PaletteAsset } from '../shared/assets.js';
 import { decodeTile, tileCount } from '../shared/chr.js';
-import { GraphicsSystem, colorsPerTile, greys, hex2, rgbOf } from '../shared/system.js';
+import { GraphicsSystem, TileMode, cellColours, colorsPerTile, currentMode, greys, hex2, inMode, rgbOf } from '../shared/system.js';
 import { el } from './common.js';
 
 export type Rgb = [number, number, number];
@@ -31,6 +31,27 @@ export class TileCache {
  */
 export function paletteColours(system: GraphicsSystem, palettes: PaletteAsset | undefined, index: number, universal = false): Rgb[] {
   const count = colorsPerTile(system);
+  const mode = currentMode(system);
+  if (mode?.colorSources) {
+    // Colour sources (C64): index is the cell's (or sprite's) colour; the
+    // multicolour bit is set so that the tile shows in the system's own mode.
+    // Transparent shows as a dark grey, for drawing.
+    // On a screen (universal) the index is the cell colour as stored: without the
+    // multicolour bit the cell is drawn in the other mode.
+    if (universal && mode.cellModeBit !== undefined && !(index & mode.cellModeBit) && mode.otherwise) {
+      const other = system.tileModes?.find(m => m.name === mode.otherwise);
+      if (other) return sourceColours(system, other, index, palettes).map(c => c ?? TRANSPARENT);
+    }
+    return sourceColours(system, mode, universal ? index : index | (mode.cellModeBit ?? 0), palettes).map(c => c ?? TRANSPARENT);
+  }
+  if (cellColours(system)) {
+    // The C64: colour 0 is the background register, 1 and 2 the multicolour
+    // ones (2 bits per pixel), the last the cell's own colour (index).
+    const colours: Rgb[] = [];
+    for (let c = 0; c < count - 1; c++) colours.push(masterRgb(system, palettes?.palettes?.[c]?.colors?.[0] ?? 0));
+    colours.push(masterRgb(system, count > 2 ? index & 7 : index));
+    return colours;
+  }
   if (!palettes) {
     return greys(count).map(rgbOf);
   }
@@ -42,6 +63,52 @@ export function paletteColours(system: GraphicsSystem, palettes: PaletteAsset | 
     colours[0] = masterRgb(system, palettes.palettes?.[0]?.colors?.[0] ?? 0x0f);
   }
   return colours;
+}
+
+/** What a transparent colour index is drawn as where something must be (the tile editor). */
+const TRANSPARENT: Rgb = [72, 72, 80];
+
+/**
+ * The colours of a mode's colour sources for a cell colour: undefined for
+ * transparent, `register:N` entry N of the palette file (black without one),
+ * `cell` the cell colour under the mode's mask. As DescribedGraphicsSystem.SourceColours.
+ */
+export function sourceColours(system: GraphicsSystem, mode: TileMode, cell: number, palettes: PaletteAsset | undefined): (Rgb | undefined)[] {
+  return (mode.colorSources ?? []).map(source => {
+    if (source === 'transparent') return undefined;
+    if (source === 'cell') return masterRgb(system, cell & (mode.cellMask ?? 0xff));
+    const register = /^register:(\d+)$/.exec(source);
+    return masterRgb(system, register ? palettes?.palettes?.[Number(register[1])]?.colors?.[0] ?? 0 : 0);
+  });
+}
+
+/**
+ * One background cell at (x, y): its tile in the colours of its attribute,
+ * `cellWidth` pixels wide. On a machine with colour sources the attribute is
+ * the cell colour, which may switch the cell to another mode (a C64 hires cell
+ * on a multicolour screen); wide pixels are drawn wide. Otherwise `colours`.
+ */
+export function drawCell(image: ImageData, system: GraphicsSystem, data: ArrayLike<number> | undefined, tile: number, attribute: number,
+  palettes: PaletteAsset | undefined, x: number, y: number, colours: Rgb[]): void {
+  const mode = currentMode(system);
+  if (!mode?.colorSources) {
+    const pixels = data ? decodeTile(system, data, tile) : new Uint8Array(system.tileWidth * system.tileHeight);
+    drawPixels(image, pixels, system.tileWidth, system.tileHeight, x, y, colours);
+    return;
+  }
+  let drawn = mode;
+  if (mode.cellModeBit !== undefined && !(attribute & mode.cellModeBit) && mode.otherwise) {
+    drawn = system.tileModes?.find(m => m.name === mode.otherwise) ?? mode;
+  }
+  const view = inMode(system, drawn);
+  const pixels = data ? decodeTile(view, data, tile) : new Uint8Array(drawn.width * drawn.height);
+  const wide = Math.max(1, drawn.pixelAspect);
+  const widened = wide === 1 ? pixels : new Uint8Array(pixels.length * wide);
+  if (wide > 1) {
+    for (let i = 0; i < pixels.length; i++) for (let k = 0; k < wide; k++) widened[i * wide + k] = pixels[i];
+  }
+  const resolved = sourceColours(system, drawn, attribute, palettes) as Rgb[];
+  drawPixels(image, widened, drawn.width * wide, drawn.height, x, y, resolved);
 }
 
 export function masterRgb(system: GraphicsSystem, index: number): Rgb {
@@ -101,6 +168,8 @@ export class ZoomCanvas {
   private source = document.createElement('canvas');
   image: ImageData;
   zoom = 1;
+  /** Width of a picture pixel in screen pixels: 2 for wide C64 multicolour pixels. */
+  aspect = 1;
 
   constructor(public width: number, public height: number, private readonly overlay?: (ctx: CanvasRenderingContext2D, zoom: number) => void) {
     this.image = new ImageData(Math.max(1, width), Math.max(1, height));
@@ -120,7 +189,7 @@ export class ZoomCanvas {
     this.zoom = zoom;
     this.canvas.width = this.width * zoom;
     this.canvas.height = this.height * zoom;
-    this.canvas.style.width = this.width * zoom + 'px';
+    this.canvas.style.width = this.width * zoom * this.aspect + 'px';
     this.canvas.style.height = this.height * zoom + 'px';
   }
 
@@ -231,6 +300,7 @@ export class TileSheet {
 
   constructor(private readonly system: GraphicsSystem, zoom: number) {
     this.surface = new ZoomCanvas(TileSheet.COLUMNS * system.tileWidth, system.tileHeight, (ctx, z) => this.drawOverlay(ctx, z));
+    this.surface.setZoom(this.surface.zoom);
     this.surface.setZoom(zoom);
     this.surface.frame.classList.add('checker');
   }
