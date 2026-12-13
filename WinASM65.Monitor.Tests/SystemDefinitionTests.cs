@@ -54,14 +54,39 @@ namespace WinASM65.Monitor.Tests
         [TestMethod]
         public void AnyOtherSystemIsAGeneric6502ThatKeepsItsId()
         {
-            SystemDefinition c64 = SystemRegistry.For("c64");
-            Assert.IsInstanceOfType(c64, typeof(Generic6502System));
-            Assert.AreEqual("c64", c64.SystemId);
-            Assert.AreEqual(0, c64.MemorySpaces.Count, "no video memory is invented");
-            Assert.AreEqual(BootKind.LoadAndRun, c64.Boot);
-            Assert.AreEqual(0x10000, c64.AddressSpace.Single().Length);
+            SystemDefinition vic20 = SystemRegistry.For("vic20");
+            Assert.IsInstanceOfType(vic20, typeof(Generic6502System));
+            Assert.AreEqual("vic20", vic20.SystemId);
+            Assert.AreEqual(0, vic20.MemorySpaces.Count, "no video memory is invented");
+            Assert.AreEqual(BootKind.LoadAndRun, vic20.Boot);
+            Assert.AreEqual(0x10000, vic20.AddressSpace.Single().Length);
             Assert.IsNull(SystemRegistry.For(null));
             Assert.IsNull(SystemRegistry.For("raw"), "a project that names no system says nothing about the machine");
+        }
+
+        [TestMethod]
+        public void TheC64AndTheAppleIIHaveDefinitionsOfTheirOwn()
+        {
+            SystemDefinition c64 = SystemRegistry.For("C64");
+            Assert.IsInstanceOfType(c64, typeof(C64System));
+            Assert.AreEqual("6510", c64.Cpu.Variant);
+            Assert.AreEqual(BootKind.LoadAndRun, c64.Boot);
+            Assert.AreEqual(16, c64.MasterPalette.Count);
+            Assert.AreEqual(0, c64.ImageHeaderLength(new byte[] { 0x01, 0x08, 0xEA }), "the build image has no PRG address bytes");
+            Assert.AreEqual(0x10000, c64.AddressSpace.Sum(r => r.Length), "the regions cover the 64 KB");
+            Assert.IsTrue(c64.Views.Any(v => v.Name == "Colour RAM" && v.Start == 0xD800));
+            Assert.AreEqual(40, c64.NameTables.Single().WidthInTiles);
+
+            SystemDefinition apple = SystemRegistry.For("apple2");
+            Assert.IsInstanceOfType(apple, typeof(Apple2System));
+            Assert.AreEqual("6502", apple.Cpu.Variant);
+            Assert.AreEqual(0x10000, apple.AddressSpace.Sum(r => r.Length));
+            Assert.IsTrue(apple.Views.Any(v => v.Name == "Hi-res page 1" && v.Start == 0x2000 && v.Length == 0x2000));
+            Assert.AreEqual(0, apple.MasterPalette.Count, "fixed colours, no palette registers");
+            SystemDefinition enhanced = SystemRegistry.For("apple2e");
+            Assert.AreEqual("apple2e", enhanced.SystemId);
+            Assert.AreEqual("65C02", enhanced.Cpu.Variant);
+            Assert.IsTrue(SystemRegistry.DefinedIds.Contains("c64"));
         }
 
         [TestMethod]

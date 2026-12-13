@@ -10,6 +10,9 @@ namespace WinASM65.Systems
     public static class SystemRegistry
     {
         private static readonly SystemDefinition Nes = new NesSystem();
+        private static readonly SystemDefinition C64 = new C64System();
+        private static readonly SystemDefinition Apple2 = new Apple2System();
+        private static readonly SystemDefinition Apple2e = Apple2System.Enhanced;
 
         // Every id of the target catalogue that has a definition of its own.
         private static readonly Dictionary<string, SystemDefinition> Known =
@@ -17,6 +20,9 @@ namespace WinASM65.Systems
             {
                 { "nes", Nes },
                 { "famicom", Nes },
+                { "c64", C64 },
+                { "apple2", Apple2 },
+                { "apple2e", Apple2e },
             };
 
         // Systems without a definition yet whose programs are cartridges, started
