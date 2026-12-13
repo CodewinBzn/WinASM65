@@ -25,7 +25,7 @@ namespace WinASM65.Monitor
         /// <summary>True when the emulator is started with a bridge the monitor can connect to.</summary>
         public bool UsesBridge
         {
-            get { return !string.IsNullOrEmpty(_emulator.Bridge) || EmulatorAdapters.For(_emulator).BuiltInBridge != null; }
+            get { return !string.IsNullOrEmpty(_emulator.Bridge) || EmulatorAdapters.For(_emulator).Protocol != null; }
         }
 
         /// <summary>The emulator this launcher starts.</summary>

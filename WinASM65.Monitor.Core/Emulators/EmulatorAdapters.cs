@@ -34,6 +34,13 @@ namespace WinASM65.Monitor.Emulators
 
         /// <summary>Fills in the command line that loads <paramref name="rom"/> with the bridge <paramref name="script"/>.</summary>
         void AddArguments(ProcessStartInfo start, EmulatorConfiguration emulator, string rom, string script, int port);
+
+        /// <summary>
+        /// How the debugger talks to it: "bridge" (a script in the emulator, the
+        /// bridge contract), "vice" (VICE's binary monitor), or null when the
+        /// emulator is only started.
+        /// </summary>
+        string Protocol { get { return BuiltInBridge != null ? "bridge" : null; } }
     }
 
     /// <summary>The adapters this build knows, by name.</summary>
@@ -159,13 +166,18 @@ namespace WinASM65.Monitor.Emulators
         }
     }
 
-    /// <summary>VICE (x64sc): loads and starts the built program with -autostart; no bridge.</summary>
+    /// <summary>
+    /// VICE (x64sc): loads and starts the built program with -autostart, its
+    /// binary monitor open on the debugger's port; no script, the debugger
+    /// speaks VICE's protocol (<see cref="ViceBackend"/>).
+    /// </summary>
     public sealed class ViceAdapter : IEmulatorAdapter
     {
         public string Name { get { return EmulatorAdapters.Vice; } }
         public string DisplayName { get { return "VICE"; } }
         public string BuiltInBridge { get { return null; } }
-        public string EarlyExitHint { get { return null; } }
+        public string EarlyExitHint { get { return "VICE 3.5 or later is needed for its binary monitor."; } }
+        public string Protocol { get { return ViceBackend.Protocol; } }
 
         public bool Prepare(EmulatorConfiguration emulator, TextWriter log)
         {
@@ -179,6 +191,9 @@ namespace WinASM65.Monitor.Emulators
                 new CustomEmulatorAdapter(Name).AddArguments(start, emulator, rom, script, port);
                 return;
             }
+            start.ArgumentList.Add("-binarymonitor");
+            start.ArgumentList.Add("-binarymonitoraddress");
+            start.ArgumentList.Add("ip4://127.0.0.1:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture));
             start.ArgumentList.Add("-autostart");
             start.ArgumentList.Add(rom);
         }

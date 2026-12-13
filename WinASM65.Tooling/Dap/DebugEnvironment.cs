@@ -36,6 +36,9 @@ namespace WinASM65.Tooling.Dap
         IEmulatorProcess Launch(EmulatorConfiguration emulator, string romPath, int port, TextWriter log);
 
         IMemoryBackend Connect(int port, int timeoutMs);
+
+        /// <summary>Connects with the emulator's protocol ("bridge" or "vice", see IEmulatorAdapter.Protocol).</summary>
+        IMemoryBackend Connect(int port, int timeoutMs, string protocol) { return Connect(port, timeoutMs); }
     }
 
     /// <summary>The real environment: the assembler, the configured emulator and a socket.</summary>
@@ -73,6 +76,13 @@ namespace WinASM65.Tooling.Dap
         {
             // No RAM polling: the adapter reads memory when VS Code asks for it.
             return BridgeConnector.Connect(port, timeoutMs, poll: false);
+        }
+
+        public IMemoryBackend Connect(int port, int timeoutMs, string protocol)
+        {
+            if (protocol == ViceBackend.Protocol)
+                return ViceBackend.Connect(port, timeoutMs);
+            return Connect(port, timeoutMs);
         }
 
         private sealed class EmulatorProcess : IEmulatorProcess

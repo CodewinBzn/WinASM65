@@ -262,7 +262,7 @@ namespace WinASM65.Tooling.Dap
             }
             _launched = true;
 
-            IMemoryBackend backend = ConnectWhileAlive(port, timeout);
+            IMemoryBackend backend = ConnectWhileAlive(port, timeout, adapter.Protocol);
             if (backend == null)
             {
                 _emulator.Kill();
@@ -385,7 +385,9 @@ namespace WinASM65.Tooling.Dap
                 return;
             }
 
-            IMemoryBackend backend = _environment.Connect(port, Int(args, "connectTimeoutMs", BridgeConnector.DefaultTimeoutMs));
+            string attachTo = Str(args, "emulator");
+            string protocol = string.Equals(attachTo, EmulatorAdapters.Vice, StringComparison.OrdinalIgnoreCase) ? ViceBackend.Protocol : null;
+            IMemoryBackend backend = _environment.Connect(port, Int(args, "connectTimeoutMs", BridgeConnector.DefaultTimeoutMs), protocol);
             if (!Adopt(request, backend, config))
                 return;
 
@@ -395,7 +397,7 @@ namespace WinASM65.Tooling.Dap
         }
 
         /// <summary>Retries the connection while the emulator it waits for is still alive.</summary>
-        private IMemoryBackend ConnectWhileAlive(int port, int timeoutMs)
+        private IMemoryBackend ConnectWhileAlive(int port, int timeoutMs, string protocol)
         {
             DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
             while (DateTime.UtcNow < deadline)
@@ -404,7 +406,7 @@ namespace WinASM65.Tooling.Dap
                     return null;
                 try
                 {
-                    return _environment.Connect(port, 1000);
+                    return _environment.Connect(port, 1000, protocol);
                 }
                 catch (MonitorException) { }
                 catch (System.Net.Sockets.SocketException) { }

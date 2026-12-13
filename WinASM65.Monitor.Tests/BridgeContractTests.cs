@@ -181,7 +181,8 @@ namespace WinASM65.Monitor.Tests
             CollectionAssert.AreEqual(new[] { "-d1", "game.dsk" }, apple.ArgumentList.ToArray());
             ProcessStartInfo vice = new ProcessStartInfo("x64sc.exe");
             new ViceAdapter().AddArguments(vice, EmulatorConfiguration.Of("x64sc.exe", "vice"), "game.prg", null, 1);
-            CollectionAssert.AreEqual(new[] { "-autostart", "game.prg" }, vice.ArgumentList.ToArray());
+            CollectionAssert.AreEqual(new[] { "-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:1", "-autostart", "game.prg" }, vice.ArgumentList.ToArray());
+            Assert.AreEqual(ViceBackend.Protocol, new ViceAdapter().Protocol);
             Assert.IsNull(new AppleWinAdapter().BuiltInBridge);
         }
 
