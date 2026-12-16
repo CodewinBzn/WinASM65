@@ -80,6 +80,13 @@ namespace WinASM65.Systems
         public virtual string ProgramMemoryName { get { return "ROM"; } }
 
         /// <summary>
+        /// Where the console assembles and calls a snippet: RAM the machine leaves
+        /// free, or null when every byte may belong to the program (the NES) and the
+        /// user names one with .at.
+        /// </summary>
+        public virtual int? ScratchAddress { get { return null; } }
+
+        /// <summary>
         /// Bytes at the start of an image that are not program: a file header, a
         /// trainer. A source line's place in the program is its place in the image
         /// minus this.

@@ -36,8 +36,19 @@ namespace WinASM65.Tooling.Dap
         private static readonly HashSet<string> MonitorVerbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "HELP", "?", "PING", "READ", "WRITE", "DISASM", "PAUSE", "RESUME", "STEP", "RESET", "BREAK",
-            "STATE", "ASSEMBLE", "BUILD", "ROM", "LOAD", "UNITS", "CPU"
+            "STATE", "ASSEMBLE", "BUILD", "ROM", "LOAD", "UNITS", "CPU", "ASM", "CALL", "PATCH", "UNPATCH", "AT"
         };
+
+        /// <summary>The console commands that run the machine behind the debugger's back.</summary>
+        private static readonly HashSet<string> ConsoleVerbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ASM", "CALL", "PATCH", "UNPATCH"
+        };
+
+        /// <summary>Set while the console runs code: the stops and resumes it causes are not the program's.</summary>
+        private bool _consoleBusy;
+        private string _config;
+        private int? _replAddress;
 
         private readonly IDebugEnvironment _environment;
         private readonly Action<JsonObject> _send;
@@ -174,6 +185,7 @@ namespace WinASM65.Tooling.Dap
                     case "winasm65.system": DescribeSystem(request); break;
                     case "winasm65.memory.read": ReadSpace(request, args); break;
                     case "winasm65.memory.write": WriteSpace(request, args); break;
+                    case "winasm65.hotReload": HotReload(request); break;
                     case "terminate": Terminate(request); break;
                     case "disconnect": Disconnect(request, args); break;
                     default:
@@ -211,6 +223,8 @@ namespace WinASM65.Tooling.Dap
         private void Launch(JsonObject request, JsonObject args)
         {
             string config = ConfigPath(args);
+            _config = config;
+            _replAddress = ReplAddress(args);
             if (config == null)
             {
                 Fail(request, "launch needs \"config\": the project's config.json");
@@ -320,30 +334,10 @@ namespace WinASM65.Tooling.Dap
             SimulatorBackend simulator = new SimulatorBackend(options);
 
             int loaded = 0;
-            foreach (ProjectUnitResult unit in build.Units)
+            foreach ((int address, byte[] part) in LoadedParts(build))
             {
-                ImagePlacement placement = null;
-                if (!string.IsNullOrEmpty(unit.ObjectFile))
-                {
-                    string objectFile = SourceMap.Normalize(unit.ObjectFile);
-                    placement = build.Placements.FirstOrDefault(p => string.Equals(SourceMap.Normalize(p.FileName), objectFile, StringComparison.OrdinalIgnoreCase));
-                }
-                if (placement == null || unit.Origins == null || unit.Origins.Count == 0)
-                    continue; // a unit with no .org (a file header) has no address to go to
-                List<WinASM65.Output.EmitterOrigin> origins = unit.Origins.OrderBy(o => o.BufferOffset).ToList();
-                for (int i = 0; i < origins.Count; i++)
-                {
-                    int start = origins[i].BufferOffset;
-                    int end = i + 1 < origins.Count ? origins[i + 1].BufferOffset : unit.EmittedLength;
-                    int length = Math.Min(end - start, build.Image.Length - (placement.Offset + start));
-                    length = Math.Min(length, 0x10000 - origins[i].Address);
-                    if (length <= 0)
-                        continue;
-                    byte[] part = new byte[length];
-                    Array.Copy(build.Image, placement.Offset + start, part, 0, length);
-                    simulator.Load(origins[i].Address, part);
-                    loaded += length;
-                }
+                simulator.Load(address, part);
+                loaded += part.Length;
             }
 
             string entry = Str(args, "entry");
@@ -396,6 +390,8 @@ namespace WinASM65.Tooling.Dap
         {
             int port = Int(args, "port", BridgeConnector.DefaultPort);
             string config = ConfigPath(args);
+            _config = config;
+            _replAddress = ReplAddress(args);
             if (config != null && BuildProject(config, false) == null)
             {
                 Fail(request, "the build failed; see the debug console");
@@ -454,8 +450,10 @@ namespace WinASM65.Tooling.Dap
 
             _monitor = new MonitorSession(backend, CpuOf(_build),
                 config != null ? Path.GetDirectoryName(config) : Directory.GetCurrentDirectory());
-            events.Stopped += stop => Post(() => OnStopped(stop));
-            events.Resumed += () => Post(OnResumed);
+            _monitor.Snippets.Symbols = new Dictionary<string, long>(_map.Symbols.ToDictionary(p => p.Key, p => p.Value), StringComparer.OrdinalIgnoreCase);
+            _monitor.Snippets.Scratch = _replAddress ?? (_system as SystemDefinition)?.ScratchAddress;
+            events.Stopped += stop => Post(() => { if (!_consoleBusy) OnStopped(stop); });
+            events.Resumed += () => Post(() => { if (!_consoleBusy) OnResumed(); });
             _watchdog = new Timer(_ => Post(() =>
             {
                 if (_backend != null && !_backend.IsConnected)
@@ -679,6 +677,156 @@ namespace WinASM65.Tooling.Dap
             }
             _userAddresses[address] = count + 1;
             return true;
+        }
+
+        private static int? ReplAddress(JsonObject args)
+        {
+            string text = Str(args, "replAddress");
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                int number = Int(args, "replAddress", -1);
+                return number >= 0 ? number : (int?)null;
+            }
+            int address;
+            return WinASM65.Monitor.Protocol.MonitorProtocol.TryParseAddress(text.Trim(), out address) ? address : (int?)null;
+        }
+
+        // ---------------------------------------------------------- hot reload
+
+        /// <summary>The bytes a build puts in memory: every unit's parts at the addresses it was assembled for.</summary>
+        internal static List<(int Address, byte[] Bytes)> LoadedParts(ProjectBuildResult build)
+        {
+            List<(int, byte[])> parts = new List<(int, byte[])>();
+            foreach (ProjectUnitResult unit in build.Units)
+            {
+                ImagePlacement placement = null;
+                if (!string.IsNullOrEmpty(unit.ObjectFile))
+                {
+                    string objectFile = SourceMap.Normalize(unit.ObjectFile);
+                    placement = build.Placements.FirstOrDefault(p => string.Equals(SourceMap.Normalize(p.FileName), objectFile, StringComparison.OrdinalIgnoreCase));
+                }
+                if (placement == null || unit.Origins == null || unit.Origins.Count == 0)
+                    continue; // a unit with no .org (a file header) has no address to go to
+                List<WinASM65.Output.EmitterOrigin> origins = unit.Origins.OrderBy(o => o.BufferOffset).ToList();
+                for (int i = 0; i < origins.Count; i++)
+                {
+                    int start = origins[i].BufferOffset;
+                    int end = i + 1 < origins.Count ? origins[i + 1].BufferOffset : unit.EmittedLength;
+                    int length = Math.Min(end - start, build.Image.Length - (placement.Offset + start));
+                    length = Math.Min(length, 0x10000 - origins[i].Address);
+                    if (length <= 0)
+                        continue;
+                    byte[] part = new byte[length];
+                    Array.Copy(build.Image, placement.Offset + start, part, 0, length);
+                    parts.Add((origins[i].Address, part));
+                }
+            }
+            return parts;
+        }
+
+        /// <summary>
+        /// Rebuilds the project and writes into the running machine only the bytes
+        /// that changed; the source map, the labels and the breakpoints follow.
+        /// </summary>
+        private void HotReload(JsonObject request)
+        {
+            if (_config == null || _build == null || _backend == null)
+            {
+                Fail(request, "hot reload needs a session launched or attached with \"config\"");
+                return;
+            }
+            Dictionary<int, byte> before = new Dictionary<int, byte>();
+            foreach ((int address, byte[] bytes) in LoadedParts(_build))
+                for (int i = 0; i < bytes.Length; i++)
+                    before[address + i] = bytes[i];
+            ProjectBuildResult previous = _build;
+            SourceMap previousMap = _map;
+            ProjectBuildResult build = BuildProject(_config, false);
+            if (build == null)
+            {
+                _build = previous;
+                _map = previousMap;
+                Fail(request, "the build failed; the machine runs the previous code");
+                return;
+            }
+            _map = SourceMapBuilder.Build(build, _system);
+
+            List<(int Address, byte[] Bytes)> changes = new List<(int, byte[])>();
+            List<byte> run = new List<byte>();
+            int runStart = -1, changed = 0;
+            List<(int Address, byte Value)> after = new List<(int, byte)>();
+            foreach ((int address, byte[] bytes) in LoadedParts(build))
+                for (int i = 0; i < bytes.Length; i++)
+                    after.Add((address + i, bytes[i]));
+            foreach ((int address, byte value) in after.OrderBy(a => a.Address))
+            {
+                byte old;
+                bool differs = !before.TryGetValue(address, out old) || old != value;
+                if (differs && runStart >= 0 && address == runStart + run.Count)
+                    run.Add(value);
+                else
+                {
+                    if (run.Count > 0)
+                        changes.Add((runStart, run.ToArray()));
+                    run = new List<byte>();
+                    runStart = -1;
+                    if (differs)
+                    {
+                        runStart = address;
+                        run.Add(value);
+                    }
+                }
+                if (differs)
+                    changed++;
+            }
+            if (run.Count > 0)
+                changes.Add((runStart, run.ToArray()));
+
+            _consoleBusy = true;
+            try
+            {
+                _monitor.Snippets.WriteCode(changes);
+            }
+            catch (MonitorException ex)
+            {
+                Fail(request, "could not write the new code: " + ex.Message);
+                return;
+            }
+            finally
+            {
+                Post(() => _consoleBusy = false);
+            }
+            _monitor.Snippets.Symbols = new Dictionary<string, long>(_map.Symbols.ToDictionary(p => p.Key, p => p.Value), StringComparer.OrdinalIgnoreCase);
+            RemapBreakpoints();
+
+            bool moved = previous.Units.Sum(u => u.EmittedLength) != build.Units.Sum(u => u.EmittedLength);
+            string summary = changed == 0 ? "hot reload: nothing changed in memory"
+                : "hot reload: " + changed + " byte(s) written in " + changes.Count + " block(s)"
+                    + (moved ? "; code moved: return addresses on the stack may point into old code" : "");
+            Output(summary + "\n", "console");
+            SendEvent("invalidated", new JsonObject { ["areas"] = new JsonArray("variables") });
+            Respond(request, new JsonObject { ["changed"] = changed, ["blocks"] = changes.Count, ["moved"] = moved });
+        }
+
+        /// <summary>Puts every breakpoint of the sources back at the address its line has now.</summary>
+        private void RemapBreakpoints()
+        {
+            foreach (KeyValuePair<string, List<UserBreakpoint>> source in _bySource.ToList())
+            {
+                foreach (UserBreakpoint breakpoint in source.Value)
+                {
+                    foreach (MappedLine target in breakpoint.Targets)
+                        ReleaseUserAddress(target.Address);
+                    breakpoint.Targets.Clear();
+                    int emitting;
+                    if (_map.TryNearestEmittingLine(source.Key, breakpoint.Line, out emitting))
+                    {
+                        breakpoint.Targets.AddRange(_map.AtLine(source.Key, emitting));
+                        foreach (MappedLine target in breakpoint.Targets)
+                            TryHoldUserAddress(target.Address, out string refusal);
+                    }
+                }
+            }
         }
 
         private void ReleaseUserAddress(int address)
@@ -1063,7 +1211,29 @@ namespace WinASM65.Tooling.Dap
             if (context == "repl")
             {
                 string line = expression.StartsWith(">", StringComparison.Ordinal) ? expression.Substring(1).Trim() : expression;
-                string verb = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+                if (line.StartsWith(".at ", StringComparison.OrdinalIgnoreCase))
+                    line = "AT " + line.Substring(4).Trim();
+                string verb = line.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+                bool code = _monitor != null && !MonitorVerbs.Contains(verb) && _monitor.Snippets.LooksLikeCode(line);
+                if (_monitor != null && (code || ConsoleVerbs.Contains(verb)))
+                {
+                    // Code typed in the console: run it as a subroutine (or patch, or
+                    // call), and keep the stops it causes away from VS Code.
+                    _consoleBusy = true;
+                    IReadOnlyList<string> console;
+                    try
+                    {
+                        console = code ? _monitor.Execute("ASM " + line.Replace("\r\n", "\n").Replace("\n", "|")) : _monitor.Execute(line);
+                    }
+                    finally
+                    {
+                        // After the events the run queued: they are dropped, then the flag goes.
+                        Post(() => _consoleBusy = false);
+                    }
+                    SendEvent("invalidated", new JsonObject { ["areas"] = new JsonArray("variables") });
+                    Respond(request, new JsonObject { ["result"] = string.Join("\n", console), ["variablesReference"] = 0 });
+                    return;
+                }
                 if (expression.StartsWith(">", StringComparison.Ordinal) || MonitorVerbs.Contains(verb))
                 {
                     if (verb.Equals("RESUME", StringComparison.OrdinalIgnoreCase) || verb.Equals("STEP", StringComparison.OrdinalIgnoreCase)

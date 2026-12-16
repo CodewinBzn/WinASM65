@@ -207,6 +207,19 @@ export function activate(context: vscode.ExtensionContext): { listing: ListingCo
   context.subscriptions.push(listing, new MemoryPanel(context));
   registerMcpServer(context, () => resolveTooling(context), log);
   context.subscriptions.push(new RoutineTests(() => resolveTooling(context), log));
+  // Hot reload: saving a source while a session runs writes the changed code into the machine.
+  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(document => {
+    const session = vscode.debug.activeDebugSession;
+    if (!session || session.type !== DEBUG_TYPE || session.configuration.hotReload === false) {
+      return;
+    }
+    if (!/\.(asm|s|inc|a65)$/i.test(document.fileName)) {
+      return;
+    }
+    session.customRequest('winasm65.hotReload').then(
+      undefined,
+      (error: unknown) => log.warn('hot reload: ' + (error instanceof Error ? error.message : String(error))));
+  }));
   return { listing };
 }
 

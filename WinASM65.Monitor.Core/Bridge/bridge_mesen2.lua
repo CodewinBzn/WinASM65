@@ -67,7 +67,7 @@ local VERSION = "2.1.1"
 -- spaces named in READ and WRITE as SPACE:address.
 local PROTOCOL = 2
 local SYSTEM = "nes"
-local CAPABILITIES = "memory,cpu,pause,resume,reset,step,break,watchread,watchwrite,state,status"
+local CAPABILITIES = "memory,cpu,pause,resume,reset,step,break,watchread,watchwrite,state,status,setcpu"
 
 local DEFAULT_PORT = 45678
 
@@ -683,6 +683,24 @@ local function dispatch(line)
   end
 
   if command == "CPU" then
+    if #tokens >= 2 and tokens[2]:upper() == "SET" then
+      -- CPU SET pc=$xxxx a=xx x=xx y=xx sp=xx ps=xx: the registers named, in hex.
+      local state = emu.getState()
+      if type(state) ~= "table" or state["cpu.pc"] == nil then
+        return fail("the emulator returned no cpu state")
+      end
+      local changes = {}
+      for i = 3, #tokens do
+        local key, value = tokens[i]:match("^(%a+)=%$?(%x+)$")
+        local field = key and ({ pc = "cpu.pc", a = "cpu.a", x = "cpu.x", y = "cpu.y", sp = "cpu.sp", ps = "cpu.ps" })[key:lower()]
+        if field == nil then return fail("CPU SET expects pc=, a=, x=, y=, sp=, ps=: " .. tokens[i]) end
+        changes[field] = tonumber(value, 16)
+      end
+      for field, value in pairs(changes) do state[field] = value end
+      local ok, message = pcall(function() emu.setState(state) end)
+      if not ok then return fail("registers refused by the emulator: " .. tostring(message)) end
+      return "OK"
+    end
     return cpu_line()
   end
 

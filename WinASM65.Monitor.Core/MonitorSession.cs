@@ -54,7 +54,11 @@ namespace WinASM65.Monitor
             // prompt and F5 in the shell have to name the same project, and a relative
             // name only means something relative to something.
             _projects = new ProjectBuilder(assemblerDirectory);
+            Snippets = new WinASM65.Monitor.Snippets.SnippetRunner(backend, cpu, null);
         }
+
+        /// <summary>The console's engine: ASM, CALL, PATCH, UNPATCH and AT.</summary>
+        public WinASM65.Monitor.Snippets.SnippetRunner Snippets { get; private set; }
 
         public IMemoryBackend Backend
         {
@@ -233,6 +237,22 @@ namespace WinASM65.Monitor
                     case "CONNECT":
                         output.AddRange(Connect(parts));
                         break;
+                    case "ASM":
+                        output.AddRange(Console(Snippets.Run(Rest(line, 1, "ASM <code>, instructions separated by |"))));
+                        break;
+                    case "CALL":
+                        output.AddRange(Console(Snippets.Call(Resolve(parts, 1, "CALL <address|label>"))));
+                        break;
+                    case "PATCH":
+                        output.AddRange(Console(Snippets.Patch(Resolve(parts, 1, "PATCH <address|label> <code>"), Rest(line, 2, "PATCH <address|label> <code>"))));
+                        break;
+                    case "UNPATCH":
+                        output.AddRange(Console(Snippets.Unpatch(parts.Length > 1 ? Resolve(parts, 1, "UNPATCH [address|label]") : (int?)null)));
+                        break;
+                    case "AT":
+                        Snippets.Scratch = Resolve(parts, 1, "AT <address>");
+                        output.Add(MonitorProtocol.OkPrefix + " snippets go to $" + Snippets.Scratch.Value.ToString("X4"));
+                        break;
                     case "EMULATOR":
                         output.AddRange(Emulator(parts));
                         break;
@@ -281,6 +301,11 @@ namespace WinASM65.Monitor
                 "HELP                          this list",
                 "QUIT                          leave the monitor",
                 "CONNECT                       reconnect to the bridge",
+                "ASM <code>                    assemble and run as a subroutine (| separates lines)",
+                "CALL <addr|label>             run a routine of the program until it returns",
+                "PATCH <addr|label> <code>     assemble over the program (NOPs fill a cut instruction)",
+                "UNPATCH [addr|label]          put back the bytes a patch replaced",
+                "AT <addr>                     where snippets are assembled",
                 "EMULATOR START               launch the emulator",
             };
         }
@@ -436,6 +461,41 @@ private IReadOnlyList<string> Cpu()
         private static IReadOnlyList<string> Ok(string line)
         {
             return new List<string> { line };
+        }
+
+        /// <summary>The console's answer: OK or ERR on the first line, as every command.</summary>
+        private static IReadOnlyList<string> Console(WinASM65.Monitor.Snippets.SnippetResult result)
+        {
+            List<string> lines = new List<string>();
+            for (int i = 0; i < result.Lines.Count; i++)
+                lines.Add(i == 0 ? (result.Success ? MonitorProtocol.OkPrefix : MonitorProtocol.ErrPrefix) + " " + result.Lines[i] : "   " + result.Lines[i]);
+            return lines;
+        }
+
+        /// <summary>The command line after its first <paramref name="words"/> words; | becomes a new line.</summary>
+        private static string Rest(string line, int words, string usage)
+        {
+            string rest = line;
+            for (int i = 0; i < words; i++)
+            {
+                rest = rest.TrimStart();
+                int space = rest.IndexOfAny(new[] { ' ', '\t' });
+                rest = space < 0 ? "" : rest.Substring(space);
+            }
+            rest = rest.Trim();
+            if (rest.Length == 0)
+                throw new MonitorException("usage: " + usage);
+            return rest.Replace("|", "\n");
+        }
+
+        /// <summary>An address: $hex, decimal, or a label of the program.</summary>
+        private int Resolve(string[] parts, int index, string usage)
+        {
+            Require(parts, index + 1, usage);
+            long value;
+            if (Snippets.Symbols.TryGetValue(parts[index], out value))
+                return (int)value;
+            return ParseAddress(parts, index, usage);
         }
 
         private static int ParseAddress(string[] parts, int index, string usage)

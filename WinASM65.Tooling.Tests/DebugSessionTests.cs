@@ -556,6 +556,46 @@ namespace WinASM65.Tooling.Tests
             }
         }
         [TestMethod]
+        public void TheConsoleRunsCodeAndHotReloadWritesWhatChanged()
+        {
+            using (Harness h = new Harness())
+            {
+                string source = h.Write("prog.asm", Program);
+                Assert.IsTrue((bool)h.Request("initialize")["success"]);
+                JsonObject launch = h.Request("launch", new JsonObject
+                {
+                    ["config"] = h.Project("prog.asm"),
+                    ["emulator"] = "simulator",
+                    ["entry"] = "RESET",
+                    ["replAddress"] = "$0300"
+                });
+                Assert.IsTrue((bool)launch["success"], (string)launch["message"]);
+                h.Event("initialized");
+                h.SetBreakpoints(source, 7);
+                Assert.IsTrue((bool)h.Request("configurationDone")["success"]);
+                h.Event("stopped");
+
+                JsonObject run = h.Request("evaluate", new JsonObject { ["expression"] = "ldy #9\njsr SUB\nsta $20", ["context"] = "repl" });
+                Assert.IsTrue((bool)run["success"], (string)run["message"]);
+                string result = (string)run["body"]["result"];
+                StringAssert.Contains(result, "Y=09");
+                StringAssert.Contains(result, "X=02", "SUB ran");
+                StringAssert.Contains(result, "$0020: 00 → 01", "A was 1 at the breakpoint");
+                Assert.IsTrue(h.NoEvent("stopped"), "the console's own stop is not shown");
+
+                JsonObject patch = h.Request("evaluate", new JsonObject { ["expression"] = "PATCH SUB ldx #$07", ["context"] = "repl" });
+                StringAssert.Contains((string)patch["body"]["result"], "OK patched $C00A");
+
+                // The source changes: SUB loads 3. Only those bytes go to the machine.
+                h.Write("prog.asm", Program.Replace("ldx #$02", "ldx #$03"));
+                JsonObject reload = h.Request("winasm65.hotReload");
+                Assert.IsTrue((bool)reload["success"], (string)reload["message"]);
+                Assert.AreEqual(1, (int)reload["body"]["changed"]);
+                JsonObject read = h.Request("evaluate", new JsonObject { ["expression"] = "READ $C00A 2", ["context"] = "repl" });
+                StringAssert.Contains((string)read["body"]["result"], "A203");
+            }
+        }
+        [TestMethod]
         public void TheSimulatorRunsTheProgramWithoutAnEmulator()
         {
             using (Harness h = new Harness())

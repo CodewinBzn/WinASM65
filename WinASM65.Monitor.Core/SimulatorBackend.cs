@@ -34,7 +34,7 @@ namespace WinASM65.Monitor
     /// periodic interrupts, fixed reads and read-only memory come from
     /// <see cref="SimulatorOptions"/>.
     /// </summary>
-    public sealed class SimulatorBackend : IMemoryBackend, IExecutionEvents, ICpuStateSource, IBreakpointRemoval
+    public sealed class SimulatorBackend : IMemoryBackend, IExecutionEvents, ICpuStateSource, ICpuStateTarget, IBreakpointRemoval
     {
         private const int Slice = 256;
 
@@ -250,6 +250,19 @@ namespace WinASM65.Monitor
         {
             lock (_gate)
                 return new CpuSnapshot(_cpu.PC, _cpu.A, _cpu.X, _cpu.Y, _cpu.SP, _cpu.Status, _cpu.Cycles);
+        }
+
+        public void WriteCpuState(CpuSnapshot state)
+        {
+            lock (_gate)
+            {
+                _cpu.PC = (ushort)state.Pc;
+                _cpu.A = (byte)state.A;
+                _cpu.X = (byte)state.X;
+                _cpu.Y = (byte)state.Y;
+                _cpu.SP = (byte)state.Sp;
+                _cpu.Status = (byte)state.Ps;
+            }
         }
 
         /// <summary>Cycles run since power on: what the debugger shows as time spent.</summary>

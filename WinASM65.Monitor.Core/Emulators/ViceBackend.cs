@@ -18,7 +18,7 @@ namespace WinASM65.Monitor.Emulators
     /// emulation (VICE enters its monitor) until <c>exit</c>: a read while the
     /// program runs is followed by an exit, and the stop it causes is not reported.
     /// </summary>
-    public sealed class ViceBackend : IMemoryBackend, IExecutionEvents, ICpuStateSource, IBreakpointRemoval
+    public sealed class ViceBackend : IMemoryBackend, IExecutionEvents, ICpuStateSource, ICpuStateTarget, IBreakpointRemoval
     {
         public const string Protocol = "vice";
 
@@ -32,6 +32,7 @@ namespace WinASM65.Monitor.Emulators
         internal const byte CheckpointSet = 0x12;
         internal const byte CheckpointDelete = 0x13;
         internal const byte RegistersGet = 0x31;
+        internal const byte RegistersSet = 0x32;
         internal const byte Dump = 0x41;
         internal const byte Undump = 0x42;
         internal const byte Jam = 0x61;
@@ -273,6 +274,30 @@ namespace WinASM65.Monitor.Emulators
                 return new CpuSnapshot(Register(values, "PC", 3), Register(values, "A", 0), Register(values, "X", 1),
                     Register(values, "Y", 2), Register(values, "SP", 4), Register(values, "FL", 5), int.MaxValue);
             });
+        }
+
+        public void WriteCpuState(CpuSnapshot state)
+        {
+            (string Name, int Fallback, int Value)[] registers =
+            {
+                ("PC", 3, state.Pc), ("A", 0, state.A), ("X", 1, state.X), ("Y", 2, state.Y), ("SP", 4, state.Sp), ("FL", 5, state.Ps)
+            };
+            byte[] body = new byte[3 + registers.Length * 4];
+            body[0] = 0; // main memory space
+            body[1] = (byte)registers.Length;
+            body[2] = 0;
+            for (int i = 0; i < registers.Length; i++)
+            {
+                int id;
+                if (!_registerIds.TryGetValue(registers[i].Name, out id))
+                    id = registers[i].Fallback;
+                int at = 3 + i * 4;
+                body[at] = 3; // item size: id, value
+                body[at + 1] = (byte)id;
+                body[at + 2] = (byte)registers[i].Value;
+                body[at + 3] = (byte)(registers[i].Value >> 8);
+            }
+            Quietly(() => Request(RegistersSet, body));
         }
 
         private int Register(Dictionary<int, int> values, string name, int fallbackId)

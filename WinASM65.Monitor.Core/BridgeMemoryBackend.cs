@@ -22,7 +22,7 @@ namespace WinASM65.Monitor
     /// backend that swallowed it would turn "this host has no emu.pause" into a
     /// generic failure, which is the one thing the protocol forbids.
     /// </summary>
-public sealed class BridgeMemoryBackend : IMemoryBackend, ICpuStateSource, IRomInfoSource, IRomTransferTarget, IExecutionAdapter, IReconnectable, IExecutionEvents, IBreakpointRemoval, IVideoMemory
+public sealed class BridgeMemoryBackend : IMemoryBackend, ICpuStateSource, ICpuStateTarget, IRomInfoSource, IRomTransferTarget, IExecutionAdapter, IReconnectable, IExecutionEvents, IBreakpointRemoval, IVideoMemory
     {
         private ProtocolClient _client;
         private readonly int _port;
@@ -72,6 +72,16 @@ public sealed class BridgeMemoryBackend : IMemoryBackend, ICpuStateSource, IRomI
 // Implemented as part of ICpuStateSource rather than IMemoryBackend: memory access
 // and processor state are different capabilities, and a backend able to do the
 // first is not thereby able to do the second.
+/// <summary>Writes the registers with the bridge's CPU SET (capability setcpu), the machine stopped.</summary>
+        public void WriteCpuState(CpuSnapshot state)
+        {
+            Require(ExecutionCapability.CpuWrite, "write the registers");
+            string response = _client.Send(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "CPU SET pc=${0:X4} a={1:X2} x={2:X2} y={3:X2} sp={4:X2} ps={5:X2}", state.Pc, state.A, state.X, state.Y, state.Sp, state.Ps));
+            if (!ProtocolClient.IsOk(response))
+                throw new MonitorException(ProtocolClient.ErrorOf(response));
+        }
+
 public CpuSnapshot ReadCpuState()
         {
             string response = _client.Send("CPU");

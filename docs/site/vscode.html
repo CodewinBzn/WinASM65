@@ -182,6 +182,25 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
     </table>
     </div>
 
+    <h2 id="console">Console: run and patch code live</h2>
+    <p>During a debug session, the <em>Debug Console</em> runs 6502 code in the machine at once. A line whose first word is an instruction, a label (<code>name:</code>) or a directive is assembled with the program's labels and run as a subroutine: the machine stops when it returns, the console shows the registers and the bytes the code stored, and the program goes on where it was (paused or running). Shift+Enter writes several lines.</p>
+    <pre><code>lda #$02
+sta $d021
+→ OK 5 byte(s) at $C006
+     A=02 X=00 Y=00 SP=F6 P=nv-bdizc
+     $D021: F6 → F2</code></pre>
+    <table>
+      <thead><tr><th>Command</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><code>CALL &lt;label|addr&gt;</code></td><td>Runs a routine of the program until it returns.</td></tr>
+        <tr><td><code>PATCH &lt;label|addr&gt; &lt;code&gt;</code></td><td>Assembles over the program, in place; an instruction it cuts is filled with NOPs. Before and after are disassembled. <code>|</code> separates instructions.</td></tr>
+        <tr><td><code>UNPATCH [label|addr]</code></td><td>Puts back the bytes of one patch, or of all.</td></tr>
+        <tr><td><code>.at &lt;addr&gt;</code></td><td>Where snippets are assembled (6 bytes of trampoline, then the code). C64 <code>$C000</code> and Apple II <code>$0300</code> by default; on the NES and the generic machine, name RAM the program leaves free, or set <code>"replAddress"</code> in launch.json.</td></tr>
+      </tbody>
+    </table>
+    <p>A snippet still running after 2 seconds is stopped and its registers are shown. <strong>Hot reload</strong>: saving a source while the session runs rebuilds the project and writes only the bytes that changed into the machine; breakpoints follow their lines (<code>"hotReload": false</code> in launch.json turns it off). If code moved, return addresses already on the stack may point into the old code. Running code needs a machine whose registers can be written: the simulator, VICE, and Mesen2 through its bridge (<code>CPU SET</code>); not MesenCE or AppleWin. Code in a cartridge's ROM cannot be patched.</p>
+    <p>The same commands (<code>ASM &lt;code&gt;</code>, <code>CALL</code>, <code>PATCH</code>, <code>UNPATCH</code>, <code>AT</code>) work in the <code>WinASM65.Monitor</code> shell.</p>
+
     <h2 id="tests">Routine tests</h2>
     <p>The Testing view lists every <code>.test "name"</code> and <code>.bench "name"</code> of the workspace's <code>*.test.asm</code> files. <code>RoutineTests</code> (<code>src/tests.ts</code>) finds them, and runs <code>WinASM65.Tooling --test &lt;file&gt; --json</code> for each file. The results appear as follows:</p>
     <ul>

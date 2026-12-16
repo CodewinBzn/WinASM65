@@ -91,6 +91,7 @@ namespace WinASM65.Monitor.Protocol
                     case "watchread": capabilities |= ExecutionCapability.WatchpointRead; break;
                     case "watchwrite": capabilities |= ExecutionCapability.WatchpointWrite; break;
                     case "state": capabilities |= ExecutionCapability.StateSaveLoad; break;
+                    case "setcpu": capabilities |= ExecutionCapability.CpuWrite; break;
                 }
             }
             return capabilities;

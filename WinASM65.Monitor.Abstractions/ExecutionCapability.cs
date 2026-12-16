@@ -144,6 +144,13 @@ namespace WinASM65.Monitor.Abstractions
         StateSaveLoad = 1 << 10,
 
         /// <summary>
+        /// The registers can be written while the machine is stopped (<c>CPU SET</c>):
+        /// what the console needs to call a snippet. Mesen2's bridge does it through
+        /// <c>emu.getState</c>/<c>emu.setState</c>. Not part of <see cref="FullControl"/>.
+        /// </summary>
+        CpuWrite = 1 << 11,
+
+        /// <summary>
         /// Memory and nothing else. The vocabulary for a host that can look at a
         /// machine but not drive it, which is MesenCE 2.2.1 and MAME 0.289 before
         /// their other bits are added.

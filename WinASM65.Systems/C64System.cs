@@ -62,6 +62,8 @@ namespace WinASM65.Systems
         public override BootKind Boot { get { return BootKind.LoadAndRun; } }
         public override IReadOnlyList<MemoryView> Views { get { return DefaultViews; } }
         public override IReadOnlyList<int> MasterPalette { get { return Palette; } }
+        public override int? ScratchAddress { get { return 0xC000; } }
+
         public override string ProgramMemoryName { get { return "program"; } }
     }
 }

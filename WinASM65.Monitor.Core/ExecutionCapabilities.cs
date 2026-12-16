@@ -325,6 +325,8 @@ namespace WinASM65.Monitor
                     return "MesenCE 2.2.1 has emu.getState and emu.setState; MAME 0.289 was not measured for it";
                 case ExecutionCapability.MemoryRead:
                     return "every measured backend reads its address space";
+                case ExecutionCapability.CpuWrite:
+                    return "its bridge does not offer CPU SET (setcpu)";
                 default:
                     return "no measurement backs this bit on the attached build";
             }

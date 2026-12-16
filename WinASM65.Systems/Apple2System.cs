@@ -61,6 +61,8 @@ namespace WinASM65.Systems
         public override IReadOnlyList<TileLayout> TileLayouts { get { return Tiles; } }
         public override BootKind Boot { get { return BootKind.LoadAndRun; } }
         public override IReadOnlyList<MemoryView> Views { get { return DefaultViews; } }
+        public override int? ScratchAddress { get { return 0x0300; } }
+
         public override string ProgramMemoryName { get { return "program"; } }
     }
 }

@@ -80,6 +80,16 @@ namespace WinASM65.Monitor
     /// one the mapper selects. Reporting it is what makes a raw memory view
     /// trustworthy.
     /// </summary>
+    /// <summary>
+    /// A machine whose registers can be written while it is stopped: what the
+    /// console needs to call a snippet (PC) and to put the program back after it.
+    /// </summary>
+    public interface ICpuStateTarget
+    {
+        /// <summary>Writes PC, A, X, Y, SP and P; the cycle count is ignored.</summary>
+        void WriteCpuState(CpuSnapshot state);
+    }
+
     public interface IRomInfoSource
     {
         string ReadRomInfo();
