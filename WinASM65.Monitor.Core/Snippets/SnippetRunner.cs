@@ -135,6 +135,7 @@ namespace WinASM65.Monitor.Snippets
                             return Fail("the machine did not pause");
                     }
 
+                    Settle(stopped);
                     CpuSnapshot before = state.ReadCpuState();
                     Dictionary<int, byte> old = stores.Distinct().ToDictionary(a => a, a => _backend.Read(a, 1)[0]);
 
@@ -159,7 +160,7 @@ namespace WinASM65.Monitor.Snippets
                         CpuSnapshot after = state.ReadCpuState();
                         if (!done)
                             lines.Add("still running after " + Timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture) + " s: stopped at $" + Hex4(after.Pc) + Name(after.Pc));
-                        else if (after.Pc != trap)
+                        else if (!AtTrap(after.Pc, trap))
                             lines.Add("stopped at $" + Hex4(after.Pc) + Name(after.Pc) + " before returning");
                         lines.Add(Registers(after));
                         foreach (KeyValuePair<int, byte> store in old.OrderBy(o => o.Key))
@@ -167,11 +168,12 @@ namespace WinASM65.Monitor.Snippets
                             byte now = _backend.Read(store.Key, 1)[0];
                             lines.Add("$" + Hex4(store.Key) + Name(store.Key) + ": " + store.Value.ToString("X2") + (now == store.Value ? " (unchanged)" : " → " + now.ToString("X2")));
                         }
-                        return new SnippetResult(done && after.Pc == trap, lines);
+                        return new SnippetResult(done && AtTrap(after.Pc, trap), lines);
                     }
                     finally
                     {
                         removal.RemoveBreakpoint(trap, BreakpointKind.Exec);
+                        Settle(stopped);
                         registers.WriteCpuState(before);
                         if (wasRunning)
                             _backend.Resume();
@@ -290,6 +292,32 @@ namespace WinASM65.Monitor.Snippets
                 if (running)
                     _backend.Resume();
             }
+        }
+
+        private bool Fetches
+        {
+            get { IStopsAfterFetch f = _backend as IStopsAfterFetch; return f != null && f.StopsAfterFetch; }
+        }
+
+        /// <summary>A machine that stops after the fetch reports the trap one byte on.</summary>
+        private bool AtTrap(int pc, int trap)
+        {
+            return pc == trap || (Fetches && pc == trap + 1);
+        }
+
+        /// <summary>
+        /// A machine that stops after fetching the next opcode (Mesen2) runs that
+        /// opcode on resume with its operands read at whatever PC was written. One
+        /// full step first brings it to an instruction boundary, where a written PC
+        /// is taken cleanly. Measured on Mesen2 2.1.1.
+        /// </summary>
+        private void Settle(ManualResetEventSlim stopped)
+        {
+            if (!Fetches)
+                return;
+            stopped.Reset();
+            _backend.Step();
+            stopped.Wait(Timeout);
         }
 
         private bool PauseIfRunning()

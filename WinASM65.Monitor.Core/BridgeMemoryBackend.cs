@@ -22,7 +22,7 @@ namespace WinASM65.Monitor
     /// backend that swallowed it would turn "this host has no emu.pause" into a
     /// generic failure, which is the one thing the protocol forbids.
     /// </summary>
-public sealed class BridgeMemoryBackend : IMemoryBackend, ICpuStateSource, ICpuStateTarget, IRomInfoSource, IRomTransferTarget, IExecutionAdapter, IReconnectable, IExecutionEvents, IBreakpointRemoval, IVideoMemory
+public sealed class BridgeMemoryBackend : IMemoryBackend, ICpuStateSource, ICpuStateTarget, IRomInfoSource, IRomTransferTarget, IExecutionAdapter, IReconnectable, IExecutionEvents, IBreakpointRemoval, IVideoMemory, IStopsAfterFetch
     {
         private ProtocolClient _client;
         private readonly int _port;
@@ -578,6 +578,12 @@ public CpuSnapshot ReadCpuState()
         public void Resume()
         {
             Expect(_client.Send("RESUME"), "RESUME");
+        }
+
+        /// <summary>Mesen2 stops after the next opcode fetch (breakpoints use a one-cycle step).</summary>
+        public bool StopsAfterFetch
+        {
+            get { return EmulatorName != null && EmulatorName.StartsWith("Mesen", StringComparison.OrdinalIgnoreCase); }
         }
 
         public void Step()

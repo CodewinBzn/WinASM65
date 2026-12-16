@@ -67,7 +67,7 @@ local VERSION = "2.1.1"
 -- spaces named in READ and WRITE as SPACE:address.
 local PROTOCOL = 2
 local SYSTEM = "nes"
-local CAPABILITIES = "memory,cpu,pause,resume,reset,step,break,watchread,watchwrite,state,status"
+local CAPABILITIES = "memory,cpu,pause,resume,reset,step,break,watchread,watchwrite,state,status,setcpu"
 
 local DEFAULT_PORT = 45678
 

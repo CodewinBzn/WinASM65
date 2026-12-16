@@ -94,4 +94,10 @@ namespace WinASM65.Monitor
     {
         string ReadRomInfo();
     }
+
+    /// <summary>A machine whose stops come after the next opcode was fetched: a PC written there is not taken cleanly until one step has run.</summary>
+    public interface IStopsAfterFetch
+    {
+        bool StopsAfterFetch { get; }
+    }
 }
