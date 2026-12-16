@@ -965,7 +965,15 @@ namespace WinASM65.Tooling.Dap
 
         private void OnResumed()
         {
+            // Running already, for VS Code: a late resume (after a console command
+            // that paused a running machine and let it go) changes nothing it shows.
+            bool shownStopped = _stop != null;
             _stop = null;
+            if (!shownStopped)
+            {
+                _resumeExpected = false;
+                return;
+            }
             if (_resumeExpected || !_configured)
             {
                 _resumeExpected = false;

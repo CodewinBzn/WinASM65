@@ -167,7 +167,7 @@ code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
   "config": "${workspaceFolder}/config.json"
 }</code></pre>
     <p><strong>Without an emulator.</strong> The snippet <em>WinASM65: Simulator</em> (or <code>"emulator": "simulator"</code>) debugs on the 6502 built into WinASM65. It is also what a launch uses when no emulator is configured at all. Add <code>"entry": "label"</code> to start at a routine instead of the reset vector. There is no picture or sound, and no hardware: <code>clockHz</code>, <code>nmiEveryCycles</code>, <code>irqEveryCycles</code>, <code>readValues</code> and <code>readOnlyFrom</code> describe what the program needs. See <a href="routines.html#simulator">Debugging on the simulator</a>.</p>
-    <p>A launch may also name <code>"emulator"</code> (<code>simulator</code>, <code>mesen2</code>, <code>mesence</code>, or any name for a custom emulator), <code>"emulatorPath"</code> and <code>"bridge"</code> (a bridge script, relative to <code>config.json</code>). Every attribute and its default is in <a href="tooling.html#launch">Tooling › Launch and attach arguments</a>. What the session offers:</p>
+    <p>A launch may also name <code>"emulator"</code> (<code>simulator</code>, <code>mesen2</code>, <code>mesence</code>, <code>vice</code>, <code>applewin</code>, or any name for a custom emulator), <code>"replAddress"</code> (where <a href="#console">console</a> snippets go), <code>"hotReload"</code> (<code>false</code> to stop saving a source from reloading it), <code>"emulatorPath"</code> and <code>"bridge"</code> (a bridge script, relative to <code>config.json</code>). Every attribute and its default is in <a href="tooling.html#launch">Tooling › Launch and attach arguments</a>. What the session offers:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Feature</th><th>Behaviour</th></tr></thead>
@@ -198,7 +198,16 @@ sta $d021
         <tr><td><code>.at &lt;addr&gt;</code></td><td>Where snippets are assembled (6 bytes of trampoline, then the code). C64 <code>$C000</code> and Apple II <code>$0300</code> by default; on the NES and the generic machine, name RAM the program leaves free, or set <code>"replAddress"</code> in launch.json.</td></tr>
       </tbody>
     </table>
-    <p>A snippet still running after 2 seconds is stopped and its registers are shown. <strong>Hot reload</strong>: saving a source while the session runs rebuilds the project and writes only the bytes that changed into the machine; breakpoints follow their lines (<code>"hotReload": false</code> in launch.json turns it off). If code moved, return addresses already on the stack may point into the old code. Running code needs a machine whose registers can be written: the simulator, VICE, and Mesen2 through its bridge (<code>CPU SET</code>); not MesenCE or AppleWin. Code in a cartridge's ROM cannot be patched.</p>
+    <pre><code>CALL Answer
+→ OK call $0816 (Answer)
+     A=2A X=01 Y=00 SP=F6 P=nv-bdizc
+PATCH Loop inc $d021
+→ OK patched $0810 (Loop), 3 byte(s)
+     before:
+       $0810  EE 20 D0  INC $D020
+     after:
+       $0810  EE 21 D0  INC $D021</code></pre>
+    <p>The console's own stops and resumes are not shown as the program's: VS Code stays as it was (paused or running), and the Variables view is refreshed. A snippet still running after 2 seconds is stopped and its registers are shown. <strong>Hot reload</strong>: saving a source while the session runs rebuilds the project and writes only the bytes that changed into the machine; breakpoints follow their lines (<code>"hotReload": false</code> in launch.json turns it off). If code moved, return addresses already on the stack may point into the old code. Running code needs a machine whose registers can be written: the simulator, VICE, and Mesen2 through its bridge (<code>CPU SET</code>); not MesenCE or AppleWin. Code in a cartridge's ROM cannot be patched.</p>
     <p>The same commands (<code>ASM &lt;code&gt;</code>, <code>CALL</code>, <code>PATCH</code>, <code>UNPATCH</code>, <code>AT</code>) work in the <code>WinASM65.Monitor</code> shell.</p>
 
     <h2 id="tests">Routine tests</h2>

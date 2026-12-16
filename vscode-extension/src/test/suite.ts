@@ -40,4 +40,55 @@ export async function run(): Promise<void> {
 
   await vscode.commands.executeCommand('winasm65.hideListing');
   console.log('PASS listing: ' + rows + ' rows drawn for background.asm');
+  await consoleAndHotReload(folder, document);
+}
+
+/**
+ * The debug console runs code typed in it (on the simulator), and saving a
+ * source during the session asks the adapter for a hot reload.
+ */
+async function consoleAndHotReload(folder: vscode.WorkspaceFolder, document: vscode.TextDocument): Promise<void> {
+  const sent: string[] = [];
+  const answered = new Map<string, boolean>();
+  const tracker = vscode.debug.registerDebugAdapterTrackerFactory('winasm65', {
+    createDebugAdapterTracker: () => ({
+      onWillReceiveMessage: (message: { type?: string; command?: string }) => {
+        if (message.type === 'request' && message.command) { sent.push(message.command); }
+      },
+      onDidSendMessage: (message: { type?: string; command?: string; success?: boolean }) => {
+        if (message.type === 'response' && message.command) { answered.set(message.command, !!message.success); }
+      }
+    })
+  });
+  try {
+    const started = await vscode.debug.startDebugging(folder, {
+      type: 'winasm65', request: 'launch', name: 'console test',
+      config: path.join(folder.uri.fsPath, 'config.json'), emulator: 'simulator', replAddress: '$0300'
+    });
+    assert.ok(started, 'the simulator session starts');
+    const session = await waitFor('the debug session', () => vscode.debug.activeDebugSession);
+    await waitFor('configurationDone', () => (answered.has('configurationDone') ? true : undefined));
+
+    const run = await session.customRequest('evaluate', { expression: 'lda #$05\nldx #$22\nsta $07F0', context: 'repl' });
+    const result = String(run.result);
+    assert.ok(result.startsWith('OK'), 'the snippet ran: ' + result);
+    assert.ok(result.includes('A=05') && result.includes('X=22'), 'its registers are shown: ' + result);
+    assert.ok(result.includes('$07F0'), 'its store is shown: ' + result);
+
+    // Saving a source asks for a hot reload; the text goes back as it was.
+    const editor = await vscode.window.showTextDocument(document);
+    const end = document.lineAt(document.lineCount - 1).range.end;
+    await editor.edit(edit => edit.insert(end, ' '));
+    await document.save();
+    await waitFor('the hot reload answer', () => (answered.has('winasm65.hotReload') ? true : undefined));
+    assert.ok(sent.includes('winasm65.hotReload'), 'saving asked for a hot reload');
+    assert.ok(answered.get('winasm65.hotReload'), 'the hot reload succeeded');
+    await editor.edit(edit => edit.delete(new vscode.Range(end, end.translate(0, 1))));
+    await document.save();
+
+    await vscode.debug.stopDebugging(session);
+    console.log('PASS console: ' + result.split('\n')[0] + '; hot reload on save');
+  } finally {
+    tracker.dispose();
+  }
 }

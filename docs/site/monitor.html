@@ -160,6 +160,10 @@
         <tr><td><code>BUILD &lt;config.json&gt;</code></td><td>Builds a whole project and writes its image.</td><td>nothing</td></tr>
         <tr><td><code>CONNECT</code></td><td>Reconnects the backend (<code>IReconnectable</code>).</td><td>new socket, <code>PING</code>, <code>STATUS</code></td></tr>
         <tr><td><code>EMULATOR START</code></td><td>Launches the configured emulator.</td><td>nothing</td></tr>
+        <tr><td><code>ASM &lt;code&gt;</code></td><td>Assembles a snippet (lines separated by <code>|</code>) at <code>AT</code>+6 and runs it as a subroutine; shows the registers and the bytes it stored, then puts the registers back (<a href="vscode.html#console">the console</a>).</td><td><code>WRITE</code>, <code>BREAK SET</code>, <code>CPU SET</code>, <code>RESUME</code>, <code>CPU</code></td></tr>
+        <tr><td><code>CALL &lt;addr|label&gt;</code></td><td>Runs a routine of the program until it returns.</td><td>same</td></tr>
+        <tr><td><code>PATCH &lt;addr|label&gt; &lt;code&gt;</code> · <code>UNPATCH [addr|label]</code></td><td>Assembles over the program in place (NOPs fill a cut instruction); puts the bytes back.</td><td><code>READ</code>, <code>WRITE</code></td></tr>
+        <tr><td><code>AT &lt;addr&gt;</code></td><td>Where snippets go (6 bytes of trampoline, then the code). C64 <code>$C000</code>, Apple II <code>$0300</code>, otherwise to be named.</td><td>nothing</td></tr>
         <tr><td><code>HELP</code> / <code>?</code> · <code>QUIT</code> / <code>EXIT</code></td><td>The list; leave.</td><td>nothing</td></tr>
       </tbody>
     </table>
@@ -177,6 +181,7 @@
         <tr><td><code>IRomInfoSource</code> · <code>IRomTransferTarget</code></td><td>describe / replace the cartridge</td><td>yes (<code>ROM</code>, <code>ROM LOAD</code>)</td><td>no</td></tr>
         <tr><td><code>IExecutionEvents</code></td><td><code>Stopped</code> / <code>Resumed</code> events, <code>IsStopped</code>, <code>LastStop</code></td><td>yes (from <code>PUSH</code> lines)</td><td>no</td></tr>
         <tr><td><code>IBreakpointRemoval</code></td><td>remove one breakpoint</td><td>yes</td><td>no</td></tr>
+        <tr><td><code>ICpuStateTarget</code></td><td>write the registers while stopped (the console)</td><td>yes, when the bridge offers <code>setcpu</code> (<code>CPU SET</code>)</td><td>no</td></tr>
         <tr><td><code>IReconnectable</code></td><td>drop the socket and connect again</td><td>yes</td><td>yes (does nothing)</td></tr>
         <tr><td><code>IExecutionAdapter</code> (Abstractions)</td><td>the plugin contract: <code>Capabilities</code>, <code>Regions</code>, region-addressed read/write</td><td>yes, implemented explicitly</td><td>no</td></tr>
       </tbody>
@@ -394,7 +399,7 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
     <p>Setting the breakpoint happens while the machine runs: <code>on_tick</code> breaks execution, answers <code>BREAK SET</code>, and resumes within the same frame. The adapter then maps <code>pc</code> and <code>prg</code> back to a source line with the <a href="#listings">source map</a>; if another bank at the same CPU address is executing, it resumes without reporting the stop.</p>
 
     <h2 id="capabilities">Capabilities</h2>
-    <p>What a host can do is <strong>declared, never probed</strong>. <code>ExecutionCapability</code> (Abstractions) is a flag set: <code>MemoryRead</code>, <code>MemoryWrite</code>, <code>CpuState</code>, <code>Pause</code>, <code>Resume</code>, <code>Reset</code>, <code>StepInstruction</code>, <code>BreakpointExecution</code>, <code>WatchpointRead</code>, <code>WatchpointWrite</code>, <code>StateSaveLoad</code>, with the composites <code>Memory</code> and <code>FullControl</code>. <code>ExecutionCapabilities.For(name, version)</code> answers from a table of builds that were measured; any other name or version gets <code>None</code>.</p>
+    <p>What a host can do is <strong>declared, never probed</strong>. <code>ExecutionCapability</code> (Abstractions) is a flag set: <code>MemoryRead</code>, <code>MemoryWrite</code>, <code>CpuState</code>, <code>Pause</code>, <code>Resume</code>, <code>Reset</code>, <code>StepInstruction</code>, <code>BreakpointExecution</code>, <code>WatchpointRead</code>, <code>WatchpointWrite</code>, <code>StateSaveLoad</code>, <code>CpuWrite</code> (from the HELLO word <code>setcpu</code>, outside <code>FullControl</code>), with the composites <code>Memory</code> and <code>FullControl</code>. <code>ExecutionCapabilities.For(name, version)</code> answers from a table of builds that were measured; any other name or version gets <code>None</code>.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Host (exact build)</th><th>Capabilities</th><th>Status line</th><th>Source of the measurement</th></tr></thead>
