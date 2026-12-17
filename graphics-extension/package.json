@@ -1,6 +1,6 @@
 {
   "name": "winasm65-nes-graphics-workbench",
-  "displayName": "WinASM65 Graphics Designer",
+  "displayName": "WinASM65 Graphics Designer by CodewinBzn",
   "description": "Draw retro graphics for WinASM65 projects (NES, Commodore 64, Apple II): tile sets, palettes, sprites, screens and metatile maps, exported as .asm and binary files the assembler includes.",
   "icon": "images/icon.png",
   "version": "0.4.1",

@@ -1,4 +1,4 @@
-# WinASM65 Graphics Designer
+# WinASM65 Graphics Designer by CodewinBzn
 
 Draw NES graphics for [WinASM65](https://github.com/CodewinBzn/WinASM65) projects inside VS Code: tile sets, palettes,
 screens, metatile maps, metasprites and their animations. Every asset is exported as `.asm` sources and binary files
