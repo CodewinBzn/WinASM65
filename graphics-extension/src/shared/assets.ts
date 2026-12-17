@@ -168,9 +168,15 @@ export function blankEntities(system: GraphicsSystem, name: string, background?:
 /** Four tiles (top left, top right, bottom left, bottom right) and the background palette they share. */
 export interface Metatile {
   name?: string;
+  /** size x size tiles, row by row. */
   tiles: number[];
   palette: number;
+  /** 4x4 metatiles only: a palette per 2x2 quarter (top left, top right, bottom left, bottom right). */
+  palettes?: number[];
 }
+
+/** Tiles across and down a metatile. */
+export type MetatileSize = 1 | 2 | 4;
 
 /** `*.map.json`: metatile indexes on a grid of `width` x `height`, row-major. */
 export interface MapAsset {
@@ -181,6 +187,8 @@ export interface MapAsset {
   prefix: string;
   name: string;
   metatiles: Metatile[];
+  /** 1, 2 or 4; absent means 2. */
+  metatileSize?: MetatileSize;
   width: number;
   height: number;
   cells: number[];
@@ -292,14 +300,33 @@ export function blankScreen(system: GraphicsSystem, name: string, chr?: string, 
   };
 }
 
-/** Metatiles across and down one screen: 16 x 15 on the NES. */
-export function metatilesPerScreen(system: GraphicsSystem): { columns: number; rows: number } {
-  return { columns: attributeColumns(system), rows: attributeRows(system) };
+/** The metatile size of a map: 2 when the file does not say. */
+export function metatileSizeOf(map: MapAsset): MetatileSize {
+  return map.metatileSize === 1 || map.metatileSize === 4 ? map.metatileSize : 2;
+}
+
+/** The palette of the tile at (column, row) inside a metatile. */
+export function metatilePalette(m: Metatile | undefined, size: MetatileSize, column: number, row: number): number {
+  if (!m) return 0;
+  if (size === 4 && Array.isArray(m.palettes) && m.palettes.length === 4) return m.palettes[Math.floor(row / 2) * 2 + Math.floor(column / 2)];
+  return m.palette;
+}
+
+/** Metatiles across and down one screen: 16 x 15 on the NES with 2x2 metatiles, 8 x 8 with 4x4. */
+export function metatilesPerScreen(system: GraphicsSystem, size: MetatileSize = 2): { columns: number; rows: number } {
+  return { columns: Math.ceil(system.screenWidthTiles / size), rows: Math.ceil(system.screenHeightTiles / size) };
+}
+
+/** A blank metatile of a size. */
+export function blankMetatile(size: MetatileSize): Metatile {
+  const m: Metatile = { tiles: new Array(size * size).fill(0), palette: 0 };
+  if (size === 4) m.palettes = [0, 0, 0, 0];
+  return m;
 }
 
 /** A map one screen big, of one blank metatile. */
-export function blankMap(system: GraphicsSystem, name: string, chr?: string, palettes?: string): MapAsset {
-  const screen = metatilesPerScreen(system);
+export function blankMap(system: GraphicsSystem, name: string, chr?: string, palettes?: string, size: MetatileSize = 2): MapAsset {
+  const screen = metatilesPerScreen(system, size);
   return {
     version: ASSET_VERSION,
     system: system.id,
@@ -307,7 +334,8 @@ export function blankMap(system: GraphicsSystem, name: string, chr?: string, pal
     palettes,
     prefix: '',
     name,
-    metatiles: [{ name: 'blank', tiles: [0, 0, 0, 0], palette: 0 }],
+    metatiles: [{ name: 'blank', ...blankMetatile(size) }],
+    ...(size === 2 ? {} : { metatileSize: size }),
     width: screen.columns,
     height: screen.rows,
     cells: new Array(screen.columns * screen.rows).fill(0)
@@ -331,6 +359,53 @@ export function resizeMap(map: MapAsset, width: number, height: number): MapAsse
     }
   }
   return { ...map, width, height, cells };
+}
+
+/**
+ * The same map with smaller metatiles (4 to 2, 4 to 1, 2 to 1): every
+ * metatile is cut into pieces, equal pieces become one metatile, and the grid
+ * grows by the ratio. Nothing is lost: the map looks the same.
+ */
+export function splitMetatiles(map: MapAsset, to: MetatileSize): MapAsset {
+  const from = metatileSizeOf(map);
+  if (to >= from) return map;
+  const ratio = from / to;
+  const metatiles: Metatile[] = [];
+  const known = new Map<string, number>();
+  const pieces: number[][] = map.metatiles.map(m => {
+    const out: number[] = [];
+    for (let py = 0; py < ratio; py++) {
+      for (let px = 0; px < ratio; px++) {
+        const tiles: number[] = [];
+        for (let y = 0; y < to; y++) for (let x = 0; x < to; x++) tiles.push(m.tiles[(py * to + y) * from + px * to + x] ?? 0);
+        const piece: Metatile = { tiles, palette: 0 };
+        if (to === 2) piece.palette = metatilePalette(m, from, px * 2, py * 2);
+        else piece.palette = metatilePalette(m, from, px, py);
+        const key = tiles.join(',') + '/' + piece.palette;
+        let index = known.get(key);
+        if (index === undefined) {
+          index = metatiles.length;
+          known.set(key, index);
+          metatiles.push(piece);
+        }
+        out.push(index);
+      }
+    }
+    return out;
+  });
+  const width = map.width * ratio;
+  const height = map.height * ratio;
+  const cells: number[] = new Array(width * height).fill(0);
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const set = pieces[map.cells[y * map.width + x] ?? 0] ?? pieces[0];
+      for (let py = 0; py < ratio; py++) for (let px = 0; px < ratio; px++) cells[(y * ratio + py) * width + x * ratio + px] = set[py * ratio + px];
+    }
+  }
+  const next: MapAsset = { ...map, metatiles, width, height, cells };
+  if (to === 2) delete next.metatileSize;
+  else next.metatileSize = to;
+  return next;
 }
 
 /**

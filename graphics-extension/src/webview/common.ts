@@ -232,3 +232,18 @@ export class LiveToggle {
     this.element.classList.toggle('on', state.on && state.available);
   }
 }
+
+/** Where the designer's guide lives. */
+export const DOCS_URL = 'https://github.com/CodewinBzn/WinASM65/blob/master/docs/site/graphics.html';
+
+/**
+ * A short explanation at the top of an editor, with a link to the guide; once
+ * closed it stays closed (the caller keeps the flag in its saved state).
+ */
+export function helpBand(text: string, anchor: string, closed: boolean, onClose: () => void): HTMLElement {
+  const band = el('div', { className: 'help-band' + (closed ? ' hidden' : '') },
+    el('span', { text: text + ' ' }),
+    el('a', { href: DOCS_URL + '#' + anchor, text: 'Guide' }));
+  band.append(button('×', 'Hide this help', () => { band.classList.add('hidden'); onClose(); }));
+  return band;
+}

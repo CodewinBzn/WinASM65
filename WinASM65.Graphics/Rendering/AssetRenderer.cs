@@ -135,17 +135,18 @@ namespace WinASM65.Graphics.Rendering
         {
             IGraphicsSystem system = SystemOf(map.System);
             int cellWidth = CellWidth(system);
-            int metaWidth = cellWidth * 2;
-            int metaHeight = system.TileHeight * 2;
+            int size = map.Size;
+            int metaWidth = cellWidth * size;
+            int metaHeight = system.TileHeight * size;
             if (system is DescribedGraphicsSystem artifact && artifact.ColorModel == "artifact")
             {
                 // Colour comes from neighbouring pixels, across metatiles: the
                 // whole map at once, from its tiles.
-                return RenderArtifact(artifact, chr, Math.Max(1, map.Width) * 2, Math.Max(1, map.Height) * 2, (column, row) =>
+                return RenderArtifact(artifact, chr, Math.Max(1, map.Width) * size, Math.Max(1, map.Height) * size, (column, row) =>
                 {
-                    int index = column / 2 < map.Width && row / 2 < map.Height ? map.CellAt(column / 2, row / 2) : -1;
+                    int index = column / size < map.Width && row / size < map.Height ? map.CellAt(column / size, row / size) : -1;
                     Metatile metatile = index >= 0 && index < map.Metatiles.Count ? map.Metatiles[index] : null;
-                    int part = (row % 2) * 2 + column % 2;
+                    int part = (row % size) * size + column % size;
                     return metatile != null && metatile.Tiles != null && part < metatile.Tiles.Count ? metatile.Tiles[part] : 0;
                 }).Scale(scale);
             }
@@ -156,12 +157,12 @@ namespace WinASM65.Graphics.Rendering
                 {
                     int index = map.CellAt(column, row);
                     Metatile metatile = index >= 0 && index < map.Metatiles.Count ? map.Metatiles[index] : null;
-                    int attribute = metatile == null ? 0 : metatile.Palette;
-                    for (int part = 0; part < 4; part++)
+                    for (int part = 0; part < size * size; part++)
                     {
+                        int attribute = MapAsset.PaletteOf(metatile, size, part % size, part / size);
                         int tile = metatile != null && metatile.Tiles != null && part < metatile.Tiles.Count ? metatile.Tiles[part] : 0;
                         DrawCell(image, system, chr, palettes, tile, attribute,
-                            column * metaWidth + (part % 2) * cellWidth, row * metaHeight + (part / 2) * system.TileHeight);
+                            column * metaWidth + (part % size) * cellWidth, row * metaHeight + (part / size) * system.TileHeight);
                     }
                 }
             }

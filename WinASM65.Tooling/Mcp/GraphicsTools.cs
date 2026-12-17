@@ -173,7 +173,7 @@ namespace WinASM65.Tooling.Mcp
                 case PaletteAsset palettes: return palettes.Palettes.Count + " palettes";
                 case MetaspriteAsset sprites: return sprites.Metasprites.Count + " metasprites, " + sprites.Animations.Count + " animations";
                 case ScreenAsset screen: return "screen " + screen.Name;
-                case MapAsset map: return map.Width + "x" + map.Height + " metatiles, " + map.Metatiles.Count + " metatile(s)";
+                case MapAsset map: return map.Width + "x" + map.Height + " metatiles of " + map.Size + "x" + map.Size + " tiles, " + map.Metatiles.Count + " metatile(s)";
                 default: return "unreadable";
             }
         }

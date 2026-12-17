@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { Designer } from './designer';
 import { Exporter } from './exporting';
 import { relativePath } from './resources';
-import { AssetKind, EXTENSIONS, blankEntities, blankMap, blankMetasprites, blankPalette, blankScreen, kindOf } from './shared/assets';
+import { AssetKind, EXTENSIONS, MetatileSize, blankEntities, blankMap, blankMetasprites, blankPalette, blankScreen, kindOf } from './shared/assets';
 import { EditorRegistry } from './editors/context';
 import { chooseSystem, defaultSystemId, setTileSetSystemId, tileSetSystemId } from './machines';
 
@@ -89,7 +89,13 @@ async function newAsset(designer: Designer, kind: AssetKind, folderArg?: vscode.
         sprites.metasprites.push({ name: name.trim(), originX: 64, originY: 64, tiles: [] });
         asset = sprites;
       } else {
-        asset = kind === 'screen' ? blankScreen(system, name.trim(), chr, palettes) : blankMap(system, name.trim(), chr, palettes);
+        if (kind === 'screen') {
+          asset = blankScreen(system, name.trim(), chr, palettes);
+        } else {
+          const size = await chooseMetatileSize(title);
+          if (size === undefined) return undefined;
+          asset = blankMap(system, name.trim(), chr, palettes, size);
+        }
       }
     }
     const formatted = await designer.format(kind, asset);
@@ -220,4 +226,14 @@ async function reportExport(what: string, written: string[], errors: number): Pr
       await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(picked.file));
     }
   }
+}
+
+/** The block size of a new map; 2x2 first, as most NES games use it. */
+async function chooseMetatileSize(title: string): Promise<MetatileSize | undefined> {
+  const picked = await vscode.window.showQuickPick([
+    { label: '2×2 tiles', size: 2 as MetatileSize, description: 'recommended', detail: 'One block = one NES attribute area (16×16 px, one palette). 240 bytes per screen.' },
+    { label: '4×4 tiles', size: 4 as MetatileSize, detail: 'One block = one NES attribute byte (32×32 px, a palette per quarter). 64 bytes per screen, fewer distinct blocks.' },
+    { label: '1×1 tile', size: 1 as MetatileSize, detail: 'Every cell is a tile: free placement, 960 bytes per screen; neighbours in a 2×2 area must share a palette.' }
+  ], { title, placeHolder: 'Size of the blocks (metatiles) the map is painted with' });
+  return picked?.size;
 }

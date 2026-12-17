@@ -21,6 +21,7 @@
     { href: 'vscode.html', title: 'VS Code extension' },
     { group: 'Graphics and AI' },
     { href: 'graphics.html', title: 'Graphics Designer' },
+    { href: 'graphics-reference.html', title: 'Designer Reference' },
     { href: 'ai.html', title: 'Tools for AI assistants' },
     { group: 'Project' },
     { href: 'testing.html', title: 'Tests and tools' }

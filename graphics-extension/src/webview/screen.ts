@@ -1,7 +1,7 @@
 import { ScreenAsset } from '../shared/assets.js';
 import { HostMessage } from '../shared/protocol.js';
 import { GraphicsSystem, attributeColumns, attributeCount, attributeRows, cellColours, cellWidth, currentMode, hex2, screenHeight, screenWidth } from '../shared/system.js';
-import { Banner, Choice, LiveToggle, StatusBar, button, checkbox, clamp, el, loadState, post, saveState, selectBox, separator, start, typing } from './common.js';
+import { Banner, Choice, helpBand, LiveToggle, StatusBar, button, checkbox, clamp, el, loadState, post, saveState, selectBox, separator, start, typing } from './common.js';
 import { Rgb, TileSheet, ZoomCanvas, accent, drawArtifactScreen, drawCell, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
 import { AssetFields, TileSources } from './tiled.js';
 
@@ -21,7 +21,8 @@ const state = loadState({
   sheetZoom: 2,
   grid: false,
   attributeGrid: true,
-  overscan: false
+  overscan: false,
+  helpClosed: false
 });
 
 let system: GraphicsSystem | undefined;
@@ -142,7 +143,7 @@ function build(): void {
     el('section', {}, el('h3', { text: 'Screen' }), fields.element),
     el('section', {}, el('div', { className: 'row spread' }, el('h3', { text: 'Tiles' }), sheetZoom), sheet.surface.frame));
   const body = el('div', { className: 'body' }, side, el('div', { className: 'main' }, canvas.frame));
-  app.append(toolbar, banner.element, body, status.element);
+  app.append(toolbar, helpBand('A screen is one whole screen (' + sys.screenWidthTiles + '×' + sys.screenHeightTiles + ' tiles) placed tile by tile, with a palette per attribute block. It exports as a nametable ready to copy into video memory: title screens, menus, fixed backgrounds. For a level bigger than a screen, use a Map.', 'screens', state.helpClosed, () => { state.helpClosed = true; save(); }), banner.element, body, status.element);
   document.addEventListener('keydown', onKey);
 }
 

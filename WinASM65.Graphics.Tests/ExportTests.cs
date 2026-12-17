@@ -4,6 +4,8 @@ using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinASM65.Graphics.Assets;
 using WinASM65.Graphics.Export;
+using WinASM65.Graphics.Imaging;
+using WinASM65.Graphics.Rendering;
 
 namespace WinASM65.Graphics.Tests
 {
@@ -323,6 +325,66 @@ namespace WinASM65.Graphics.Tests
                     " .byte LV_LEVEL1_WIDTH, LV_LEVEL1_HEIGHT, LV_METATILE_COUNT\n .word lv_metatile_pal, lv_level1_map");
                 Assert.AreEqual("01 05 02 06 03 07 04 08 01 02 00 01 00 01 01 00 03 02 02 08 80 0A 80", TestKit.Hex(bytes));
             }
+        }
+
+        [TestMethod]
+        public void A4x4MapExportsSixteenTablesAndPackedAttributeBytes()
+        {
+            using (TempFolder folder = new TempFolder())
+            {
+                MapAsset map = new MapAsset
+                {
+                    Name = "big",
+                    MetatileSize = 4,
+                    Width = 1,
+                    Height = 1,
+                    Metatiles = { new Metatile { Tiles = Enumerable.Range(10, 16).ToList(), Palettes = new List<int> { 1, 2, 3, 0 } } },
+                    Cells = { 0 },
+                };
+                string path = folder.File("big.map.json");
+                map.Save(path);
+
+                ExportResult result = AssetExporter.Export(path);
+
+                Assert.IsFalse(result.HasErrors, TestKit.Describe(result.Diagnostics));
+                byte[] bytes = TestKit.Assemble(folder.Path, "big.map.asm", " .byte METATILE_SIZE\n .word metatile_t0, metatile_t15, metatile_pal");
+                string source = File.ReadAllText(folder.File("big.map.asm"));
+                StringAssert.Contains(source, "metatile_t15:\n        .byte 25\n");
+                // 1 | 2<<2 | 3<<4 | 0<<6 = $39
+                StringAssert.Contains(source, "metatile_pal:\n        .byte 57\n");
+                Assert.AreEqual(4, bytes[bytes.Length - 7], "METATILE_SIZE, after the tables");
+            }
+        }
+
+        [TestMethod]
+        public void MapsRenderTheSameAtEveryMetatileSize()
+        {
+            ChrFile chr = new ChrFile(TestKit.Nes);
+            for (int t = 0; t < 4; t++) chr.AddTile(TestKit.Solid(t));
+            PaletteAsset palettes = TestKit.Palettes();
+            MapAsset two = new MapAsset { Name = "a", Width = 2, Height = 1, Metatiles = { new Metatile { Tiles = { 0, 1, 2, 3 }, Palette = 1 }, new Metatile { Tiles = { 3, 2, 1, 0 }, Palette = 2 } }, Cells = { 0, 1 } };
+            MapAsset one = new MapAsset { Name = "a", MetatileSize = 1, Width = 4, Height = 2 };
+            int[,] tiles = { { 0, 1, 3, 2 }, { 2, 3, 1, 0 } };
+            int[,] pals = { { 1, 1, 2, 2 }, { 1, 1, 2, 2 } };
+            for (int y = 0; y < 2; y++)
+                for (int x = 0; x < 4; x++)
+                {
+                    one.Metatiles.Add(new Metatile { Tiles = { tiles[y, x] }, Palette = pals[y, x] });
+                    one.Cells.Add(one.Metatiles.Count - 1);
+                }
+            MapAsset four = new MapAsset { Name = "a", MetatileSize = 4, Width = 1, Height = 1, Cells = { 0 } };
+            Metatile m = new Metatile { Palettes = new List<int> { 1, 2, 0, 0 } };
+            for (int i = 0; i < 16; i++) m.Tiles.Add(i % 4 < 4 && i / 4 < 2 ? tiles[i / 4, i % 4] : 0);
+            four.Metatiles.Add(m);
+
+            RgbaImage expected = AssetRenderer.RenderMap(two, chr, palettes);
+            RgbaImage got = AssetRenderer.RenderMap(one, chr, palettes);
+            Assert.AreEqual(expected.Width, got.Width);
+            CollectionAssert.AreEqual(expected.Pixels, got.Pixels);
+            RgbaImage big = AssetRenderer.RenderMap(four, chr, palettes);
+            for (int y = 0; y < expected.Height; y++)
+                for (int x = 0; x < expected.Width; x++)
+                    Assert.AreEqual(expected.Pixels[y * expected.Width + x], big.Pixels[y * big.Width + x], "pixel " + x + "," + y);
         }
 
         #endregion

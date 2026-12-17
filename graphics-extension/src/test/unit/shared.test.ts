@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { blankMap, blankPalette, blankScreen, cycledColours, frameChangesSprite, framedMetasprite, kindOf, removeMetatile, resizeMap } from '../../shared/assets';
+import { MapAsset, MetatileSize, blankMap, blankPalette, blankScreen, cycledColours, frameChangesSprite, framedMetasprite, kindOf, metatilePalette, metatileSizeOf, metatilesPerScreen, removeMetatile, resizeMap, splitMetatiles } from '../../shared/assets';
 import {
   decodeTile, encodeTile, floodFill, flipH, flipV, getPixel, linePoints, rectanglePoints, rotateClockwise, setPixel, tileCount, withTileCount, writeTile
 } from '../../shared/chr';
@@ -122,6 +122,48 @@ test('a map keeps its cells when resized and when a metatile goes', () => {
   const removed = removeMetatile(map, 1);
   assert.equal(removed.metatiles.length, 2);
   assert.deepEqual(removed.cells, [0, 0, 1, 1, 0, 0]);
+});
+
+/** Tile and palette of every tile cell of a map, as it is drawn. */
+function drawn(map: MapAsset): string[] {
+  const n: MetatileSize = metatileSizeOf(map);
+  const out: string[] = [];
+  for (let y = 0; y < map.height * n; y++) {
+    for (let x = 0; x < map.width * n; x++) {
+      const m = map.metatiles[map.cells[Math.floor(y / n) * map.width + Math.floor(x / n)]];
+      out.push(m.tiles[(y % n) * n + (x % n)] + '/' + metatilePalette(m, n, x % n, y % n));
+    }
+  }
+  return out;
+}
+
+test('metatile sizes: screens, blank maps and lossless splits', () => {
+  assert.deepEqual(metatilesPerScreen(nes, 1), { columns: 32, rows: 30 });
+  assert.deepEqual(metatilesPerScreen(nes, 2), { columns: 16, rows: 15 });
+  assert.deepEqual(metatilesPerScreen(nes, 4), { columns: 8, rows: 8 });
+  const big = blankMap(nes, 'big', undefined, undefined, 4);
+  assert.equal(big.metatileSize, 4);
+  assert.equal(big.metatiles[0].tiles.length, 16);
+  assert.equal(big.cells.length, 64);
+  assert.equal(blankMap(nes, 'plain').metatileSize, undefined, 'a 2x2 map does not write its size');
+
+  const map: MapAsset = {
+    ...blankMap(nes, 'm', undefined, undefined, 4), width: 2, height: 1, cells: [0, 1],
+    metatiles: [
+      { tiles: Array.from({ length: 16 }, (_, i) => i), palette: 0, palettes: [0, 1, 2, 3] },
+      { tiles: new Array(16).fill(5), palette: 0, palettes: [1, 1, 1, 1] }
+    ]
+  };
+  const two = splitMetatiles(map, 2);
+  assert.equal(metatileSizeOf(two), 2);
+  assert.equal(two.width, 4);
+  assert.equal(two.metatiles.length, 5, 'four quarters of the first, one shared by the second');
+  assert.deepEqual(drawn(two), drawn(map));
+  const one = splitMetatiles(map, 1);
+  assert.equal(one.metatileSize, 1);
+  assert.deepEqual(drawn(one), drawn(map));
+  assert.deepEqual(drawn(splitMetatiles(two, 1)), drawn(map));
+  assert.equal(splitMetatiles(two, 4), two, 'blocks never grow');
 });
 
 test('kinds of asset files', () => {

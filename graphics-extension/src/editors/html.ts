@@ -125,6 +125,13 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: bloc
 .banner.error { border-color: var(--vscode-inputValidation-errorBorder, #c00); background: var(--vscode-inputValidation-errorBackground, transparent); }
 .banner button { margin-left: 8px; }
 .hidden { display: none !important; }
+.help-band {
+  display: flex; gap: 8px; align-items: center; padding: 4px 10px; font-size: 12px;
+  color: var(--vscode-descriptionForeground); border-bottom: 1px solid var(--vscode-panel-border, transparent);
+  background: var(--vscode-textBlockQuote-background, transparent);
+}
+.help-band span { flex: 1; }
+.help-band button { min-height: 0; padding: 0 6px; }
 
 .swatch {
   width: 28px; height: 28px; border-radius: 2px; cursor: pointer; position: relative; padding: 0; min-height: 0;

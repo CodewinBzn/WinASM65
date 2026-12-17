@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -106,6 +107,27 @@ namespace WinASM65.Graphics.Tests
             MapAsset map = new MapAsset { Name = "m", Width = 2, Height = 1, Metatiles = { new Metatile { Tiles = { 0, 0, 0 } } }, Cells = { 0, 1 } };
             CollectionAssert.AreEqual(new[] { "$.metatiles[0].tiles", "$.cells[1]" },
                 map.Validate("m.map.json").Select(d => d.Path).ToArray());
+        }
+
+        [TestMethod]
+        public void MetatileSizesAreCheckedAndA1x1MapWarnsWhenABlockMixesPalettes()
+        {
+            MapAsset odd = new MapAsset { Name = "m", MetatileSize = 3, Width = 1, Height = 1, Metatiles = { new Metatile { Tiles = { 0, 0, 0, 0 } } }, Cells = { 0 } };
+            CollectionAssert.AreEqual(new[] { "$.metatileSize" }, odd.Validate("m.map.json").Select(d => d.Path).ToArray());
+
+            MapAsset big = new MapAsset { Name = "m", MetatileSize = 4, Width = 1, Height = 1, Metatiles = { new Metatile { Tiles = { 0, 0, 0, 0 }, Palettes = new List<int> { 0, 1 } } }, Cells = { 0 } };
+            CollectionAssert.AreEqual(new[] { "$.metatiles[0].palettes", "$.metatiles[0].tiles" }, big.Validate("m.map.json").Select(d => d.Path).ToArray());
+
+            MapAsset one = new MapAsset
+            {
+                Name = "m", MetatileSize = 1, Width = 4, Height = 2,
+                Metatiles = { new Metatile { Tiles = { 0 }, Palette = 0 }, new Metatile { Tiles = { 0 }, Palette = 1 } },
+                Cells = { 0, 1, 1, 1, 0, 0, 1, 1 },
+            };
+            List<AssetDiagnostic> found = one.Validate("m.map.json");
+            Assert.AreEqual(1, found.Count, "the right block agrees, the left one mixes 0 and 1");
+            Assert.AreEqual("$.cells", found[0].Path);
+            Assert.AreEqual(AssetSeverity.Warning, found[0].Severity);
         }
 
         [TestMethod]

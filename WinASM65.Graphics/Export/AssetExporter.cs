@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using WinASM65.Graphics.Assets;
 using WinASM65.Graphics.Systems;
@@ -388,19 +389,34 @@ namespace WinASM65.Graphics.Export
         public static string MapSource(MapAsset map, string sourceName)
         {
             AsmWriter asm = new AsmWriter(sourceName);
-            string[] corners = { "tl", "tr", "bl", "br" };
-            for (int corner = 0; corner < 4; corner++)
+            int size = map.Size;
+            string[] corners = size == 2 ? new[] { "tl", "tr", "bl", "br" }
+                : size == 1 ? new[] { "tile" }
+                : Enumerable.Range(0, size * size).Select(i => "t" + i).ToArray();
+            for (int corner = 0; corner < corners.Length; corner++)
             {
                 List<int> column = new List<int>();
                 foreach (Metatile metatile in map.Metatiles)
-                    column.Add(metatile.Tiles[corner]);
+                    column.Add(corner < metatile.Tiles.Count ? metatile.Tiles[corner] : 0);
                 asm.Blank();
                 asm.Label(AsmNames.Label(map.Prefix, "metatile_" + corners[corner]));
                 asm.DecimalByteRows(column, 16);
             }
+            // 4x4: one palette per 2x2 quarter, packed as an NES attribute byte
+            // (bits 1-0 top left, 3-2 top right, 5-4 bottom left, 7-6 bottom right).
             List<int> palettes = new List<int>();
             foreach (Metatile metatile in map.Metatiles)
-                palettes.Add(metatile.Palette);
+            {
+                if (size != 4)
+                {
+                    palettes.Add(metatile.Palette);
+                    continue;
+                }
+                int packed = 0;
+                for (int q = 0; q < 4; q++)
+                    packed |= (MapAsset.PaletteOf(metatile, 4, (q % 2) * 2, (q / 2) * 2) & 3) << (q * 2);
+                palettes.Add(packed);
+            }
             asm.Blank();
             asm.Label(AsmNames.Label(map.Prefix, "metatile_pal"));
             asm.DecimalByteRows(palettes, 16);
@@ -420,6 +436,8 @@ namespace WinASM65.Graphics.Export
             asm.Constant(AsmNames.Constant(map.Prefix, name + "_width"), map.Width);
             asm.Constant(AsmNames.Constant(map.Prefix, name + "_height"), map.Height);
             asm.Constant(AsmNames.Constant(map.Prefix, "metatile_count"), map.Metatiles.Count);
+            if (map.MetatileSize.HasValue)
+                asm.Constant(AsmNames.Constant(map.Prefix, "metatile_size"), size);
             return asm.ToString();
         }
 

@@ -22,7 +22,7 @@ dirty state, save and diff, and **Open as Text** (or *Reopen Editor With…*) sh
 | `*.chr` | **Tile Set** | Draw tiles with pencil, fill, line, rectangle and picker, in 1×1 or 2×2 tile blocks; copy, paste, flip, rotate, clear; add rows of tiles. Shows the tiles in any palette of a palette file. **Import PNG…** appends a picture's tiles to this tile set. |
 | `*.pal.json` | **Palettes** | The 4 background and 4 sprite palettes: pick a colour of a palette, then a colour of the master palette. *Share colour 0* gives every palette the universal background colour. |
 | `*.screen.json` | **Screen** | A 32×30 tile screen: paint tiles from the sheet, fill rectangles, pick, and paint background palettes per 16×16 attribute block. Overscan shading, tile and attribute grids. Compression `none` (`.nam`) or `rle`. **Import PNG…** makes a screen from a picture. |
-| `*.map.json` | **Map** | Metatiles (2×2 tiles and a palette) and a map of them, any number of screens wide and high: paint, rectangle, fill, pick; edit metatiles; resize. |
+| `*.map.json` | **Map** | Metatiles (blocks of 1×1, 2×2 or 4×4 tiles, chosen at creation) and a map of them, any number of screens wide and high: paint, rectangle, fill, pick; edit metatiles; resize; split blocks smaller. |
 | `*.msprite.json` | **Metasprites** | Groups of hardware sprites around an origin, and animations of them (below). |
 
 The screen, map and metasprite editors draw with the tile set (`chr`) and palette file (`palettes`) the asset names
@@ -71,7 +71,7 @@ constants upper case.
 | --- | --- | --- |
 | `game.pal.json` | `game.pal.bin` (32 bytes of palette RAM), `game.pal.asm` | `palettes:` 8 rows of 4 bytes; `PAL_<NAME>` = index of each palette |
 | `title.screen.json` | `title.nam` (1024 bytes: 960 tiles, 64 attributes) or `title.rle`, `title.screen.asm` | `title:` `.incbin "title.nam"`; `TITLE_SIZE` |
-| `level1.map.json` | `level1.map.asm` | `metatile_tl/tr/bl/br`, `metatile_pal`, `level1_map` (a row per map row); `LEVEL1_WIDTH`, `LEVEL1_HEIGHT`, `METATILE_COUNT` |
+| `level1.map.json` | `level1.map.asm` | `metatile_tl/tr/bl/br` (1×1: `metatile_tile`, 4×4: `metatile_t0`…`t15`), `metatile_pal` (4×4: attribute bytes), `level1_map` (a row per map row); `LEVEL1_WIDTH`, `LEVEL1_HEIGHT`, `METATILE_COUNT` |
 | `sprites.msprite.json` | `sprites.msprite.asm` | per metasprite `name:` rows `.byte dy, tile, attributes, dx` ended by `$80`; `metasprites_lo`/`_hi`; `MS_<NAME>`, `METASPRITE_COUNT`; per animation `name_anim:` rows `.byte metasprite, duration` ended by `$FF, loop` |
 
 ```asm
@@ -126,5 +126,6 @@ space is reported unavailable, e.g. with MesenCE); the editor says so.
 
 ## Commands
 
-*New Palette…*, *New Tile Set…*, *New Screen…*, *New Map…*, *New Metasprites…* (Explorer menu on a folder),
+*New Palette…*, *New Tile Set…*, *New Screen…*, *New Map…*, *New Metasprites…*, *New Entities…* (Explorer menu on a folder),
 *Export Asset*, *Export All Assets in Folder*, *Import PNG…* — all under **WinASM65 Graphics**.
+Guide: [docs/site/graphics.html](../docs/site/graphics.html), every key: [docs/site/graphics-reference.html](../docs/site/graphics-reference.html).

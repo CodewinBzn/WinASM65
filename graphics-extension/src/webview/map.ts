@@ -1,9 +1,9 @@
-import { MapAsset, Metatile, metatilesPerScreen, removeMetatile, resizeMap } from '../shared/assets.js';
+import { MapAsset, Metatile, MetatileSize, blankMetatile, metatilePalette, metatileSizeOf, metatilesPerScreen, removeMetatile, resizeMap, splitMetatiles } from '../shared/assets.js';
 import { floodFill } from '../shared/chr.js';
 import { HostMessage } from '../shared/protocol.js';
 import { GraphicsSystem, attributeCount, cellColours, cellWidth, hex2 } from '../shared/system.js';
 import {
-  Banner, Choice, LiveToggle, StatusBar, button, checkbox, clamp, el, loadState, post, saveState, selectBox, separator, start, textInput, setInputValue, typing
+  Banner, Choice, helpBand, LiveToggle, StatusBar, button, checkbox, clamp, el, loadState, post, saveState, selectBox, separator, start, textInput, setInputValue, typing
 } from './common.js';
 import { Rgb, TileSheet, ZoomCanvas, accent, drawArtifactScreen, drawCell, drawPixels, grid, onPointer, outline, paletteButton, paletteColours } from './render.js';
 import { AssetFields, TileSources } from './tiled.js';
@@ -24,7 +24,8 @@ const state = loadState({
   slot: 0,
   zoom: 2,
   grid: true,
-  screens: true
+  screens: true,
+  helpClosed: false
 });
 
 let system: GraphicsSystem | undefined;
@@ -56,15 +57,37 @@ function save(): void {
   saveState(state);
 }
 
-/** Tiles across and down a metatile: 2 x 2 on every machine, as the map file stores them. */
+/** The map's metatile size: 2 when the file does not say. */
+function size(): MetatileSize {
+  return asset ? metatileSizeOf(asset) : 2;
+}
+
+/** Tiles across and down a metatile (1, 2 or 4, as the map file says) and its size in pixels. */
 function metaSize(): { columns: number; rows: number; width: number; height: number } {
   const sys = system!;
+  const n = size();
   return {
-    columns: 2,
-    rows: 2,
-    width: 2 * cellWidth(sys),
-    height: 2 * sys.tileHeight
+    columns: n,
+    rows: n,
+    width: n * cellWidth(sys),
+    height: n * sys.tileHeight
   };
+}
+
+/** The palette a click sets: the whole metatile, its quarter (4x4) or its tile (1x1 has one tile). */
+function setPalette(m: Metatile, p: number): void {
+  if (size() === 4) {
+    if (!Array.isArray(m.palettes) || m.palettes.length !== 4) m.palettes = [m.palette, m.palette, m.palette, m.palette];
+    const column = state.slot % 4, row = Math.floor(state.slot / 4);
+    m.palettes[Math.floor(row / 2) * 2 + Math.floor(column / 2)] = p;
+  } else {
+    m.palette = p;
+  }
+}
+
+/** The palette shown for the selected corner. */
+function selectedPalette(m: Metatile | undefined): number {
+  return metatilePalette(m, size(), state.slot % size(), Math.floor(state.slot / size()));
 }
 
 function edit(label: string, change: (a: MapAsset) => MapAsset | void): void {
@@ -81,8 +104,12 @@ function editMetatile(label: string, change: (m: Metatile) => void): void {
   edit(label + ' ' + state.metatile, a => change(a.metatiles[state.metatile]));
 }
 
+/** The metatile size the editor was built for: a map of another size rebuilds it. */
+let builtSize: MetatileSize | undefined;
+
 function build(): void {
   const sys = system!;
+  builtSize = size();
   const meta = metaSize();
   app.textContent = '';
   sources = new TileSources(sys, banner);
@@ -100,7 +127,26 @@ function build(): void {
     render();
   }, 'Zoom');
 
-  const screen = metatilesPerScreen(sys);
+  const screen = metatilesPerScreen(sys, size());
+  const split = selectBox<string>([
+    { value: '', label: 'Blocks…' },
+    { value: '2', label: 'Split into 2×2' },
+    { value: '1', label: 'Split into 1×1' }
+  ], '', value => {
+    if (!value || !asset) return;
+    const to = Number(value) as MetatileSize;
+    if (to >= size()) {
+      status.show('Blocks can only be split into smaller ones (this map uses ' + size() + '×' + size() + ').', 'error');
+    } else {
+      const from = size();
+      edit('Split ' + from + '×' + from + ' metatiles into ' + to + '×' + to, a => splitMetatiles(a, to));
+      state.metatile = 0;
+      state.slot = 0;
+      save();
+      build();
+      render();
+    }
+  }, 'Cut every metatile into smaller ones; the map looks the same');
   const toolbar = el('div', { className: 'toolbar' },
     tools.element, separator(),
     el('label', {}, 'Zoom', zoom),
@@ -111,6 +157,8 @@ function build(): void {
     button('Resize', 'Change the size of the map (cells are kept from the top left; new cells take metatile 0)', resize),
     button('+ Screen →', 'Add one screen of width', () => resizeBy(screen.columns, 0)),
     button('+ Screen ↓', 'Add one screen of height', () => resizeBy(0, screen.rows)),
+    separator(),
+    el('label', { title: 'Tiles across and down a metatile' }, 'Metatile ' + size() + '×' + size(), split),
     separator(),
     live.element
   );
@@ -146,7 +194,7 @@ function build(): void {
 
   // The selected metatile, big: a corner is chosen, then a tile of the sheet.
   metaCanvas = new ZoomCanvas(meta.width, meta.height, drawMetaOverlay);
-  metaCanvas.setZoom(5);
+  metaCanvas.setZoom(size() === 4 ? 3 : size() === 1 ? 8 : 5);
   onPointer(metaCanvas, {
     down: p => {
       if (!metaCanvas.inside(p)) return;
@@ -158,7 +206,7 @@ function build(): void {
   const palettes = el('span', { className: 'group' });
   metaPalettes.length = 0;
   for (let p = 0; p < attributeCount(sys); p++) {
-    const b = paletteButton(sys, String(p), (cellColours(sys) ? 'Cell colour ' : 'Background palette ') + p, () => editMetatile('Set the palette of metatile', m => { m.palette = p; }));
+    const b = paletteButton(sys, String(p), (cellColours(sys) ? 'Cell colour ' : 'Background palette ') + p, () => editMetatile('Set the palette of metatile', m => setPalette(m, p)));
     metaPalettes.push(b);
     palettes.append(b.element);
   }
@@ -209,8 +257,21 @@ function build(): void {
           el('span', { className: 'hint', text: 'Click a corner, then a tile below.' })))),
     el('section', {}, el('h3', { text: 'Tiles' }), sheet.surface.frame));
   const body = el('div', { className: 'body' }, side, el('div', { className: 'main' }, canvas.frame));
-  app.append(toolbar, banner.element, body, status.element);
+  app.append(toolbar, mapHelp(), banner.element, body, status.element);
   document.addEventListener('keydown', onKey);
+}
+
+/** What a map is, closable and remembered. */
+function mapHelp(): HTMLElement {
+  const n = size();
+  const why = n === 1
+    ? '1×1: each cell is one tile; the NES still has one palette per 2×2 tiles, so neighbours must agree (a warning says when not).'
+    : n === 2
+      ? '2×2: one block is one NES attribute area (16×16 px), so a block never needs two palettes; one byte per block, 240 per screen.'
+      : '4×4: one block is one NES attribute byte (32×32 px), with a palette per quarter; 64 bytes per screen.';
+  return helpBand('A map is a level of any size, painted with blocks of tiles (metatiles). ' + why
+    + ' It exports block tables and a grid of block numbers that your game decodes. For one fixed screen exported ready for the PPU, use a Screen.',
+    'maps', state.helpClosed, () => { state.helpClosed = true; save(); });
 }
 
 function setIndexAt(p: { x: number; y: number }): number | undefined {
@@ -224,7 +285,8 @@ function addMetatile(): void {
   if (!asset) return;
   const meta = metaSize();
   const index = asset.metatiles.length;
-  edit('Add a metatile', a => { a.metatiles.push({ tiles: new Array(meta.columns * meta.rows).fill(0), palette: 0 }); });
+  void meta;
+  edit('Add a metatile', a => { a.metatiles.push(blankMetatile(size())); });
   state.metatile = index;
   state.slot = 0;
   save();
@@ -237,6 +299,7 @@ function duplicateMetatile(): void {
   const index = asset.metatiles.length;
   edit('Duplicate metatile ' + state.metatile, a => {
     const copy: Metatile = { tiles: source.tiles.slice(), palette: source.palette };
+    if (source.palettes) copy.palettes = source.palettes.slice();
     a.metatiles.push(copy);
   });
   state.metatile = index;
@@ -336,7 +399,7 @@ function onHover(p: { x: number; y: number } | undefined): void {
   }
   const cell = cellOf(p);
   hoverCell = cell;
-  const screen = metatilesPerScreen(system);
+  const screen = metatilesPerScreen(system, size());
   const cells = stroke ? stroke.cells : asset.cells;
   const index = cells[cell.y * asset.width + cell.x] ?? 0;
   const m = asset.metatiles[index];
@@ -349,11 +412,12 @@ function onHover(p: { x: number; y: number } | undefined): void {
 function drawMetatile(image: ImageData, m: Metatile | undefined, x: number, y: number, colourSets: Rgb[][]): void {
   const sys = system!;
   const meta = metaSize();
-  const colours = colourSets[m?.palette ?? 0] ?? colourSets[0];
   for (let part = 0; part < meta.columns * meta.rows; part++) {
     const tile = m?.tiles?.[part] ?? 0;
     const cache = sources.cache;
-    drawCell(image, sys, cache && tile < cache.count ? cache.data : undefined, tile, m?.palette ?? 0, sources.palettes,
+    const palette = metatilePalette(m, size(), part % meta.columns, Math.floor(part / meta.columns));
+    const colours = colourSets[palette] ?? colourSets[0];
+    drawCell(image, sys, cache && tile < cache.count ? cache.data : undefined, tile, palette, sources.palettes,
       x + (part % meta.columns) * cellWidth(sys), y + Math.floor(part / meta.columns) * sys.tileHeight, colours);
   }
 }
@@ -407,16 +471,16 @@ function render(): void {
   metaCanvas.image.data.fill(0);
   if (m) drawMetatile(metaCanvas.image, m, 0, 0, colourSets);
   metaCanvas.present();
-  metaTitle.textContent = m ? 'Metatile ' + state.metatile : 'No metatile';
+  metaTitle.textContent = m ? 'Metatile ' + state.metatile + ' (' + size() + '×' + size() + ')' : 'No metatile';
   setInputValue(metaName, m?.name ?? '');
   metaPalettes.forEach((b, p) => {
     b.paint(colourSets[p]);
-    b.element.setAttribute('aria-pressed', String(p === (m?.palette ?? -1)));
+    b.element.setAttribute('aria-pressed', String(m !== undefined && p === selectedPalette(m)));
   });
 
   // The sheet, in the palette of the selected metatile; its tile in the chosen corner outlined.
   sheet.cache = sources.cache;
-  sheet.colours = colourSets[m?.palette ?? 0] ?? colourSets[0];
+  sheet.colours = colourSets[selectedPalette(m)] ?? colourSets[0];
   const slotTile = m?.tiles?.[state.slot];
   sheet.selection = slotTile === undefined ? undefined : { from: slotTile, to: slotTile };
   sheet.render();
@@ -426,7 +490,7 @@ function render(): void {
   if (document.activeElement !== widthInput) widthInput.value = String(asset.width);
   if (document.activeElement !== heightInput) heightInput.value = String(asset.height);
   sources.showProblems(!!asset.chr);
-  const screen = metatilesPerScreen(sys);
+  const screen = metatilesPerScreen(sys, size());
   status.info(asset.width + '×' + asset.height + ' metatiles · ' + Math.ceil(asset.width / screen.columns) + '×' + Math.ceil(asset.height / screen.rows)
     + ' screens · ' + asset.metatiles.length + ' metatiles in the set');
 }
@@ -440,7 +504,7 @@ function drawOverlay(ctx: CanvasRenderingContext2D, zoom: number): void {
     grid(ctx, zoom, width, height, meta.width, meta.height, 'rgba(128,128,128,0.35)');
   }
   if (state.screens) {
-    const screen = metatilesPerScreen(system);
+    const screen = metatilesPerScreen(system, size());
     grid(ctx, zoom, width, height, screen.columns * meta.width, screen.rows * meta.height, 'rgba(255,200,0,0.85)', 2);
   }
   if (stroke && state.tool === 'rect') {
@@ -501,6 +565,10 @@ start((message: HostMessage) => {
       next.cells = Array.isArray(next.cells) ? next.cells : [];
       while (next.cells.length < next.width * next.height) next.cells.push(0);
       asset = next;
+      if (builtSize !== size()) {
+        state.slot = 0;
+        build();
+      }
       render();
       break;
     }
