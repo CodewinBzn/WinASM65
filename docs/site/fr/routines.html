@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tests de routine et simulateur · WinASM65</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Débogage</p>
+    <header class="page">
+      <h1>Tests de routine et simulateur</h1>
+      <p class="lede">Testez une routine, mesurez son temps d'exécution et exécutez du code en pas à pas sans émulateur. Ces trois fonctions s'appuient sur le 6502 intégré à WinASM65. Il dispose de 64 Ko de mémoire et de rien d'autre : pas d'image, pas de son, pas de mapper. Utilisez-le pour vérifier la logique et mesurer le coût. Utilisez un émulateur pour tout ce que fait le matériel.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Fichiers source</h4>
+      <ul>
+        <li><a href="../../../WinASM65/src/Execution/RoutineTests.cs"><code>WinASM65/src/Execution/RoutineTests.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Execution/Profiler.cs"><code>WinASM65/src/Execution/Profiler.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Execution/Cpu6502Core.cs"><code>WinASM65/src/Execution/Cpu6502Core.cs</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/SimulatorBackend.cs"><code>WinASM65.Monitor.Core/SimulatorBackend.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling/TestCommand.cs"><code>WinASM65.Tooling/TestCommand.cs</code></a></li>
+        <li><a href="../../../vscode-extension/src/tests.ts"><code>vscode-extension/src/tests.ts</code></a></li>
+        <li><a href="../../../example_rock_patrol/tests/game.test.asm"><code>example_rock_patrol/tests/game.test.asm</code></a></li>
+      </ul>
+    </aside>
+
+    <h2 id="tests">Écrire un test</h2>
+    <p>Un test est un bloc de code dans un fichier <code>*.test.asm</code>. Il prépare la machine, appelle la routine, puis indique avec <code>.expect</code> ce qui doit être vrai :</p>
+<pre><code>        .include "../src/math.asm"
+
+.test "Mult4 multiplies by four"
+        lda #5
+        jsr Mult4
+        .expect A == 20
+        .expect C == 0, "no carry"
+.endtest</code></pre>
+    <table>
+      <tr><th>Directive</th><th>Signification</th></tr>
+      <tr><td><code>.test "name"</code> … <code>.endtest</code></td><td>Un test. Il démarre avec des registres vides et SP = <code>$FF</code>, et réussit lorsqu'il atteint <code>.endtest</code> avec chaque <code>.expect</code> vrai.</td></tr>
+      <tr><td><code>.expect expr[, "message"]</code></td><td>Vérifiée lorsque l'exécution l'atteint. Elle n'émet aucun octet.</td></tr>
+      <tr><td><code>.log "text {expr}"</code></td><td>Écrit une ligne lorsque l'exécution l'atteint, que le test réussisse ou non. Chaque <code>{expr}</code> est une expression quelconque acceptée par <code>.expect</code> ; <code>{expr:X2}</code>, <code>{expr:x4}</code>, <code>{expr:b8}</code> et <code>{expr:d3}</code> donnent de l'hexadécimal, du binaire ou du décimal complété. Jusqu'à 1000 lignes par test. Autorisée aussi dans <code>.setup</code>.</td></tr>
+      <tr><td><code>.setup</code> … <code>.endsetup</code></td><td>S'exécute avant chaque test du fichier.</td></tr>
+      <tr><td><code>.bench "name"[, runs]</code> … <code>.endbench</code></td><td>Exécute le bloc <code>runs</code> fois sans réinitialiser la mémoire entre les exécutions, et indique le nombre minimal, maximal et moyen de cycles. <code>.expect</code> peut aussi y être utilisée.</td></tr>
+      <tr><td><code>.testorg address</code></td><td>L'adresse où le code de test est assemblé : <code>$6000</code> sauf indication contraire. Choisissez une adresse que le programme n'utilise pas.</td></tr>
+      <tr><td><code>.testclock hz[, cyclesPerFrame]</code></td><td>L'horloge selon laquelle les tests du fichier sont chronométrés et, en option, le nombre de cycles d'une image. Sans elle, les résultats ne donnent que des cycles. Par exemple <code>.testclock 1789773, 29780.5</code> pour une NES NTSC, ou <code>.testclock 985248, 19656</code> pour un C64 PAL.</td></tr>
+    </table>
+    <p>Une <code>.expect</code> accepte tous les opérateurs et symboles du programme, plus ces noms :</p>
+    <table>
+      <tr><th>Terme</th><th>Valeur</th></tr>
+      <tr><td><code>A X Y SP PC P</code></td><td>Registres. <code>P</code> est l'octet d'état.</td></tr>
+      <tr><td><code>C Z N V D I</code></td><td>Indicateurs, 0 ou 1.</td></tr>
+      <tr><td><code>[addr]</code>, <code>[[addr]]</code></td><td>L'octet à <code>addr</code>, et le mot little-endian à <code>addr</code>. Par exemple, <code>[score+3] == 1</code> ou <code>[[ptr]] == $2000</code>.</td></tr>
+      <tr><td><code>cycles</code></td><td>Cycles depuis le début du test, franchissements de page et branchements pris compris. Par exemple, <code>.expect cycles &lt; 2273</code> garantit qu'une routine tient dans le retour de balayage vertical NTSC.</td></tr>
+    </table>
+    <p>Lorsqu'une attente échoue, le message indique la ligne et donne l'état de la machine :</p>
+<pre><code>FAIL wrong - expected A == 21 — A=$14 (20) X=$00 Y=$00 SP=$FF C=0 Z=0 N=0 V=0
+  at math.test.asm:12</code></pre>
+    <p>Pour voir des valeurs sans faire échouer le test, utilisez <code>.log</code> :</p>
+<pre><code>        .log "score={[score]}{[score+1]}{[score+2]}{[score+3]} after {cycles} cycles"</code></pre>
+    <p>Ses lignes apparaissent sous le résultat du test dans la vue Testing, chacune liée à sa ligne, et précédées de <code>| </code> en ligne de commande :</p>
+<pre><code>PASS add_point carries 9 into the tens - 84 cycles, 46.9 µs, 0.28 % of a frame
+  | line 26: score=0010 after 84 cycles</code></pre>
+    <p>Un test échoue aussi sur un <code>BRK</code> (du code qui est tombé dans une mémoire vide ou qui a continué au-delà de sa fin), sur un opcode que le cœur n'implémente pas, et sur une boucle sans fin. La limite de boucle est de 2 000 000 d'instructions, réglable avec <code>--max-steps</code>.</p>
+    <p>Une construction ignore entièrement les blocs <code>.test</code>, <code>.bench</code> et <code>.setup</code> ; les tests peuvent donc aussi se trouver à côté de la routine qu'ils vérifient, dans le source même du programme.</p>
+
+    <h2 id="running">Lancer les tests</h2>
+    <p>Dans VS Code, la vue Testing liste chaque <code>.test</code> et <code>.bench</code> des fichiers <code>*.test.asm</code> de l'espace de travail. Un échec est affiché sur la ligne de sa <code>.expect</code>. Lorsqu'une horloge est connue, la durée affichée est le temps que prend la routine sur la machine cible, et non sur votre ordinateur. L'horloge vient de la directive <code>.testclock</code> du fichier, ou sinon des réglages <code>winasm65.tests.clockHz</code> et <code>winasm65.tests.cyclesPerFrame</code>. Les deux réglages sont vides par défaut.</p>
+    <p>Depuis un terminal :</p>
+<pre><code>WinASM65.Tooling --test tests/game.test.asm [--profile] [--only "name"] [--clock hz] [--frame cycles] [--json]</code></pre>
+    <p>Le code de sortie vaut 0 lorsque tous les tests réussissent, 1 lorsque l'un échoue ou que le source ne s'assemble pas, et 2 pour un argument incorrect. <code>--json</code> écrit le rapport que lit l'éditeur.</p>
+
+    <h2 id="timing">Mesurer le temps</h2>
+    <p>L'exécuteur de tests ne connaît aucune machine : chaque résultat donne les cycles que la routine a pris sur le 6502.</p>
+<pre><code>PASS add_point counts in decimal - 54 cycles</code></pre>
+    <p>Donnez une horloge, avec <code>.testclock</code> dans le fichier ou <code>--clock</code> et <code>--frame</code> en ligne de commande, et chaque résultat donne aussi le temps et la part d'une image :</p>
+<pre><code>PASS add_point counts in decimal - 54 cycles, 30.2 µs, 0.18 % of a frame
+PASS add_point, 50 points in a row - 50 runs: min 54, max 79, avg 56.5 cycles (31.6 µs, 0.19 % of a frame)</code></pre>
+    <p><b>Run with Profile</b> (exécuter avec profilage) dans la vue Testing, ou <code>--profile</code> en ligne de commande, mesure aussi chaque routine atteinte par les tests. Une routine est une étiquette, et une instruction appartient à l'étiquette la plus proche située à son niveau ou avant elle.</p>
+<pre><code>routine                       calls  inclusive  exclusive  % frame
+add_point                        53       3012       1369    10.11
+clear_sprites                     1       2578       2572     8.66</code></pre>
+    <p>La colonne <code>% frame</code>, comme les µs, n'apparaît que lorsqu'une durée d'image est connue.</p>
+    <ul>
+      <li><b>Exclusive</b> : les instructions propres à la routine.</li>
+      <li><b>Inclusive</b> : tout ce qui va du <code>JSR</code> qui l'a appelée au <code>RTS</code> qui en est revenu, y compris les routines qu'elle a appelées.</li>
+    </ul>
+    <p>Après une exécution profilée, l'éditeur affiche le coût de chaque routine mesurée au-dessus de son étiquette, par exemple <i>≈ 56.8 cycles/call · 53 calls</i>, avec les µs et la part d'une image ajoutées lorsqu'une horloge est connue.</p>
+
+    <h2 id="simulator">Déboguer sur le simulateur</h2>
+    <p>Ajoutez la configuration <b>WinASM65: Simulator</b> à <code>launch.json</code>, ou indiquez <code>"emulator": "simulator"</code> dans n'importe quelle configuration de lancement :</p>
+<pre><code>{
+  "type": "winasm65",
+  "request": "launch",
+  "name": "Simulator",
+  "config": "${workspaceFolder}/config.json",
+  "emulator": "simulator",
+  "entry": "add_point",       // facultatif : démarrer à une étiquette au lieu du vecteur de reset
+  "stopOnEntry": true
+}</code></pre>
+    <p>Un lancement sans aucun émulateur configuré s'exécute aussi sur le simulateur. Le programme est construit, et les octets de chaque unité sont chargés aux adresses pour lesquelles ils ont été assemblés. Une unité sans <code>.org</code>, comme un en-tête iNES, n'a pas d'adresse et n'est pas chargée. Les points d'arrêt, les points d'arrêt sur données, le pas à pas, la pile d'appels, les registres et la mémoire fonctionnent comme avec un émulateur.</p>
+    <p>La portée Registers affiche <code>cycles</code> depuis la mise sous tension et <code>Δ cycles</code> depuis l'arrêt précédent. Pour mesurer le code entre deux lignes, placez un point d'arrêt sur chacune.</p>
+    <p>Le simulateur est un simple 6502 avec 64 Ko de RAM : il ne connaît aucune machine et chaque adresse est de la mémoire. Ce dont un programme a besoin de son matériel se décrit dans la configuration de lancement :</p>
+    <table>
+      <tr><th>Attribut</th><th>Signification</th></tr>
+      <tr><td><code>clockHz</code></td><td>L'horloge à laquelle s'exécuter. Sans elle, le simulateur va aussi vite qu'il le peut.</td></tr>
+      <tr><td><code>nmiEveryCycles</code></td><td>Déclenche une NMI tous les ce nombre de cycles.</td></tr>
+      <tr><td><code>irqEveryCycles</code></td><td>Déclenche une IRQ tous les ce nombre de cycles, sauf si les interruptions sont désactivées.</td></tr>
+      <tr><td><code>readValues</code></td><td>Des adresses qui se lisent toujours comme un octet fixe, par exemple un registre d'état qu'un programme attend.</td></tr>
+      <tr><td><code>readOnlyFrom</code></td><td>Les écritures à cette adresse ou au-dessus sont ignorées, comme une ROM les ignore.</td></tr>
+    </table>
+    <p>Les adresses et les valeurs acceptent <code>"$hex"</code>, <code>"0xhex"</code> ou un nombre. Par exemple, un programme NES NTSC qui attend le retour de balayage vertical et fait son travail dans la NMI :</p>
+<pre><code>  "clockHz": 1789773,
+  "nmiEveryCycles": 29781,
+  "readValues": { "$2002": "$80" },
+  "readOnlyFrom": "$8000"</code></pre>
+
+    <h2 id="limits">Ce que le simulateur ne fait pas</h2>
+    <ul>
+      <li>Pas de PPU, d'APU ni de VIC : ni image ni son, et pas de sprite-0 hit ni de synchronisation raster.</li>
+      <li>Pas de mapper ni de changement de banque : l'espace d'adressage est l'image telle qu'assemblée.</li>
+      <li>Opcodes : uniquement ceux documentés du 6502. Un opcode non implémenté arrête l'exécution à son adresse.</li>
+      <li>Pas de matériel propre à une machine : les interruptions et les lectures fixes ne viennent que de la configuration de lancement.</li>
+    </ul>
+  </main>
+</div>
+</body>
+</html>

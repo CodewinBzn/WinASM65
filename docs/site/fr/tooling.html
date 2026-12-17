@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outillage : DAP et LSP</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Débogage</p>
+    <header class="page">
+      <h1>Outillage : DAP et LSP</h1>
+      <p class="lede"><code>WinASM65.Tooling</code> est le côté éditeur de WinASM65 : un exécutable unique qui fonctionne comme adaptateur de débogage (Debug Adapter), serveur de langage (Language Server), serveur MCP pour les assistants IA ou interface de construction. L'extension VS Code le démarre ; tout autre éditeur qui parle DAP ou LSP le pourrait aussi. Le débogueur n'est lié ni à une machine ni à un émulateur : le système vient du projet, l'émulateur de son <code>config.json</code>.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Fichiers source</h4>
+      <ul>
+        <li><a href="../../../WinASM65.Tooling/Program.cs"><code>Program.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling/Rpc/MessageStream.cs"><code>Rpc/MessageStream.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling/Dap/DebugSession.cs"><code>Dap/DebugSession.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling/Dap/DebugEnvironment.cs"><code>Dap/DebugEnvironment.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling/Lsp/LanguageServer.cs"><code>Lsp/LanguageServer.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling/Lsp/HoverCard.cs"><code>Lsp/HoverCard.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling/WinASM65.Tooling.csproj"><code>WinASM65.Tooling.csproj</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/Debugging/SourceMap.cs"><code>Monitor.Core/Debugging/SourceMap.cs</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/Debugging/SourceMapBuilder.cs"><code>Monitor.Core/Debugging/SourceMapBuilder.cs</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/BridgeLauncher.cs"><code>Monitor.Core/BridgeLauncher.cs</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/Emulators/EmulatorAdapters.cs"><code>Monitor.Core/Emulators/EmulatorAdapters.cs</code></a></li>
+        <li><a href="../../../WinASM65.Systems/SystemRegistry.cs"><code>Systems/SystemRegistry.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling/Mcp/McpServer.cs"><code>Mcp/McpServer.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling.Tests/DebugSessionTests.cs"><code>Tooling.Tests/DebugSessionTests.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling.Tests/LanguageServerTests.cs"><code>Tooling.Tests/LanguageServerTests.cs</code></a></li>
+      </ul>
+    </aside>
+
+    <h2 id="modes">Un programme, cinq modes</h2>
+    <p><code>Program.Main</code> lit son premier argument et choisit un mode. Tout autre argument affiche un texte d'utilisation sur stderr et sort avec le code 2.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Ligne de commande</th><th>Mode</th><th>Communique via</th><th>Point d'entrée</th></tr></thead>
+      <tbody>
+        <tr><td><code>WinASM65.Tooling --dap</code></td><td>Debug Adapter Protocol</td><td>stdin/stdout, tramage <code>Content-Length</code></td><td><code>DebugSession</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --lsp</code></td><td>Language Server Protocol</td><td>stdin/stdout, tramage <code>Content-Length</code></td><td><code>LanguageServer</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --mcp</code></td><td>Model Context Protocol (voir <a href="ai.html">Outils pour les assistants IA</a>)</td><td>stdin/stdout, un message JSON par ligne</td><td><code>McpServer</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --build &lt;config.json&gt;</code></td><td>Une construction</td><td>lignes sur stdout, code de sortie</td><td><code>Program.RunBuild</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --test &lt;file.asm&gt;</code></td><td>Tests de routine et bancs d'essai sur le 6502 intégré (voir <a href="routines.html">Tests de routine et simulateur</a>)</td><td>lignes sur stdout ou un document JSON (<code>--json</code>), code de sortie</td><td><code>TestCommand.Run</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 480" role="img" aria-label="VS Code démarre WinASM65.Tooling dans trois modes. Le mode --dap utilise WinASM65.Monitor.Core et l'assembleur et atteint le pont de l'émulateur en TCP (ici Mesen2) ; le mode --lsp utilise l'assembleur et le localisateur de projet de Monitor.Core ; le mode --build n'utilise que l'assembleur.">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <rect class="frame" x="20" y="10" width="860" height="86" rx="10"/>
+        <text x="34" y="30" class="muted" font-size="12.5">VS Code + vscode-extension</text>
+        <rect class="box-d" x="40" y="38" width="220" height="46" rx="8"/>
+        <text x="150" y="66" text-anchor="middle" font-weight="600">Run and Debug (F5)</text>
+        <rect class="box-d" x="340" y="38" width="220" height="46" rx="8"/>
+        <text x="450" y="66" text-anchor="middle" font-weight="600">Éditeur</text>
+        <rect class="box-d" x="640" y="38" width="220" height="46" rx="8"/>
+        <text x="750" y="66" text-anchor="middle" font-weight="600">Tâches</text>
+
+        <rect class="frame" x="20" y="124" width="860" height="104" rx="10"/>
+        <text x="866" y="144" class="muted" font-size="12.5" text-anchor="end">WinASM65.Tooling.exe</text>
+        <rect class="box-c" x="40" y="152" width="220" height="62" rx="8"/>
+        <text x="150" y="178" text-anchor="middle" font-weight="600">--dap</text>
+        <text x="150" y="199" text-anchor="middle" class="muted" font-size="13">DebugSession</text>
+        <rect class="box-c" x="340" y="152" width="220" height="62" rx="8"/>
+        <text x="450" y="178" text-anchor="middle" font-weight="600">--lsp</text>
+        <text x="450" y="199" text-anchor="middle" class="muted" font-size="13">LanguageServer</text>
+        <rect class="box-c" x="640" y="152" width="220" height="62" rx="8"/>
+        <text x="750" y="178" text-anchor="middle" font-weight="600">--build config.json</text>
+        <text x="750" y="199" text-anchor="middle" class="muted" font-size="13">file:line: error: …</text>
+
+        <path class="line" d="M150,84 L150,152" marker-end="url(#arrow)"/>
+        <text x="160" y="114" class="muted" font-size="12">DAP, stdio</text>
+        <path class="line" d="M450,84 L450,152" marker-end="url(#arrow)"/>
+        <text x="460" y="114" class="muted" font-size="12">LSP, stdio</text>
+        <path class="line" d="M750,84 L750,152" marker-end="url(#arrow)"/>
+        <text x="740" y="114" class="muted" font-size="12" text-anchor="end">processus, matcher $winasm65</text>
+
+        <rect class="box-b" x="40" y="296" width="360" height="64" rx="8"/>
+        <text x="220" y="322" text-anchor="middle" font-weight="600">WinASM65.Monitor.Core</text>
+        <text x="220" y="342" text-anchor="middle" class="muted" font-size="13">MonitorSession, client du pont, lanceur, SourceMap</text>
+        <rect class="box-a" x="480" y="296" width="380" height="64" rx="8"/>
+        <text x="670" y="322" text-anchor="middle" font-weight="600">WinASM65</text>
+        <text x="670" y="342" text-anchor="middle" class="muted" font-size="13">assembleur, ProjectSession, listings, InstructionDocs</text>
+
+        <path class="line" d="M130,214 L150,296" marker-end="url(#arrow)"/>
+        <path class="line" d="M240,214 L560,296" marker-end="url(#arrow)"/>
+        <path class="line" d="M400,214 L330,296" marker-end="url(#arrow)"/>
+        <text x="296" y="262" class="muted" font-size="12" text-anchor="end">ProjectConfigLocator</text>
+        <path class="line" d="M500,214 L640,296" marker-end="url(#arrow)"/>
+        <path class="line" d="M760,214 L770,296" marker-end="url(#arrow)"/>
+        <path class="line" d="M400,328 L480,328" marker-end="url(#arrow)"/>
+
+        <rect class="frame" x="60" y="404" width="320" height="56" rx="8"/>
+        <text x="220" y="428" text-anchor="middle" font-weight="600">Mesen2 2.1.1</text>
+        <text x="220" y="447" text-anchor="middle" class="muted" font-size="13">bridge_mesen2.lua sur 127.0.0.1:port</text>
+        <path class="line" d="M220,360 L220,404" marker-end="url(#arrow)" stroke-dasharray="5 4"/>
+        <text x="232" y="388" class="muted" font-size="12">TCP, protocole par lignes</text>
+      </svg>
+    </div>
+    <p class="caption">Flèches pleines : appels dans une bibliothèque. Pointillés : une connexion à l'exécution. Les références de projet sont celles de <code>WinASM65.Tooling.csproj</code> : <code>WinASM65</code> et <code>WinASM65.Monitor.Core</code>.</p>
+
+    <div class="grid-2">
+      <div class="card"><h4>Aucune logique dupliquée</h4><p>La construction, les listings, la carte des sources et le protocole du pont sont ceux qu'utilise le <a href="monitor.html">moniteur terminal</a>. Une correction à l'un ou l'autre endroit profite aux deux interfaces.</p></div>
+      <div class="card"><h4>stdout appartient au protocole</h4><p>En <code>--dap</code> et <code>--lsp</code>, <code>TakeProtocolStreams</code> ouvre les flux standard bruts, puis redirige <code>Console.Out</code> vers stderr, afin que rien de ce qu'affiche une bibliothèque ne puisse atterrir au milieu d'un message.</p></div>
+      <div class="card"><h4>Aucune bibliothèque de protocole</h4><p>DAP et LSP partagent le même tramage, et les requêtes traitées sont peu nombreuses ; les deux sont donc écrits à la main sur <code>System.Text.Json</code>. Aucun paquet NuGet supplémentaire.</p></div>
+      <div class="card"><h4>Un seul thread fait le travail</h4><p>Dans les deux modes de protocole, un thread lecteur d'arrière-plan se contente de mettre les messages en file ; une boucle unique (<code>Run</code>) les traite dans l'ordre à partir d'une <code>BlockingCollection&lt;Action&gt;</code>.</p></div>
+    </div>
+
+    <h2 id="framing">Tramage des messages</h2>
+    <p><code>Rpc/MessageStream.cs</code> implémente le tramage qu'utilisent les deux protocoles : un en-tête <code>Content-Length</code>, une ligne vide (les deux lignes se terminent par CR LF), puis exactement ce nombre d'octets de JSON en UTF-8.</p>
+<pre><code>Content-Length: 61
+
+{"seq":1,"type":"request","command":"threads","arguments":{}}</code></pre>
+    <ul>
+      <li><strong>La lecture</strong> se fait octet par octet jusqu'au corps, jamais via un lecteur à tampon : un lecteur qui mettrait en tampon au-delà de l'en-tête avalerait le début du message suivant. Les noms d'en-tête sont comparés sans tenir compte de la casse ; les autres en-têtes sont ignorés ; une ligne vide parasite entre deux messages est sautée.</li>
+      <li><strong>Erreurs.</strong> Un <code>Content-Length</code> incorrect ou un corps qui n'est pas un objet JSON lève <code>InvalidDataException</code>. Le thread lecteur l'intercepte (avec <code>IOException</code> et <code>JsonException</code>), l'écrit sur stderr et termine la session comme si l'entrée avait été fermée.</li>
+      <li><strong>L'écriture</strong> est sérialisée par un verrou, car la session DAP envoie des événements et des réponses depuis plusieurs endroits. Chaque message est vidé immédiatement.</li>
+    </ul>
+
+    <h2 id="build">Mode construction</h2>
+    <p><code>--build &lt;config.json&gt;</code> construit un projet comme le fait le débogueur (<code>ProjectSession.Open(config).Build</code> avec <code>WriteImage = true</code>) et affiche une ligne par diagnostic, sous la forme que lit le problem matcher <code>$winasm65</code> de l'extension :</p>
+<pre><code>C:\…\example_rock_patrol\src\game.asm:738: error: LDX does not support indirect indexed (zp),Y addressing
+build failed: 1 error(s)</code></pre>
+    <p>Il s'agit de <a href="example.html">Rock Patrol</a> avec <code>LDX ($10),Y</code> inséré à la ligne 738 de <code>src/game.asm</code>. Sans l'erreur, la dernière ligne est <code>built …\example_rock_patrol\rock_patrol.nes (40976 bytes)</code>, comme dans la <a href="vscode.html#build">tâche de construction VS Code</a>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Résultat</th><th>Dernière ligne</th><th>Code de sortie</th></tr></thead>
+      <tbody>
+        <tr><td>Succès</td><td><code>built &lt;image path&gt; (&lt;n&gt; bytes)</code></td><td>0</td></tr>
+        <tr><td>Erreurs</td><td><code>build failed: &lt;n&gt; error(s)</code></td><td>1</td></tr>
+        <tr><td>Configuration illisible (<code>IOException</code>, <code>ArgumentException</code>)</td><td><code>&lt;config&gt;: error: &lt;message&gt;</code></td><td>1</td></tr>
+        <tr><td>Arguments incorrects</td><td>utilisation sur stderr</td><td>2</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Chaque ligne est <code>DebugSession.FormatDiagnostic</code> (<code>file:line: message</code>, ou <code>file: message</code> sans ligne ; le fichier de configuration le remplace lorsqu'un diagnostic n'a pas de fichier) avec <code>error</code> ou <code>warning</code> inséré avant le message. Le motif de l'extension est <code>^(.+?)(?::(\d+))?: (error|warning): (.*)$</code> ; <code>BuildModeTests</code> le lit dans <code>package.json</code> et l'applique à la sortie réelle, si bien que les deux ne peuvent pas diverger.</p>
+
+    <h2 id="dap">Adaptateur de débogage</h2>
+    <p><code>DebugSession</code> est une session de débogage d'une machine 6502, quelle que soit la machine. Une fois connectée, elle connaît le système grâce à <code>SystemRegistry.Resolve</code> (dans <code>WinASM65.Systems</code>) : d'abord le <code>Target.System</code> du projet, sinon le système que nomme le pont dans son <code>HELLO</code>, sinon l'en-tête de l'image, sinon un simple 6502. Le système indique comment un programme démarre (depuis le vecteur de reset, ou depuis l'endroit où il a été chargé), comment l'image correspond à la ROM pour la carte des sources, quelles mémoires il possède en plus de celle du CPU, et les vues qu'un panneau mémoire affiche en premier. Chaque requête et chaque événement provenant de la machine est traité dans la boucle de la session. Le pont signale les arrêts sur son thread de réception, qui ne doit jamais attendre de réponse (c'est le thread qui délivre les réponses) ; les événements <code>Stopped</code> et <code>Resumed</code> sont donc seulement mis en file avec <code>Post</code> ; un gestionnaire dans la boucle est alors libre de lire les registres ou la mémoire.</p>
+
+    <h3 id="environment">L'environnement</h3>
+    <p>Tout ce que fait la session en dehors de sa propre mémoire passe par <code>IDebugEnvironment</code>, afin que les tests puissent l'exécuter face à une machine factice (<code>FakeDebugMachine</code>) avec le véritable assembleur et sans émulateur. <code>DebugEnvironment</code> est l'implémentation réelle :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Membre</th><th>Implémentation réelle</th></tr></thead>
+      <tbody>
+        <tr><td><code>Build(config, writeImage)</code></td><td><code>ProjectSession.Open(config).Build</code> avec <code>CaptureListing = true</code> : les listings restent en mémoire pour la carte des sources.</td></tr>
+        <tr><td><code>ConfiguredEmulator(config)</code></td><td><code>EmulatorConfiguration.Read</code> : la section <code>Emulator</code> de <code>config.json</code> (<code>Name</code>, <code>Path</code>, <code>Bridge</code>, <code>Arguments</code>, <code>Port</code>), chemins résolus par rapport au répertoire du projet ; null s'il n'y en a pas.</td></tr>
+        <tr><td><code>FreePort()</code></td><td>Ouvre un <code>TcpListener</code> sur le port 0 de l'adresse de bouclage et renvoie le port obtenu.</td></tr>
+        <tr><td><code>Launch(emulator, rom, port)</code></td><td><code>BridgeLauncher.Launch</code> : l'adaptateur de l'émulateur (<code>EmulatorAdapters.For</code> : <code>mesen2</code>, <code>mesence</code>, ou un adaptateur personnalisé dont la ligne de commande est <code>Emulator.Arguments</code>) le prépare et écrit sa ligne de commande avec la ROM et le script du pont ; le port transite aussi par la variable d'environnement <code>MACHINE_PORT</code>. Le processus est enveloppé pour que la session puisse voir sa fin et le tuer (avec ses enfants).</td></tr>
+        <tr><td><code>Connect(port, timeout)</code></td><td><code>BridgeConnector.Connect(port, timeout, poll: false)</code> : aucune interrogation de la RAM en arrière-plan, puisque l'adaptateur ne lit la mémoire que lorsque VS Code le demande.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Voir <a href="bridges.html">Ponts d'émulateur</a> pour les adaptateurs et le contrat auquel répond un pont. Avant chaque lancement de Mesen2, son adaptateur s'assure que le <code>settings.json</code> de Mesen2 permet à un script d'ouvrir un socket et de survivre à une longue pause sur un point d'arrêt (<code>AllowIoOsAccess</code>, <code>AllowNetworkAccess</code>, <code>ScriptTimeout</code> d'au moins 3600). Il crée le fichier s'il n'existe pas, définit ces entrées dans un fichier existant en conservant tout le reste, et signale chaque modification dans la console de débogage. Voir <a href="monitor.html#bridge">le pont</a>.</p>
+
+    <h3 id="launch">Arguments de launch et d'attach</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Requête</th><th>Argument</th><th>Par défaut</th><th>Signification</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="9"><code>launch</code></td><td><code>config</code></td><td>obligatoire</td><td>Le <code>config.json</code> du projet.</td></tr>
+        <tr><td><code>emulatorPath</code></td><td><code>Emulator.Path</code> de <code>config.json</code></td><td>L'exécutable de l'émulateur. L'extension le remplit à partir du réglage <code>winasm65.emulatorPath</code> lorsque launch.json l'omet.</td></tr>
+        <tr><td><code>emulator</code></td><td><code>Emulator.Name</code> de <code>config.json</code>, sinon <code>mesen2</code> pour un <code>Mesen.exe</code> ; sans aucun émulateur configuré, <code>simulator</code></td><td>L'adaptateur d'émulateur : <code>simulator</code> (le 6502 intégré, sans émulateur : <code>SimulatorBackend</code>), <code>mesen2</code>, <code>mesence</code>, ou tout autre nom pour un émulateur personnalisé démarré avec <code>Emulator.Arguments</code>. Seul un pont qui signale les arrêts peut être débogué.</td></tr>
+        <tr><td><code>entry</code></td><td>le vecteur de reset</td><td>Simulateur uniquement : une étiquette (ou <code>$address</code>) où démarrer, pour exécuter une seule routine.</td></tr>
+        <tr><td><code>bridge</code></td><td>celui de l'adaptateur, sinon <code>Emulator.Bridge</code></td><td>Un script de pont à charger à la place, relatif à <code>config.json</code>.</td></tr>
+        <tr><td><code>rom</code></td><td>l'image écrite par la construction</td><td>Le fichier qu'exécute l'émulateur.</td></tr>
+        <tr><td><code>port</code></td><td>0 (un port libre)</td><td>Le port du pont.</td></tr>
+        <tr><td><code>stopOnEntry</code></td><td>false</td><td>S'arrêter sur la première instruction : l'adresse du vecteur de reset pour une cartouche, l'adresse d'exécution (ou de chargement) d'un programme chargé.</td></tr>
+        <tr><td><code>connectTimeoutMs</code></td><td>15000</td><td>Combien de temps attendre la réponse du pont.</td></tr>
+        <tr><td rowspan="4"><code>attach</code></td><td><code>port</code></td><td>45678</td><td>Un pont déjà en cours d'exécution dans un émulateur.</td></tr>
+        <tr><td><code>config</code></td><td>aucun</td><td>Facultatif. S'il est donné, le projet est construit (sans écrire l'image) pour obtenir la carte des sources, afin que les points d'arrêt dans le source fonctionnent.</td></tr>
+        <tr><td><code>stopOnAttach</code></td><td>false</td><td>Mettre la machine en pause à <code>configurationDone</code>.</td></tr>
+        <tr><td><code>connectTimeoutMs</code></td><td>15000</td><td>Comme pour launch.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="sequence">Un lancement et un point d'arrêt atteint</h3>
+    <p>L'échange lorsque vous appuyez sur F5 dans <a href="example.html">Rock Patrol</a> avec un point d'arrêt à la ligne 139 de <code>src/game.asm</code>, la première instruction de <code>NMI</code> (un <code>pha</code>) à <code>$C0DF</code>, la valeur de <code>NMI</code> dans <code>src/game.symb</code> (49375) :</p>
+    <div class="figure">
+      <svg viewBox="0 0 900 740" role="img" aria-label="Diagramme de séquence : VS Code envoie initialize et launch ; l'adaptateur construit le projet, démarre Mesen2 avec le pont, se connecte, met la machine en pause et envoie initialized ; VS Code pose les points d'arrêt, qui deviennent des commandes BREAK SET, puis envoie configurationDone, qui devient RESET ; plus tard le pont pousse STOPPED, l'adaptateur envoie un événement stopped, et VS Code demande la pile d'appels et les variables, qui deviennent des commandes CPU et READ.">
+        <defs>
+          <marker id="arrow-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <rect class="box-d" x="40" y="16" width="150" height="48" rx="8"/>
+        <text x="115" y="45" text-anchor="middle" font-weight="600">VS Code</text>
+        <rect class="box-c" x="375" y="16" width="150" height="48" rx="8"/>
+        <text x="450" y="38" text-anchor="middle" font-weight="600">DebugSession</text>
+        <text x="450" y="55" text-anchor="middle" class="muted" font-size="12">Tooling --dap</text>
+        <rect class="box-b" x="710" y="16" width="150" height="48" rx="8"/>
+        <text x="785" y="38" text-anchor="middle" font-weight="600">Mesen2</text>
+        <text x="785" y="55" text-anchor="middle" class="muted" font-size="12">+ bridge_mesen2.lua</text>
+        <line class="life" x1="115" y1="64" x2="115" y2="724"/>
+        <line class="life" x1="450" y1="64" x2="450" y2="724"/>
+        <line class="life" x1="785" y1="64" x2="785" y2="724"/>
+
+        <path class="line" d="M115,96 L450,96" marker-end="url(#arrow-s)"/>
+        <text x="282" y="90" text-anchor="middle" font-size="13">initialize</text>
+        <path class="line" d="M450,126 L115,126" marker-end="url(#arrow-s)"/>
+        <text x="282" y="120" text-anchor="middle" font-size="13" class="muted">capabilities</text>
+        <path class="line" d="M115,158 L450,158" marker-end="url(#arrow-s)"/>
+        <text x="282" y="152" text-anchor="middle" font-size="13">launch { config, … }</text>
+
+        <path class="line" d="M450,180 L490,180 L490,204 L456,204" marker-end="url(#arrow-s)"/>
+        <text x="500" y="190" font-size="13">construction (CaptureListing) → SourceMap</text>
+        <text x="500" y="206" font-size="12" class="muted">les diagnostics vont dans la console de débogage</text>
+
+        <path class="line" d="M450,240 L785,240" marker-end="url(#arrow-s)"/>
+        <text x="617" y="234" text-anchor="middle" font-size="13">démarre Mesen.exe rom bridge_mesen2.lua</text>
+        <path class="line" d="M450,274 L785,274" marker-end="url(#arrow-s)"/>
+        <text x="617" y="268" text-anchor="middle" font-size="13">connexion TCP (réessayée), PING, STATUS</text>
+        <path class="line" d="M450,306 L785,306" marker-end="url(#arrow-s)"/>
+        <text x="617" y="300" text-anchor="middle" font-size="13">PAUSE</text>
+        <path class="line" d="M450,338 L115,338" marker-end="url(#arrow-s)"/>
+        <text x="282" y="332" text-anchor="middle" font-size="13">réponse à launch + initialized</text>
+
+        <path class="line" d="M115,372 L450,372" marker-end="url(#arrow-s)"/>
+        <text x="282" y="366" text-anchor="middle" font-size="13">setBreakpoints { game.asm, [134] }</text>
+        <path class="line" d="M450,404 L785,404" marker-end="url(#arrow-s)"/>
+        <text x="617" y="398" text-anchor="middle" font-size="13">BREAK SET exec $C0DF</text>
+        <path class="line" d="M115,438 L450,438" marker-end="url(#arrow-s)"/>
+        <text x="282" y="432" text-anchor="middle" font-size="13">configurationDone</text>
+        <path class="line" d="M450,470 L785,470" marker-end="url(#arrow-s)"/>
+        <text x="617" y="464" text-anchor="middle" font-size="13">RESET</text>
+
+        <text x="785" y="500" text-anchor="middle" font-size="12" class="muted">… le jeu tourne …</text>
+
+        <path class="line" d="M785,530 L450,530" marker-end="url(#arrow-s)" stroke-dasharray="5 4"/>
+        <text x="617" y="524" text-anchor="middle" font-size="13">PUSH STOPPED reason=breakpoint pc=$C0DF prg=…</text>
+        <path class="line" d="M450,562 L115,562" marker-end="url(#arrow-s)"/>
+        <text x="282" y="556" text-anchor="middle" font-size="13">stopped { breakpoint, hitBreakpointIds }</text>
+        <path class="line" d="M115,596 L450,596" marker-end="url(#arrow-s)"/>
+        <text x="282" y="590" text-anchor="middle" font-size="13">threads, stackTrace, scopes, variables</text>
+        <path class="line" d="M450,628 L785,628" marker-end="url(#arrow-s)"/>
+        <text x="617" y="622" text-anchor="middle" font-size="13">CPU, READ</text>
+        <path class="line" d="M450,662 L115,662" marker-end="url(#arrow-s)"/>
+        <text x="282" y="656" text-anchor="middle" font-size="13">cadre NMI, game.asm:139, registres</text>
+
+        <text x="20" y="716" class="muted" font-size="12">Pointillés : un message que le pont envoie de lui-même. Il arrive sur le thread de réception et est mis en file dans la boucle de la session.</text>
+      </svg>
+    </div>
+    <ol>
+      <li><strong>Construction.</strong> <code>launch</code> construit le projet en écrivant l'image. Une construction qui échoue fait échouer la requête (« the build failed; see the debug console », la construction a échoué, voir la console de débogage) ; chaque diagnostic a été affiché dans la console de débogage sous la forme <code>file:line: message</code>. En cas de succès, les listings deviennent la <code>SourceMap</code>, et la console indique combien d'unités et de lignes associées elle contient.</li>
+      <li><strong>Démarrage.</strong> L'émulateur est celui de la section <code>Emulator</code> de <code>config.json</code>, avec ce que remplacent les arguments <code>emulatorPath</code>, <code>emulator</code> et <code>bridge</code> ; sans aucun chemin, le lancement échoue et indique où en définir un. Son adaptateur le démarre avec le pont.</li>
+      <li><strong>Connexion.</strong> L'adaptateur retente une connexion d'une seconde toutes les 200 ms jusqu'au délai imparti, et abandonne plus tôt si le processus de l'émulateur s'est terminé. Une fin prématurée a son propre message, l'indice de l'adaptateur : Mesen2 fonctionne en instance unique, donc un second lancement est transmis à la fenêtre déjà ouverte et le nouveau processus se termine.</li>
+      <li><strong>Vérification.</strong> Le pont doit signaler l'état d'exécution (<code>IExecutionEvents.ReportsExecutionState</code>) et l'état du CPU (<code>ICpuStateSource</code>). Sinon le lancement est refusé avec « … cannot be debugged: its bridge does not report when the machine stops » (ne peut pas être débogué : son pont ne signale pas quand la machine s'arrête) : c'est le cas du pont MesenCE.</li>
+      <li><strong>Attente.</strong> La machine est en pause jusqu'à <code>configurationDone</code>, afin que les points d'arrêt que VS Code s'apprête à envoyer soient en place avant que le programme n'exécute une seule image.</li>
+      <li><strong>Exécution.</strong> La manière dépend du système. Une cartouche (la NES) est réinitialisée, si bien que le programme démarre depuis son vecteur de reset ; avec <code>stopOnEntry</code>, un point d'arrêt temporaire est d'abord posé à l'adresse lue en <code>$FFFC</code>. Un programme chargé reprend simplement, avec le point d'arrêt temporaire à l'adresse d'exécution (ou de chargement) de la cible. L'arrêt est signalé avec la raison <code>entry</code>. Après un <code>attach</code>, rien n'est réinitialisé : la machine n'est mise en pause qu'avec <code>stopOnAttach</code>, et une machine déjà arrêtée est signalée comme arrêtée.</li>
+    </ol>
+
+    <h3 id="requests">Requêtes</h3>
+    <p><code>initialize</code> annonce <code>supportsConfigurationDoneRequest</code>, <code>supportsReadMemoryRequest</code>, <code>supportsWriteMemoryRequest</code>, <code>supportsEvaluateForHovers</code> et <code>supportsTerminateRequest</code> ; la granularité du pas à pas, le redémarrage et <code>setVariable</code> sont déclarés non pris en charge. Toutes les requêtes que connaît le répartiteur :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Requête</th><th>Ce que fait l'adaptateur</th></tr></thead>
+      <tbody>
+        <tr><td><code>initialize</code></td><td>Renvoie les capacités ci-dessus.</td></tr>
+        <tr><td><code>launch</code></td><td>Construire, démarrer l'émulateur, se connecter, vérifier, mettre en pause ; puis la réponse et l'événement <code>initialized</code>.</td></tr>
+        <tr><td><code>attach</code></td><td>Construction facultative pour la carte des sources, connexion à <code>port</code>, vérification ; puis la réponse et <code>initialized</code>.</td></tr>
+        <tr><td><code>setBreakpoints</code></td><td>Associe chaque ligne à des adresses via la carte des sources (ci-dessous). Répond <code>id</code>, <code>verified</code>, la ligne effectivement utilisée et, le cas échéant, un <code>message</code>.</td></tr>
+        <tr><td><code>setExceptionBreakpoints</code></td><td>Acceptée avec une liste vide : le 6502 n'a pas d'exceptions sur lesquelles s'arrêter.</td></tr>
+        <tr><td><code>configurationDone</code></td><td>Démarre le programme (launch) ou signale la machine telle qu'elle est (attach).</td></tr>
+        <tr><td><code>threads</code></td><td>Un thread, id 1, nommé d'après le CPU du système (<code>6502</code>).</td></tr>
+        <tr><td><code>stackTrace</code></td><td>Un cadre : la ligne source du PC d'après <code>SourceMap.Resolve(pc, prgOffset)</code>, nommé d'après l'étiquette la plus proche (<code>NMI</code>, <code>NMI+2</code>), ou <code>$C0DF</code> lorsqu'aucune étiquette ne le précède. « (bank unknown) » (banque inconnue) est ajouté lorsque le PC correspond à plusieurs banques et que l'arrêt n'a pas donné de décalage PRG. Un PC sans source reçoit un cadre <code>subtle</code> sans source. Le cadre porte <code>instructionPointerReference</code>.</td></tr>
+        <tr><td><code>scopes</code></td><td><code>Registers</code> (indice <code>registers</code>), <code>Flags</code> et <code>Zero page</code> (marquée coûteuse, pour que VS Code ne la lise que lorsqu'elle est dépliée).</td></tr>
+        <tr><td><code>variables</code></td><td>Registres : <code>PC</code>, <code>A</code>, <code>X</code>, <code>Y</code>, <code>SP</code>, <code>PS</code> (avec une chaîne d'indicateurs comme <code>Nv-bdIzC</code>, majuscule = positionné), <code>cycles</code>. Indicateurs : <code>N V B D I Z C</code> sous forme de 0 ou 1 (le bit 5 est omis). Page zéro : 16 lignes de 16 octets. <code>PC</code>, <code>SP</code> (sous la forme <code>$0100+SP</code>) et chaque ligne de la page zéro portent une <code>memoryReference</code>, qui ouvre la vue mémoire hexadécimale de VS Code.</td></tr>
+        <tr><td><code>continue</code></td><td>Efface les points d'arrêt temporaires, reprend.</td></tr>
+        <tr><td><code>next</code></td><td>Si l'opcode au PC est <code>JSR</code> (<code>$20</code>) : un point d'arrêt temporaire à PC+3, puis reprise. Sinon un <code>STEP</code>.</td></tr>
+        <tr><td><code>stepIn</code></td><td>Un <code>STEP</code>.</td></tr>
+        <tr><td><code>stepOut</code></td><td>Au mieux : lit l'adresse de retour en <code>$0100+SP+1</code>/<code>+2</code>, ajoute 1, y pose un point d'arrêt temporaire et reprend. Correct tant qu'aucun <code>PHA</code> n'a été laissé sur la pile.</td></tr>
+        <tr><td><code>pause</code></td><td><code>PAUSE</code>.</td></tr>
+        <tr><td><code>readMemory</code></td><td>Lit par morceaux de 4096 octets, limités à <code>$0000-$FFFF</code> ; renvoie des données en base64 et <code>unreadableBytes</code> pour ce qui se trouvait au-delà de la fin. Une référence mémoire peut être <code>0x1234</code>, <code>$1234</code> ou décimale.</td></tr>
+        <tr><td><code>writeMemory</code></td><td>Écrit par morceaux de 4096 octets ; une écriture au-delà de <code>$FFFF</code> est refusée, et le refus du pont (une écriture en ROM) est transmis. Un événement <code>memory</code> suit, pour que les vues mémoire ouvertes se rafraîchissent.</td></tr>
+        <tr><td><code>evaluate</code></td><td>Voir <a href="#evaluate">ci-dessous</a>.</td></tr>
+        <tr><td><code>winasm65.symbols</code></td><td>Requête personnalisée. Arguments <code>from</code>, <code>to</code> (par défaut <code>0</code> et <code>$FFFF</code>) ; renvoie <code>symbols: [{ name, value }]</code>, chaque nom de la construction dont la valeur se situe dans l'intervalle, triés par valeur. Le <a href="vscode.html#ram">panneau Memory</a> l'utilise pour nommer les octets.</td></tr>
+        <tr><td><code>winasm65.system</code></td><td>Requête personnalisée, sans argument. Décrit la machine : <code>id</code>, <code>name</code>, <code>cpu</code>, ses <code>spaces</code> mémoire (<code>CPU</code> et les autres du système, par exemple <code>PPU</code>, <code>PAL</code>, <code>OAM</code>, <code>CHR</code> sur la NES ; chacun avec <code>length</code>, <code>writable</code>, <code>description</code> et <code>available</code> : si le pont de cet émulateur le propose), les <code>views</code> à afficher (<code>name</code>, <code>space</code>, <code>start</code>, <code>length</code>, <code>writable</code>), la <code>palette</code> maîtresse, et l'<code>emulator</code> (<code>name</code>, <code>version</code>, <code>protocol</code> du contrat, <code>capabilities</code>). Le panneau Memory et l'aperçu en direct du Graphics Designer la lisent.</td></tr>
+        <tr><td><code>winasm65.memory.read</code></td><td>Requête personnalisée. Arguments <code>space</code> (par défaut <code>CPU</code>), <code>address</code>, <code>count</code> (65536 au plus) ; renvoie <code>space</code>, <code>address</code> et <code>data</code> en base64. Un espace autre que celui du CPU est lu via le pont (<code>READ SPACE:$addr</code>) ; un espace que le pont ne propose pas est refusé avec son nom.</td></tr>
+        <tr><td><code>winasm65.memory.write</code></td><td>Requête personnalisée. Arguments <code>space</code>, <code>address</code>, <code>data</code> en base64 ; renvoie <code>bytesWritten</code>. Une écriture dans l'espace du CPU est suivie d'un événement <code>memory</code>. L'<a href="graphics.html#live">aperçu en direct</a> écrit ainsi les tuiles, les palettes et les écrans.</td></tr>
+        <tr><td><code>terminate</code></td><td>Efface les points d'arrêt, ferme la connexion, tue l'émulateur si l'adaptateur l'a démarré, envoie <code>terminated</code>.</td></tr>
+        <tr><td><code>disconnect</code></td><td>Efface les points d'arrêt et ferme la connexion. L'émulateur est tué lorsque <code>terminateDebuggee</code> l'indique, ce qui par défaut vaut « l'adaptateur l'a lancé » ; une machine à laquelle on s'est attaché est plutôt relancée.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Toute autre commande échoue avec « unsupported request » (requête non prise en charge). En particulier, il n'y a ni <code>disassemble</code>, ni <code>setVariable</code>, ni <code>restart</code>, ni points d'arrêt sur données, ni points d'arrêt conditionnels. Une <code>MonitorException</code> ou une <code>IOException</code> provenant du pont fait échouer la requête avec son message au lieu de mettre fin à la session.</p>
+
+    <h3 id="breakpoints">Points d'arrêt</h3>
+    <ul>
+      <li><strong>De la ligne à l'adresse.</strong> <code>SourceMap.TryNearestEmittingLine</code> déplace un point d'arrêt posé sur une étiquette, un commentaire ou une ligne vide vers la première ligne qui émet du code, 5 lignes plus bas au maximum. <code>SourceMap.AtLine</code> donne ensuite chaque adresse que cette ligne a émise (une macro ou une répétition peut en émettre plusieurs). Sans construction préalable, le message est « the project is not built yet » (le projet n'est pas encore construit) ; sans code à proximité, « no code at or after this line » (pas de code sur ou après cette ligne).</li>
+      <li><strong>Comptage de références.</strong> L'adaptateur compte les points d'arrêt utilisateur par adresse et tient un ensemble séparé de points temporaires (step over, step out, entrée). Une adresse est posée sur le pont (<code>BREAK SET exec</code>) lorsque le premier d'entre eux la demande, et retirée (<code>BREAK REMOVE</code>) lorsque le dernier la libère. Sans suppression individuelle, le pont est vidé et les adresses restantes sont reposées.</li>
+      <li><strong>Banques.</strong> Deux banques peuvent être assemblées à la même adresse CPU. Lorsque l'adresse d'une ligne est partagée, le point d'arrêt est vérifié avec le message « this address is shared with another bank; only this bank stops » (cette adresse est partagée avec une autre banque ; seule cette banque s'arrête). Lors d'un arrêt, le décalage PRG que signale le pont est comparé à celui que la carte des sources a calculé pour la ligne : un arrêt dans l'autre banque relance la machine sans prévenir VS Code.</li>
+    </ul>
+
+    <h3 id="stops">Interpréter un arrêt</h3>
+    <ol>
+      <li>Avant <code>configurationDone</code>, un arrêt est seulement mémorisé : c'est la pause du lancement.</li>
+      <li>Un arrêt sur un point d'arrêt temporaire qui n'est pas aussi un point d'arrêt utilisateur est signalé comme <code>step</code> (ou <code>entry</code>), et les points temporaires sont retirés.</li>
+      <li>Un arrêt à l'adresse d'un point d'arrêt utilisateur dans une autre banque est relancé silencieusement.</li>
+      <li>Sinon la raison est <code>breakpoint</code> (avec <code>hitBreakpointIds</code>), <code>step</code> ou <code>pause</code>, avec <code>allThreadsStopped</code>.</li>
+    </ol>
+    <p>Un <code>RESUMED</code> que l'adaptateur n'a pas provoqué (un clic dans la fenêtre même de l'émulateur) devient un événement <code>continued</code>. Un chien de garde d'une seconde met fin à la session avec <code>terminated</code> lorsque la connexion au pont tombe, et l'événement <code>Exited</code> de l'émulateur fait de même lorsque l'émulateur est fermé.</p>
+
+    <h3 id="evaluate">Évaluation</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Entrée</th><th>Contexte</th><th>Réponse</th></tr></thead>
+      <tbody>
+        <tr><td>Un verbe du moniteur (<code>HELP</code>, <code>READ</code>, <code>WRITE</code>, <code>DISASM</code>, <code>BREAK</code>, <code>CPU</code>, <code>STATE</code>, <code>ASSEMBLE</code>, <code>BUILD</code>, <code>ROM</code>, <code>LOAD</code>, <code>UNITS</code>, <code>PAUSE</code>, <code>RESUME</code>, <code>STEP</code>, <code>RESET</code>, <code>PING</code>, <code>?</code>) ou toute ligne commençant par <code>&gt;</code></td><td>console de débogage uniquement</td><td>Transmis à <code>MonitorSession.Execute</code> ; ses lignes de sortie constituent le résultat. Voir le <a href="monitor.html">moniteur</a> pour les commandes.</td></tr>
+        <tr><td><code>A</code>, <code>X</code>, <code>Y</code>, <code>SP</code>, <code>PS</code>, <code>PC</code></td><td>tous</td><td>Le registre, sous la forme <code>$xx</code> (<code>$xxxx</code> pour PC, avec une référence mémoire).</td></tr>
+        <tr><td>Un nom de la construction</td><td>tous</td><td>Sa valeur et, pour une adresse, l'octet qui y est stocké : <code>$0060  [$01]</code>.</td></tr>
+        <tr><td><code>$0010</code> ou <code>0x10</code></td><td>tous</td><td>L'octet à cette adresse, avec une référence mémoire.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Comme <code>supportsEvaluateForHovers</code> est activé, survoler un nom dans l'éditeur pendant une pause affiche sa valeur. Dans la console, tout le reste échoue avec « not a symbol, register, address or monitor command (HELP lists the commands) » (ni un symbole, ni un registre, ni une adresse, ni une commande du moniteur ; HELP liste les commandes).</p>
+
+    <h2 id="lsp">Serveur de langage</h2>
+    <p><code>LanguageServer</code> fournit des diagnostics pendant la frappe et un survol qui montre ce qu'une ligne a produit à l'assemblage. Il s'exécute sur un unique thread de travail ; le lecteur se contente de mettre en file. <code>initialize</code> répond ces capacités et le nom de serveur <code>winasm65</code> :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Capacité ou méthode</th><th>Implémentation</th></tr></thead>
+      <tbody>
+        <tr><td><code>textDocumentSync</code></td><td>Ouverture/fermeture, synchronisation complète (<code>change: 1</code> : le texte entier à chaque modification), enregistrement sans texte.</td></tr>
+        <tr><td><code>textDocument/didOpen</code>, <code>didSave</code></td><td>Construit tout le projet qui régit le fichier et publie ses diagnostics.</td></tr>
+        <tr><td><code>textDocument/didChange</code></td><td>Conserve le nouveau texte ; 250 ms après la dernière modification, produit le listing du texte non enregistré.</td></tr>
+        <tr><td><code>textDocument/didClose</code></td><td>Oublie le texte ; un fichier hors de tout projet voit ses diagnostics effacés.</td></tr>
+        <tr><td><code>textDocument/hover</code> (<code>hoverProvider</code>)</td><td>Une carte de style JSDoc, ci-dessous.</td></tr>
+        <tr><td><code>textDocument/completion</code> (<code>completionProvider</code>, déclenchée par <code>.</code> et <code>@</code>)</td><td>Là où commence une instruction (le premier mot, ou le premier après une étiquette) : les mnémoniques du CPU cible, dans la casse tapée (minuscules par défaut), avec leur nom et leur résumé, et les directives. Dans un opérande : les noms de la dernière construction du projet et du texte ouvert, avec leurs valeurs. Rien dans un commentaire ou une chaîne. Le mot tapé, <code>.</code> ou <code>@</code> initial compris, est remplacé.</td></tr>
+        <tr><td><code>winasm65/listing</code></td><td>Requête personnalisée pour la <a href="vscode.html#listing">colonne de listing</a>, ci-dessous.</td></tr>
+        <tr><td><code>initialized</code>, <code>shutdown</code>, <code>exit</code></td><td>Le cycle de vie habituel.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Une requête inconnue reçoit l'erreur JSON-RPC <code>-32601</code> (méthode introuvable) ; une notification inconnue est ignorée. Il n'y a ni aller à la définition, ni références, ni symboles, ni mise en forme. Les erreurs survenues dans un gestionnaire sont envoyées sous forme de <code>window/logMessage</code>.</p>
+
+    <h3 id="governing">Quel projet régit un fichier</h3>
+    <ol>
+      <li>Le <code>config.json</code> qui liste le fichier comme entrée (<code>ProjectConfigLocator</code>, recherché à partir de la racine de l'espace de travail). Le fichier est alors une <strong>unité</strong>.</li>
+      <li>Sinon le <code>config.json</code> le plus proche au-dessus du fichier, jusqu'à 8 niveaux. Le fichier est alors traité comme un <strong>include</strong> : seule une construction connaît le contexte dans lequel il est lu.</li>
+      <li>Sinon aucun : le fichier est assemblé seul, avec une configuration vide.</li>
+    </ol>
+    <p>Chaque projet est ouvert une fois (<code>ProjectSession.Open</code>) et conservé. Ses constructions placent les fichiers annexes <code>.symb</code>, <code>.Unsolved</code> et <code>.UnsolvedExpr</code> dans un répertoire de travail sous le dossier temporaire du système, un par projet, supprimé lorsque le serveur s'arrête.</p>
+
+    <h3 id="diagnostics">Diagnostics : deux sources de vérité</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Quand</th><th>Ce qui s'exécute</th><th>Publié vers</th></tr></thead>
+      <tbody>
+        <tr><td>Ouverture et enregistrement</td><td>Tout le projet est construit avec <code>CaptureListing</code>. Exact pour chaque unité et chaque fichier inclus, car la construction résout les noms entre unités.</td><td>Chaque fichier sur lequel la construction a produit un rapport, chaque fichier sur lequel elle en avait produit la fois précédente (afin qu'une erreur corrigée disparaisse d'un fichier que personne n'a ouvert), et le fichier enregistré.</td></tr>
+        <tr><td>Frappe (anti-rebond de 250 ms)</td><td>Le texte non enregistré d'une <strong>unité</strong> est passé en listing par <code>ProjectSession.ListSourceText</code> avec les noms vus par la dernière construction. Tant qu'aucune construction n'a réussi, « Undefined symbol » (symbole non défini) n'est pas signalé : le nom peut être défini dans une autre unité. Un include n'est pas analysé pendant la frappe.</td><td>Ce fichier uniquement.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Un diagnostic couvre toute sa ligne ; la gravité est erreur (1) ou avertissement (2), la source <code>winasm65</code>.</p>
+
+    <h3 id="hover">Cartes de survol</h3>
+    <p><code>HoverCard</code> dispose le markdown comme une carte JSDoc : le code dans un bloc, un titre et une phrase, puis des lignes <code>@tag</code>, puis un tableau de référence. Le listing de la ligne est produit à partir du texte non enregistré, avec le CPU de la cible du projet (le 6502 NMOS lorsqu'aucun n'est résolu).</p>
+    <div class="grid-2">
+      <div class="card"><h4>Sur un mnémonique, ou une ligne d'instruction</h4><p>La ligne source ; <strong>LDA</strong> — Load A et son résumé (<code>InstructionDescriptions</code>) ; <code>@mode</code> avec la syntaxe de la forme assemblée ; <code>@cycles</code> ; <code>@bytes</code> avec les octets et l'adresse ; <code>@flags</code>. Puis chaque forme du mnémonique : syntaxe, mode, opcode, octets, cycles (<code>+p</code> franchissement de page, <code>+b</code> branchement pris, <code>+d</code> mode décimal), la forme assemblée étant marquée ◀.</p></div>
+      <div class="card"><h4>Sur un nom</h4><p><code>NAME = $60</code>, <code>@value</code> en hexadécimal et en décimal. Si la ligne sur laquelle il est lu a produit quelque chose à l'assemblage, cette ligne suit avec ses <code>@cycles</code> et <code>@bytes</code>. La valeur provient des symboles du projet, ou d'une étiquette, d'une constante ou d'un <code>.res</code> du fichier lui-même.</p></div>
+    </div>
+    <p>La forme assemblée est trouvée en comparant le premier octet et la longueur de la ligne à <code>InstructionDocs</code> et en vérifiant que le mnémonique est écrit sur la ligne, si bien qu'une ligne <code>.byte $A9, $01</code> n'est pas prise pour <code>LDA #$01</code>. Des captures d'écran se trouvent sur la <a href="vscode.html#hover">page VS Code</a>.</p>
+
+    <h3 id="listing">La requête <code>winasm65/listing</code></h3>
+<pre><code>→ { "textDocument": { "uri": "file:///c%3A/…/example_rock_patrol/src/game.asm" } }
+← { "rows": [ …, { "line": 138, "address": 49375, "bytes": "48", "more": false }, … ] }</code></pre>
+    <p>La ligne montrée est la ligne 139 de <code>game.asm</code> (138 en partant de zéro), le <code>pha</code> en <code>$C0DF</code> qui ouvre <code>NMI</code>.</p>
+    <ul>
+      <li>Une entrée par ligne source ayant émis des octets : la <code>line</code> (comptée à partir de zéro), l'<code>address</code> et les <code>bytes</code> de sa première émission, et <code>more</code> lorsque la ligne a émis plusieurs fois (une macro, une répétition).</li>
+      <li>Une <strong>unité</strong> (ou un fichier hors de tout projet) est passée en listing à partir de son texte non enregistré, si bien que la colonne suit la modification.</li>
+      <li>Un <strong>include</strong> n'existe qu'à l'intérieur d'une unité : ses entrées proviennent de la dernière construction réussie, et sont vides tant qu'il n'y en a pas.</li>
+    </ul>
+
+    <h3 id="uris">URI</h3>
+    <p>VS Code échappe les deux-points du lecteur (<code>file:///c%3A/x</code>), que <code>Uri.LocalPath</code> laisserait sous la forme <code>/c:/x</code>. <code>PathOf</code> déséchappe le chemin et retire la barre oblique initiale à la main ; les chemins UNC conservent leur hôte. Les diagnostics d'un fichier ouvert sont publiés sous l'URI exacte que VS Code a utilisée pour lui.</p>
+
+    <h2 id="limits">Limites connues</h2>
+    <ul>
+      <li><strong>Un seul cadre de pile.</strong> La chaîne des JSR n'est pas reconstituée ; le cadre est nommé d'après l'étiquette la plus proche. <code>stepOut</code> suppose que le sommet de la pile est l'adresse de retour.</li>
+      <li><strong>Pas de vue de désassemblage.</strong> <code>disassemble</code> n'est pas implémenté.</li>
+      <li><strong>Des ponts qui signalent les arrêts.</strong> Le pont de Mesen2 est celui livré qui le fait ; le pont MesenCE (contrat 1) ne signale pas les arrêts et est refusé. Mesen2 fonctionne en instance unique : fermez-le avant d'appuyer sur F5.</li>
+      <li><strong>Un seul profil de système pour l'instant.</strong> La NES a sa propre définition de système (mémoires, vues, démarrage, correspondance iNES) ; toute autre cible est déboguée comme un simple 6502 avec la seule mémoire du CPU.</li>
+      <li><strong>Banques.</strong> Un arrêt dans une banque n'est distingué que lorsque le pont et la carte des sources connaissent tous deux le décalage PRG.</li>
+    </ul>
+
+    <h2 id="tests">Tests</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Fichier</th><th>Couvre</th></tr></thead>
+      <tbody>
+        <tr><td><code>DebugSessionTests</code></td><td>L'adaptateur de bout en bout face à <code>FakeDebugMachine</code> et au véritable assembleur : lancement, points d'arrêt sur des étiquettes, arrêts, step over, banques, adresses partagées, mémoire, les requêtes du panneau Memory (<code>winasm65.system</code>, espaces mémoire lus et écrits par nom, un espace que le pont n'a pas), un programme chargé démarré depuis son adresse de chargement, l'émulateur et le pont choisis dans launch.json, la console, les erreurs de construction, un émulateur qui se termine, la déconnexion.</td></tr>
+        <tr><td><code>McpServerTests</code></td><td><code>--mcp</code> : négociation de version et liste des outils, notifications et méthodes inconnues, les outils de code (construction, assemblage, listing, symboles, instructions), arguments incorrects, le débogueur piloté du lancement jusqu'à un arrêt sur la machine factice, et les outils graphiques (tuiles dessinées, lues, rendues et exportées ; lignes de tuile incorrectes refusées).</td></tr>
+        <tr><td><code>LanguageServerTests</code></td><td>Les diagnostics et leur effacement, les noms provenant d'autres unités, les erreurs dans les includes, les deux cartes de survol, la colonne de listing pour les unités et les includes, les URI.</td></tr>
+        <tr><td><code>MessageStreamTests</code></td><td>Le tramage.</td></tr>
+        <tr><td><code>BuildModeTests</code></td><td>La sortie de <code>--build</code> confrontée au motif de problème lu dans <code>package.json</code>.</td></tr>
+        <tr><td><code>GrammarTests</code></td><td>La grammaire TextMate colore exactement les mnémoniques des tables d'opcodes et les directives que le moteur distribue.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Ce qu'aucun test unitaire ne peut vérifier, le pont seul et l'adaptateur piloté comme VS Code le pilote, est vérifié face au véritable Mesen2. Voir <a href="testing.html">Tests</a>.</p>
+
+    <footer>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="Sur cette page"></aside>
+</div>
+</body>
+</html>

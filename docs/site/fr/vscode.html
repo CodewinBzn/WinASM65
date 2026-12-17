@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extension VS Code</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Débogage</p>
+    <header class="page">
+      <h1>Extension VS Code</h1>
+      <p class="lede">Coloration syntaxique, erreurs pendant la saisie, cartes au survol, une colonne de listing, une tâche de construction, un débogueur au niveau source qui exécute le programme dans un émulateur (Mesen2 pour la NES, ou tout émulateur doté d'un pont WinASM65), un panneau Memory, et les outils WinASM65 proposés aux agents IA de VS Code. La partie TypeScript est mince : presque tout est fait par <a href="tooling.html"><code>WinASM65.Tooling</code></a>, que l'extension embarque et démarre.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Fichiers sources</h4>
+      <ul>
+        <li><a href="../../../vscode-extension/package.json"><code>vscode-extension/package.json</code></a></li>
+        <li><a href="../../../vscode-extension/src/extension.ts"><code>src/extension.ts</code></a></li>
+        <li><a href="../../../vscode-extension/src/listing.ts"><code>src/listing.ts</code></a></li>
+        <li><a href="../../../vscode-extension/src/memoryPanel.ts"><code>src/memoryPanel.ts</code></a></li>
+        <li><a href="../../../vscode-extension/src/mcp.ts"><code>src/mcp.ts</code></a></li>
+        <li><a href="../../../vscode-extension/syntaxes/winasm65.tmLanguage.json"><code>syntaxes/winasm65.tmLanguage.json</code></a></li>
+        <li><a href="../../../vscode-extension/language-configuration.json"><code>language-configuration.json</code></a></li>
+        <li><a href="../../../vscode-extension/README.md"><code>vscode-extension/README.md</code></a></li>
+        <li><a href="../../../vscode-extension/.vscodeignore"><code>.vscodeignore</code></a></li>
+        <li><a href="../../../vscode-extension/src/test/suite.ts"><code>src/test/suite.ts</code></a></li>
+      </ul>
+    </aside>
+
+    <figure class="shot">
+      <a href="../img/vscode-editor.png"><img src="../img/vscode-editor.png" alt="VS Code avec example_rock_patrol ouvert : l'Explorateur liste chr, gfx, src (data.asm, game.asm, header.asm, nes.inc, vectors.asm et leurs objets), compile.bat, config.json et README.md ; l'éditeur montre les lignes 713 à 754 de game.asm, la fin de spawn_rock, move_rocks et le début de hit_rocks, avec les mnémoniques, étiquettes, étiquettes anonymes + et -, nombres et commentaires colorés"></a>
+      <figcaption>Le jeu d'exemple, <a href="example.html">Rock Patrol</a> (<code>example_rock_patrol</code>), dans VS Code. Les fichiers <code>.nas</code> et <code>.asm</code> s'ouvrent en tant que « 6502 Assembly (WinASM65) », affiché à droite de la barre d'état.</figcaption>
+    </figure>
+
+    <h2 id="install">Installation</h2>
+    <p>L'extension est empaquetée pour Windows x64 uniquement (<code>vsce package --target win32-x64</code>) et nécessite VS Code 1.85 ou ultérieur. Construisez-la et installez-la depuis le dépôt :</p>
+<pre><code>cd vscode-extension
+npm install
+npm run package
+code --install-extension winasm65-win32-x64-0.4.2.vsix --force</code></pre>
+    <p>La version dans le nom du fichier est la <code>version</code> de <code>package.json</code> (0.4.2 au moment de la rédaction). <code>--force</code> remplace une copie installée de la même version. Ce que fait <code>npm run package</code> est décrit dans <a href="#package">Empaquetage</a>.</p>
+    <p>Pour déboguer, il vous faut aussi un émulateur doté d'un pont WinASM65 : <strong>Mesen2 2.1.1</strong> pour la NES, ou un autre configuré dans le projet (voir <a href="bridges.html">Ponts d'émulateurs</a>). Indiquez son chemin à l'un de ces trois endroits, lus dans cet ordre :</p>
+    <ol>
+      <li><code>"emulatorPath"</code> dans <code>launch.json</code> ;</li>
+      <li>le réglage <code>winasm65.emulatorPath</code> (copié dans la configuration de lancement quand elle n'en a pas) ;</li>
+      <li><code>Emulator.Path</code> dans le <code>config.json</code> du projet.</li>
+    </ol>
+    <p>Le type d'émulateur (<code>Emulator.Name</code> : <code>mesen2</code>, <code>mesence</code> ou un nom personnalisé) et le script de pont qu'il charge proviennent de la même section <code>Emulator</code>, et peuvent être remplacés par les attributs <code>emulator</code> et <code>bridge</code> de <code>launch.json</code>. Sans nom, un <code>Mesen.exe</code> est considéré comme Mesen2.</p>
+    <p>Le <strong>WinASM65 Graphics Designer</strong> est une extension distincte qui dépend de celle-ci : des éditeurs pour les tuiles, palettes, écrans, cartes et métasprites, des images au survol des étiquettes exportées, et un aperçu en direct via ce débogueur. Voir <a href="graphics.html">Designer graphique</a>.</p>
+    <div class="callout">
+      <p><strong>Fermez Mesen2 avant d'appuyer sur F5.</strong> Mesen2 fonctionne en instance unique : un second lancement est transmis à la fenêtre déjà ouverte, et le pont n'écoute jamais sur le port qu'attend l'adaptateur. L'adaptateur remarque que le nouveau processus s'est terminé et le signale.</p>
+      <p>Le premier lancement écrit, à côté de <code>Mesen.exe</code>, les entrées de <code>settings.json</code> dont Mesen2 a besoin pour autoriser le script de pont à ouvrir un socket.</p>
+    </div>
+
+    <h2 id="highlighting">Coloration</h2>
+    <p>La grammaire TextMate <code>syntaxes/winasm65.tmLanguage.json</code> (portée <code>source.winasm65</code>) colore :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Règle</th><th>Portée</th></tr></thead>
+      <tbody>
+        <tr><td>commentaires (<code>;</code>)</td><td><code>comment.line.semicolon</code></td></tr>
+        <tr><td>chaînes, caractères</td><td><code>string.quoted.double</code>, <code>string.quoted.single</code></td></tr>
+        <tr><td>définitions d'étiquettes (<code>NAME:</code>, ou un nom en colonne 0 devant un mnémonique)</td><td><code>entity.name.function.label</code></td></tr>
+        <tr><td>directives, <code>EQU</code></td><td><code>keyword.control.directive</code></td></tr>
+        <tr><td>mnémoniques</td><td><code>keyword.other.mnemonic</code></td></tr>
+        <tr><td>nombres</td><td><code>constant.numeric.hex</code> / <code>.binary</code> / <code>.decimal</code></td></tr>
+        <tr><td><code>X</code>/<code>Y</code> après une virgule, <code>A</code> comme opérande ; <code>*</code> comme compteur ordinal</td><td><code>variable.language.register</code>, <code>variable.language.pc</code></td></tr>
+        <tr><td><code>#</code> et opérateurs</td><td><code>keyword.operator.immediate</code>, <code>keyword.operator</code></td></tr>
+        <tr><td>accolades de portée, autres noms</td><td><code>punctuation.section.block</code>, <code>variable.other</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>La grammaire est vérifiée par <code>GrammarTests</code> : elle doit colorer exactement les mnémoniques des tables d'opcodes de l'assembleur et les directives que traite le moteur, ni plus ni moins. <code>language-configuration.json</code> déclare <code>;</code> comme commentaire de ligne, les paires de crochets, et un motif de mot dans lequel <code>$C01A</code>, <code>%0101</code>, <code>@local</code> et <code>.scoped.name</code> forment chacun un seul mot.</p>
+
+    <h2 id="hover">Survol</h2>
+    <p>Le serveur de langage répond aux survols par une carte mise en forme comme un survol JSDoc. Elle est calculée à partir du texte non enregistré, et reste donc juste pendant la saisie.</p>
+    <div class="grid-2">
+      <figure class="shot">
+        <a href="../img/vscode-hover-instruction.png"><img src="../img/vscode-hover-instruction.png" alt="Carte de survol sur adc FallSpeed,y, ligne 739 de game.asm : ADC — Add with Carry, Adds a byte and the carry to A, @mode absolute,Y, @cycles 4 cycles (+1 if a page is crossed), @bytes 3 — 79 43 8A at $C4FC, @flags N V Z C, et un tableau des huit formes de ADC avec la forme absolute,Y marquée"></a>
+        <figcaption>Sur un mnémonique (ou n'importe où sur une ligne d'instruction qui n'est pas un nom) : ce qu'il fait, la forme en laquelle cette ligne a été assemblée avec ses cycles, octets et adresse, les drapeaux qu'il modifie, et toutes les formes de l'instruction. ◀ marque celle utilisée.</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="../img/vscode-hover-symbol.png"><img src="../img/vscode-hover-symbol.png" alt="Carte de survol sur le nom FallSpeed : FallSpeed = $8A43, @value $8A43 (35395), puis la ligne adc FallSpeed,y avec @cycles 4 cycles (+1 if a page is crossed) et @bytes 3 — 79 43 8A at $C4FC"></a>
+        <figcaption>Sur un nom : sa valeur en hexadécimal et en décimal, puis la ligne où il est lu, avec ce en quoi cette ligne a été assemblée. <code>FallSpeed</code> est une table de l'autre unité, <code>data.asm</code>, lue depuis <code>data.symb</code>, si bien que l'instruction a pris la forme absolute,Y sur trois octets.</figcaption>
+      </figure>
+    </div>
+    <p>La colonne des cycles utilise des marques courtes expliquées sous le tableau : <code>+p</code> un cycle de plus si une page est franchie, <code>+b</code> pour un branchement pris, <code>+d</code> en mode décimal. Le jeu d'instructions est celui du CPU de la cible du projet. Comment la carte est construite : <a href="tooling.html#hover">Outillage › Cartes de survol</a>. Lorsqu'une session de débogage est en pause, VS Code peut aussi afficher au survol la valeur courante d'un nom, via le <code>evaluate</code> de l'adaptateur.</p>
+
+    <h2 id="diagnostics">Diagnostics</h2>
+    <figure class="shot">
+      <a href="../img/vscode-diagnostics.png"><img src="../img/vscode-diagnostics.png" alt="Trois lignes insérées à la ligne 738 de game.asm, non enregistrées et soulignées : LDX ($10),Y, LDA #(1+ et BNE NOWHERE ; le panneau Problems liste LDX does not support indirect indexed (zp),Y addressing (Ln 738), Malformed expression '(1+' (Ln 739), Undefined symbol: NOWHERE (Ln 740)"></a>
+      <figcaption>Les erreurs apparaissent pendant la saisie, avant l'enregistrement du fichier. Chacune nomme la règle enfreinte.</figcaption>
+    </figure>
+    <ul>
+      <li><strong>À l'ouverture et à l'enregistrement</strong>, tout le projet est construit. Ses diagnostics sont exacts pour chaque unité et chaque fichier inclus, et une erreur corrigée dans un fichier non ouvert disparaît aussi du panneau Problems.</li>
+      <li><strong>Pendant la saisie</strong> (250 ms après la dernière touche), le texte non enregistré d'une unité est assemblé avec les noms qu'a vus la dernière construction. Un nom défini dans une autre unité n'est pas une erreur. Tant qu'aucune construction n'a réussi, « Undefined symbol » est retenu, puisque le nom peut être défini dans une autre unité.</li>
+      <li><strong>Les fichiers inclus</strong> ne sont vérifiés que par la construction, à l'enregistrement : seule la construction connaît le contexte dans lequel un include est lu.</li>
+      <li>Un fichier qu'aucun <code>config.json</code> ne régit est assemblé seul.</li>
+    </ul>
+    <p>Les détails, y compris la manière dont le <code>config.json</code> qui régit le fichier est trouvé : <a href="tooling.html#lsp">Outillage › Serveur de langage</a>. Mettez <code>winasm65.languageServer.enabled</code> à <code>false</code> pour désactiver le serveur de langage ; le survol, les diagnostics et la colonne de listing disparaissent alors avec lui.</p>
+
+    <h2 id="listing">Colonne de listing</h2>
+    <div class="grid-2">
+      <figure class="shot">
+        <a href="../img/vscode-context-menu.png"><img src="../img/vscode-context-menu.png" alt="Le menu contextuel de l'éditeur avec un sous-menu WinASM65 ouvert, proposant Show Listing"></a>
+        <figcaption>Clic droit → <strong>WinASM65</strong> → <strong>Show Listing</strong>. Le même sous-menu se trouve dans l'Explorateur et dans la marge des numéros de ligne ; un bouton de la barre de titre de l'éditeur fait de même.</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="../img/vscode-listing.png"><img src="../img/vscode-listing.png" alt="game.asm, lignes 732 à 772, avec une colonne grise à gauche du source : C4F1 BD 06 03, C4F4 F0 12, C4F6 FE 0C 03 et ainsi de suite, C4FC 79 43 8A à la ligne 739, vide sur l'étiquette move_rocks, sur les commentaires et sur les lignes vides"></a>
+        <figcaption>Chaque ligne affiche l'adresse et les octets en lesquels elle a été assemblée, comme dans un fichier <code>.lst</code>. Les lignes sans code ont une colonne vide, pour que le source reste aligné.</figcaption>
+      </figure>
+    </div>
+    <p><code>src/listing.ts</code> dessine la colonne comme une décoration <code>before</code> sur chaque ligne, dans la couleur des numéros de ligne (<code>editorLineNumber.foreground</code>). La colonne fait 14 caractères de large, en espaces insécables : quatre chiffres d'adresse et au plus trois octets, suivis de <code>…</code> lorsque la ligne a émis plus de trois octets ou plus d'une fois (une macro, une répétition).</p>
+    <ul>
+      <li><strong>Données.</strong> Les lignes proviennent de la requête personnalisée <code>winasm65/listing</code> du serveur de langage, qui produit le listing d'une unité à partir de son texte non enregistré, si bien que la colonne suit la modification. Un fichier inclus est listé d'après la dernière construction réussie. Voir <a href="tooling.html#listing">la requête</a>.</li>
+      <li><strong>Rafraîchissement.</strong> Lorsqu'un éditeur devient visible (immédiatement), 300 ms après une modification, et 500 ms après un enregistrement (le serveur reconstruit le projet à l'enregistrement, et c'est de là que vient la colonne d'un include).</li>
+      <li><strong>État.</strong> Affichée ou masquée est mémorisé par espace de travail (<code>workspaceState</code>) et exposé via la clé de contexte <code>winasm65.listingVisible</code>, qui décide si les menus proposent Show ou Hide. Lancé depuis l'Explorateur, Show Listing ouvre d'abord le fichier.</li>
+      <li><strong>Journal.</strong> Le canal de sortie <strong>WinASM65</strong> enregistre chaque rafraîchissement (« listing: &lt;n&gt; row(s) for &lt;file&gt; in &lt;n&gt; editor(s) ») et tout échec.</li>
+    </ul>
+
+    <h2 id="build">Tâche de construction</h2>
+    <figure class="shot">
+      <a href="../img/vscode-build.png"><img src="../img/vscode-build.png" alt="Le panneau du terminal exécutant la tâche build config.json : WinASM65.Tooling.exe --build …\example_rock_patrol\config.json, puis built …\example_rock_patrol\rock_patrol.nes (40976 bytes) ; l'Explorateur montre désormais aussi data.symb, game.symb et rock_patrol.nes"></a>
+      <figcaption><strong>Terminal › Run Build Task</strong> propose « build config.json » pour chaque projet de l'espace de travail. Elle exécute <code>WinASM65.Tooling --build</code> ; les erreurs vont dans le panneau Problems.</figcaption>
+    </figure>
+    <p><code>BuildTaskProvider</code> trouve jusqu'à 20 fichiers <code>config.json</code> (hors <code>node_modules</code>) et propose une tâche par fichier, nommée <code>build &lt;relative path&gt;</code>, dans le groupe Build, exécutée dans le répertoire du projet. La sortie est <code>file:line: error: message</code>, que le problem matcher <code>$winasm65</code> transforme en problèmes. Une tâche peut aussi être écrite dans <code>tasks.json</code> :</p>
+<pre><code>{
+  "type": "winasm65",
+  "config": "${workspaceFolder}/config.json",
+  "problemMatcher": "$winasm65",
+  "label": "build"
+}</code></pre>
+
+    <h2 id="debug">Débogage</h2>
+    <figure class="shot">
+      <a href="../img/vscode-debug.png"><img src="../img/vscode-debug.png" alt="VS Code en pause à la ligne 139 de game.asm (pha, la première instruction après NMI:). Variables montre Registers (PC = $C0DF, A, X, Y, SP, cycles) et Flags ; Call Stack montre NMI game.asm 139:1, paused on breakpoint ; le panneau Memory est à droite ; la console de débogage montre la construction, le démarrage de Mesen2 avec rock_patrol.nes et le pont connecté"></a>
+      <figcaption>Rock Patrol en pause sur un point d'arrêt à la ligne 139 de <code>game.asm</code>, la première instruction du gestionnaire NMI (<code>$C0DF</code>). À gauche : les registres et drapeaux (Zero page suit en dessous), et une pile d'appels d'un seul niveau nommée d'après l'étiquette la plus proche. À droite : la vue RAM du panneau Memory, sur l'écran titre : les variables de la page zéro à partir de <code>$00</code> (<code>frame_done</code>, <code>frames</code>, <code>pad</code> en <code>$02</code>, <code>ptr</code> en <code>$05</code>…). En bas : le compte rendu du lancement dans la console de débogage.</figcaption>
+    </figure>
+    <div class="grid-2">
+      <figure class="shot">
+        <a href="../img/mesen2.png"><img src="../img/mesen2.png" alt="La fenêtre de Mesen2, intitulée Mesen - rock_patrol, montrant l'écran titre de Rock Patrol : ROCK PATROL, PRESS START, D-PAD MOVES A FIRES et MADE WITH WINASM65 sur un champ d'étoiles, avec l'icône de pause en haut à gauche"></a>
+        <figcaption>Le jeu s'exécute dans la fenêtre de Mesen2, avec le script de pont WinASM65 chargé.</figcaption>
+      </figure>
+      <div>
+        <p><strong>F5 dans un dossier contenant un <code>config.json</code></strong> suffit : sans <code>launch.json</code>, le <code>ConfigurationProvider</code> de l'extension choisit le <code>config.json</code> le plus proche du fichier en cours d'édition (en remontant au plus 8 répertoires), sinon le premier de l'espace de travail, et remplit une configuration de lancement. S'il n'y en a aucun, il affiche « No config.json found ». Pour conserver une configuration, ajoutez-la à <code>launch.json</code> ; les extraits <em>WinASM65: Debug</em> et <em>WinASM65: Attach</em> écrivent celles-ci, et l'émulateur est celui que configure le projet :</p>
+      </div>
+    </div>
+<pre><code>{
+  "type": "winasm65",
+  "request": "launch",
+  "name": "Debug",
+  "config": "${workspaceFolder}/config.json"
+}
+
+{
+  "type": "winasm65",
+  "request": "attach",
+  "name": "Attach",
+  "port": 45678,
+  "config": "${workspaceFolder}/config.json"
+}</code></pre>
+    <p><strong>Sans émulateur.</strong> L'extrait <em>WinASM65: Simulator</em> (ou <code>"emulator": "simulator"</code>) débogue sur le 6502 intégré à WinASM65. C'est aussi ce qu'utilise un lancement lorsqu'aucun émulateur n'est configuré. Ajoutez <code>"entry": "label"</code> pour démarrer sur une routine plutôt que sur le vecteur de reset. Il n'y a ni image ni son, ni matériel : <code>clockHz</code>, <code>nmiEveryCycles</code>, <code>irqEveryCycles</code>, <code>readValues</code> et <code>readOnlyFrom</code> décrivent ce dont le programme a besoin. Voir <a href="routines.html#simulator">Déboguer sur le simulateur</a>.</p>
+    <p>Un lancement peut aussi nommer <code>"emulator"</code> (<code>simulator</code>, <code>mesen2</code>, <code>mesence</code>, <code>vice</code>, <code>applewin</code>, ou n'importe quel nom pour un émulateur personnalisé), <code>"replAddress"</code> (où vont les extraits de code de la <a href="#console">console</a>), <code>"hotReload"</code> (<code>false</code> pour que l'enregistrement d'un source ne le recharge plus), <code>"emulatorPath"</code> et <code>"bridge"</code> (un script de pont, relatif à <code>config.json</code>). Chaque attribut et sa valeur par défaut figurent dans <a href="tooling.html#launch">Outillage › Arguments de lancement et d'attachement</a>. Ce qu'offre la session :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Fonction</th><th>Comportement</th></tr></thead>
+      <tbody>
+        <tr><td>Points d'arrêt</td><td>Dans la marge de tout fichier <code>winasm65</code>. Un point d'arrêt posé sur une étiquette ou un commentaire se déplace vers la ligne suivante contenant du code (jusqu'à 5 lignes plus bas). Dans une ROM à banques, il ne s'arrête que dans la banque de sa ligne.</td></tr>
+        <tr><td>Pas à pas</td><td>Continuer, pause, pas à pas détaillé (une instruction), pas à pas principal (exécute un <code>JSR</code> jusqu'à son retour), pas à pas sortant (jusqu'à l'adresse de retour sur la pile).</td></tr>
+        <tr><td>Variables</td><td>Registers (<code>PC A X Y SP PS cycles</code>, et <code>Δ cycles</code>, les cycles écoulés depuis l'arrêt précédent : un point d'arrêt de chaque côté d'un bout de code le mesure), Flags (<code>N V B D I Z C</code>), Zero page par lignes de 16 octets.</td></tr>
+        <tr><td>Mémoire</td><td>L'espace d'adressage de 64 Kio dans la vue hexadécimale de VS Code, ouverte depuis <code>PC</code>, <code>SP</code> ou une ligne de la page zéro. Les octets peuvent y être modifiés.</td></tr>
+        <tr><td>Console de débogage</td><td>Un nom, un registre ou <code>$0010</code> affiche sa valeur. Les commandes du moniteur (<code>CPU</code>, <code>READ $0200 16</code>, <code>BREAK LIST</code>, …) vont directement au moniteur ; préfixez une ligne par <code>&gt;</code> pour le forcer.</td></tr>
+        <tr><td>Arrêt</td><td>Arrêter la session tue l'émulateur qu'elle a démarré ; se détacher d'un émulateur attaché le fait reprendre. Fermer l'émulateur termine la session.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2 id="console">Console : exécuter et corriger du code en direct</h2>
+    <p>Pendant une session de débogage, la <em>Debug Console</em> (console de débogage) exécute immédiatement du code 6502 dans la machine. Une ligne dont le premier mot est une instruction, une étiquette (<code>name:</code>) ou une directive est assemblée avec les étiquettes du programme et exécutée comme une sous-routine : la machine s'arrête à son retour, la console affiche les registres et les octets que le code a écrits, et le programme reprend là où il en était (en pause ou en cours d'exécution). Maj+Entrée permet d'écrire plusieurs lignes.</p>
+    <pre><code>lda #$02
+sta $d021
+→ OK 5 byte(s) at $C006
+     A=02 X=00 Y=00 SP=F6 P=nv-bdizc
+     $D021: F6 → F2</code></pre>
+    <table>
+      <thead><tr><th>Commande</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><code>CALL &lt;label|addr&gt;</code></td><td>Exécute une routine du programme jusqu'à son retour.</td></tr>
+        <tr><td><code>PATCH &lt;label|addr&gt; &lt;code&gt;</code></td><td>Assemble par-dessus le programme, sur place ; une instruction coupée est complétée par des NOP. L'avant et l'après sont désassemblés. <code>|</code> sépare les instructions.</td></tr>
+        <tr><td><code>UNPATCH [label|addr]</code></td><td>Restaure les octets d'un correctif, ou de tous.</td></tr>
+        <tr><td><code>.at &lt;addr&gt;</code></td><td>L'endroit où les extraits de code sont assemblés (6 octets de trampoline, puis le code). <code>$C000</code> sur C64 et <code>$0300</code> sur Apple II par défaut ; sur la NES et la machine générique, indiquez une RAM que le programme laisse libre, ou définissez <code>"replAddress"</code> dans launch.json.</td></tr>
+      </tbody>
+    </table>
+    <pre><code>CALL Answer
+→ OK call $0816 (Answer)
+     A=2A X=01 Y=00 SP=F6 P=nv-bdizc
+PATCH Loop inc $d021
+→ OK patched $0810 (Loop), 3 byte(s)
+     before:
+       $0810  EE 20 D0  INC $D020
+     after:
+       $0810  EE 21 D0  INC $D021</code></pre>
+    <p>Les arrêts et reprises propres à la console ne sont pas présentés comme ceux du programme : VS Code reste dans son état (en pause ou en cours d'exécution), et la vue Variables est rafraîchie. Un extrait de code encore en cours après 2 secondes est arrêté et ses registres sont affichés. <strong>Rechargement à chaud</strong> : enregistrer un source pendant la session reconstruit le projet et n'écrit dans la machine que les octets qui ont changé ; les points d'arrêt suivent leurs lignes (<code>"hotReload": false</code> dans launch.json le désactive). Si du code a été déplacé, les adresses de retour déjà présentes sur la pile peuvent pointer dans l'ancien code. Exécuter du code nécessite une machine dont les registres peuvent être écrits : le simulateur, VICE, et Mesen2 via son pont (<code>CPU SET</code>) ; pas MesenCE ni AppleWin. Mesen2 s'arrête après avoir lu l'opcode suivant, la console avance donc d'abord d'une instruction pour atteindre une frontière propre : sur une machine en pause, le programme avance d'une instruction (deux par extrait de code). Le code situé dans la ROM d'une cartouche ne peut pas être corrigé.</p>
+    <p>Les mêmes commandes (<code>ASM &lt;code&gt;</code>, <code>CALL</code>, <code>PATCH</code>, <code>UNPATCH</code>, <code>AT</code>) fonctionnent dans le shell <code>WinASM65.Monitor</code>.</p>
+
+    <h2 id="tests">Tests de routines</h2>
+    <p>La vue Testing liste chaque <code>.test "name"</code> et <code>.bench "name"</code> des fichiers <code>*.test.asm</code> de l'espace de travail. <code>RoutineTests</code> (<code>src/tests.ts</code>) les trouve, et exécute <code>WinASM65.Tooling --test &lt;file&gt; --json</code> pour chaque fichier. Les résultats apparaissent ainsi :</p>
+    <ul>
+      <li>Un échec est affiché sur la ligne de son <code>.expect</code>, avec les registres et la mémoire lus.</li>
+      <li>Les lignes de <code>.log</code> apparaissent sous le résultat du test, chacune liée à sa ligne.</li>
+      <li>Les résultats donnent des cycles. Une ligne <code>.testclock</code>, ou les réglages <code>winasm65.tests.clockHz</code> et <code>winasm65.tests.cyclesPerFrame</code>, ajoutent le temps et la part d'une image.</li>
+    </ul>
+    <p><strong>Run with Profile</strong> mesure aussi chaque routine atteinte par les tests. Le tableau est écrit dans la sortie <em>WinASM65 Tests</em> (commande <em>WinASM65: Show Routine Profile</em>), et un CodeLens au-dessus de chaque étiquette mesurée indique ses cycles par appel et ses appels, plus les µs et la part d'une image lorsqu'une horloge est connue. La syntaxe est décrite dans <a href="routines.html">Tests de routines et simulateur</a>.</p>
+
+    <h2 id="ram">Panneau Memory</h2>
+    <div class="grid-2">
+      <figure class="shot">
+        <a href="../img/vscode-ram.png"><img src="../img/vscode-ram.png" alt="Le panneau Memory sur sa vue RAM : bouton Refresh, case Live, état stopped · SP=$FA · 0 byte(s) changed, une légende, puis la page zéro (20 84 en $0005, 80 en $000E) et la pile en lignes hexadécimales"></a>
+        <figcaption>La vue RAM, <code>$0000-$07FF</code> de la mémoire du CPU, en hexadécimal et en ASCII, la page zéro et la pile ombrées.</figcaption>
+      </figure>
+      <div>
+        <p><code>src/memoryPanel.ts</code> affiche les mémoires de la machine dans une webview à côté de l'éditeur, intitulée <strong>Memory — </strong> suivi du nom du système. Les mémoires proposées viennent de l'adaptateur de débogage (<code>winasm65.system</code>) : les vues que propose la définition du système, choisies dans une liste. Sur la NES : RAM, PRG ROM, tables de noms (<code>PPU</code>), palettes (<code>PAL</code>), sprites (<code>OAM</code>) et tuiles (<code>CHR</code>) ; une vue dont le pont de l'émulateur ne propose pas la mémoire est marquée « not offered by » l'émulateur. Un adaptateur antérieur à cette requête obtient les 2 Kio de <code>$0000-$07FF</code>.</p>
+        <ul>
+          <li><strong>S'ouvre</strong> au premier arrêt d'une session WinASM65 (réglage <code>winasm65.ram.openOnStop</code>), avec <strong>WinASM65: Show Memory</strong>, ou avec son bouton dans la barre d'outils de débogage.</li>
+          <li><strong>Se rafraîchit</strong> à chaque arrêt, et avec le bouton Refresh.</li>
+          <li><strong>Marque</strong> les octets modifiés depuis l'arrêt précédent (par vue). Dans la mémoire du CPU, il ombre aussi la page zéro et la pile, et encadre l'octet en <code>$0100+SP</code>.</li>
+          <li><strong>Noms</strong> : dans la mémoire du CPU, survoler un octet affiche son adresse, tous les noms auxquels la construction donne cette valeur, et la valeur. Les octets nommés sont soulignés en pointillés.</li>
+          <li><strong>Modifications</strong> : double-cliquez sur un octet d'une vue inscriptible, tapez un ou deux chiffres hexadécimaux, puis Entrée. Échap ou quitter le champ annule.</li>
+        </ul>
+      </div>
+    </div>
+    <figure class="shot">
+      <a href="../img/vscode-memory-palettes.png"><img src="../img/vscode-memory-palettes.png" alt="Le panneau Memory intitulé Memory — Nintendo Entertainment System, sa liste réglée sur Palettes (PAL) $0000-$001F, Refresh et Live ; état stopped, 0 byte(s) changed ; deux lignes de 16 octets : 0F 30 10 00, 0F 00 10 30, 0F 07 17 27, 0F 30 10 00, puis 0F 30 21 11, 0F 16 27 38, 0F 07 17 27, 0F 16 27 37"></a>
+      <figcaption>Une autre mémoire de la même machine : les palettes de Rock Patrol, lues dans la RAM de palettes du PPU via l'espace <code>PAL</code> du pont. Quatre palettes d'arrière-plan, puis celles du vaisseau, du tir, du rocher et de l'explosion.</figcaption>
+    </figure>
+    <p>Le panneau ne parle qu'à l'adaptateur de débogage, via <code>session.customRequest</code> :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Requête</th><th>Quand</th><th>Pour</th></tr></thead>
+      <tbody>
+        <tr><td><code>winasm65.system</code></td><td>une fois par session</td><td>les vues et mémoires, le nom de l'émulateur</td></tr>
+        <tr><td><code>readMemory { memoryReference, count }</code></td><td>à chaque rafraîchissement d'une vue CPU, par blocs de 4096 octets</td><td>les octets</td></tr>
+        <tr><td><code>winasm65.memory.read { space, address, count }</code></td><td>à chaque rafraîchissement d'une autre vue</td><td>les octets</td></tr>
+        <tr><td><code>evaluate { expression: "SP", context: "watch" }</code></td><td>à chaque rafraîchissement d'une vue CPU</td><td>le pointeur de pile</td></tr>
+        <tr><td><code>winasm65.symbols { from: 0, to: 65535 }</code></td><td>une fois par session</td><td>les noms</td></tr>
+        <tr><td><code>writeMemory</code> ou <code>winasm65.memory.write</code> (un octet, base64)</td><td>après une modification</td><td>le changement ; un refus est affiché dans la ligne d'état</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Un <code>DebugAdapterTracker</code> surveille les événements de l'adaptateur : <code>stopped</code> rafraîchit le panneau, <code>continued</code> le marque comme en cours d'exécution. La case <strong>Live</strong> relit la vue toutes les 500 ms tant que le panneau considère que la machine tourne ; les changements sont alors mesurés par rapport à la dernière image affichée. Comme un nom tel que <code>SHIP_SPEED = 2</code> est une simple constante, une petite constante peut partager sa valeur avec l'adresse d'une variable (dans Rock Patrol, <code>pad</code> est en <code>$02</code>), si bien que l'infobulle liste tous les noms plutôt que d'en deviner un.</p>
+
+    <h2 id="mcp">Outils pour les agents IA</h2>
+    <p>Sur VS Code 1.101 et ultérieur, <code>src/mcp.ts</code> enregistre le serveur MCP de WinASM65 auprès de VS Code (<code>vscode.lm.registerMcpServerDefinitionProvider</code>, déclaré sous <code>mcpServerDefinitionProviders</code> comme <code>winasm65.mcp</code>) : le Tooling trouvé comme indiqué ci-dessous, démarré avec <code>--mcp</code>. Les agents de VS Code obtiennent alors les mêmes outils de construction, de débogage et de graphismes qu'un assistant externe, VS Code demandant votre accord avant chaque exécution d'outil. Sur un VS Code plus ancien, rien n'est enregistré et le journal le signale. Les outils et la manière d'ajouter le serveur à d'autres clients sont décrits dans <a href="ai.html">Outils pour les assistants IA</a>.</p>
+
+    <h2 id="contributions">Ce qu'apporte package.json</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Contribution</th><th>Contenu</th></tr></thead>
+      <tbody>
+        <tr><td><code>languages</code></td><td><code>winasm65</code> (« 6502 Assembly (WinASM65) ») pour <code>.nas</code> et <code>.asm</code>, avec <code>language-configuration.json</code>.</td></tr>
+        <tr><td><code>grammars</code></td><td><code>source.winasm65</code> depuis <code>syntaxes/winasm65.tmLanguage.json</code>.</td></tr>
+        <tr><td><code>breakpoints</code></td><td>Points d'arrêt autorisés dans les fichiers <code>winasm65</code>.</td></tr>
+        <tr><td><code>debuggers</code></td><td>Type <code>winasm65</code>, libellé « WinASM65 » : attributs de lancement et d'attachement (<code>emulator</code> propose <code>simulator</code>, <code>mesen2</code> et <code>mesence</code> mais accepte n'importe quel nom ; <code>entry</code> pour le simulateur), une configuration initiale et trois extraits (Debug, Attach, Simulator).</td></tr>
+        <tr><td><code>taskDefinitions</code></td><td>Type <code>winasm65</code> avec un <code>config</code> obligatoire.</td></tr>
+        <tr><td><code>problemPatterns</code>, <code>problemMatchers</code></td><td><code>$winasm65</code> : <code>^(.+?)(?::(\d+))?: (error|warning): (.*)$</code>, emplacements de fichiers <code>autoDetect</code> relatifs au dossier de l'espace de travail.</td></tr>
+        <tr><td><code>commands</code></td><td><code>winasm65.showListing</code> (Show Listing), <code>winasm65.hideListing</code> (Hide Listing), <code>winasm65.showRam</code> (Show Memory), <code>winasm65.showProfile</code> (Show Routine Profile), toutes dans la catégorie WinASM65.</td></tr>
+        <tr><td><code>mcpServerDefinitionProviders</code></td><td><code>winasm65.mcp</code>, libellé WinASM65 : le serveur MCP.</td></tr>
+        <tr><td><code>submenus</code></td><td><code>winasm65.context</code>, libellé WinASM65.</td></tr>
+        <tr><td><code>configuration</code></td><td>Les réglages ci-dessous.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="menus">Menus</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Menu</th><th>Élément</th><th>Quand</th></tr></thead>
+      <tbody>
+        <tr><td><code>editor/context</code></td><td>Sous-menu WinASM65</td><td>le fichier est <code>winasm65</code></td></tr>
+        <tr><td><code>editor/lineNumber/context</code></td><td>Sous-menu WinASM65</td><td>le fichier est <code>winasm65</code></td></tr>
+        <tr><td><code>explorer/context</code></td><td>Sous-menu WinASM65</td><td>la ressource est <code>winasm65</code></td></tr>
+        <tr><td><code>winasm65.context</code> (le sous-menu)</td><td>Show Listing / Hide Listing ; Show Memory</td><td>listing masqué / affiché ; Show Memory uniquement pendant une session WinASM65</td></tr>
+        <tr><td><code>editor/title</code></td><td>Boutons Show Listing / Hide Listing</td><td>le fichier est <code>winasm65</code></td></tr>
+        <tr><td><code>debug/toolBar</code></td><td>Bouton Show Memory</td><td>la session est de type <code>winasm65</code></td></tr>
+        <tr><td><code>commandPalette</code></td><td>Show Listing ou Hide Listing</td><td>uniquement celle qui s'applique</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="settings">Réglages</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Réglage</th><th>Défaut</th><th>Signification</th></tr></thead>
+      <tbody>
+        <tr><td><code>winasm65.toolingPath</code></td><td>vide</td><td>Un exécutable <code>WinASM65.Tooling</code>, ou une <code>.dll</code> lancée avec <code>dotnet</code>. Vide : la copie livrée avec l'extension.</td></tr>
+        <tr><td><code>winasm65.emulatorPath</code></td><td>vide</td><td>L'exécutable de l'émulateur, utilisé lorsque <code>launch.json</code> n'en nomme aucun. Il passe avant <code>Emulator.Path</code> de <code>config.json</code>.</td></tr>
+        <tr><td><code>winasm65.languageServer.enabled</code></td><td><code>true</code></td><td>Erreurs pendant la saisie, survol et colonne de listing. Lu au démarrage de l'extension.</td></tr>
+        <tr><td><code>winasm65.ram.openOnStop</code></td><td><code>true</code></td><td>Ouvrir le panneau Memory la première fois qu'une session WinASM65 s'arrête.</td></tr>
+        <tr><td><code>winasm65.tests.clockHz</code></td><td>vide</td><td>Horloge en Hz qui convertit les cycles des tests en µs. Le <code>.testclock</code> d'un fichier a priorité.</td></tr>
+        <tr><td><code>winasm65.tests.cyclesPerFrame</code></td><td>vide</td><td>Cycles dans une image, pour la part d'une image prise par une routine. Le <code>.testclock</code> d'un fichier a priorité.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>L'extension s'active sur <code>onLanguage:winasm65</code>, <code>workspaceContains:**/config.json</code>, <code>onDebugResolve:winasm65</code>, <code>onDebugDynamicConfigurations:winasm65</code>, <code>onCommand:workbench.action.tasks.runTask</code> et <code>workspaceContains:**/*.test.asm</code>.</p>
+
+    <h2 id="architecture">Fonctionnement de l'extension</h2>
+    <p><code>activate</code> dans <code>src/extension.ts</code> crée le canal de journal <strong>WinASM65</strong>, enregistre trois fournisseurs, démarre le client de langage, crée la colonne de listing et le panneau Memory, et propose le serveur MCP aux agents de VS Code. Chaque pièce et ce avec quoi elle communique :</p>
+    <div class="figure">
+      <svg viewBox="0 0 900 400" role="img" aria-label="L'intérieur de l'extension : la fabrique d'adaptateur lance WinASM65.Tooling --dap, le fournisseur de configuration remplit la configuration de lancement, le panneau Memory envoie des requêtes personnalisées à la session de débogage, le client de langage lance --lsp, la colonne de listing envoie winasm65/listing via le client de langage, et le fournisseur de tâches de construction exécute --build comme processus.">
+        <defs>
+          <marker id="arrow-x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <rect class="frame" x="10" y="8" width="340" height="384" rx="10"/>
+        <text x="24" y="26" class="muted" font-size="12.5">vscode-extension (TypeScript)</text>
+
+        <rect class="box-d" x="30" y="36" width="300" height="46" rx="8"/>
+        <text x="180" y="56" text-anchor="middle" font-weight="600">AdapterFactory</text>
+        <text x="180" y="73" text-anchor="middle" class="muted" font-size="12">DebugAdapterDescriptorFactory</text>
+        <rect class="box-d" x="30" y="96" width="300" height="46" rx="8"/>
+        <text x="180" y="116" text-anchor="middle" font-weight="600">ConfigurationProvider</text>
+        <text x="180" y="133" text-anchor="middle" class="muted" font-size="12">F5 sans launch.json</text>
+        <rect class="box-d" x="30" y="156" width="300" height="46" rx="8"/>
+        <text x="180" y="176" text-anchor="middle" font-weight="600">MemoryPanel</text>
+        <text x="180" y="193" text-anchor="middle" class="muted" font-size="12">memoryPanel.ts, webview + tracker d'adaptateur</text>
+        <rect class="box-d" x="30" y="228" width="300" height="46" rx="8"/>
+        <text x="180" y="248" text-anchor="middle" font-weight="600">LanguageClient</text>
+        <text x="180" y="265" text-anchor="middle" class="muted" font-size="12">vscode-languageclient</text>
+        <rect class="box-d" x="30" y="288" width="300" height="40" rx="8"/>
+        <text x="180" y="313" text-anchor="middle" font-weight="600">ListingColumn <tspan class="muted" font-weight="400" font-size="12">listing.ts</tspan></text>
+        <rect class="box-d" x="30" y="340" width="300" height="40" rx="8"/>
+        <text x="180" y="365" text-anchor="middle" font-weight="600">BuildTaskProvider</text>
+
+        <rect class="box-c" x="600" y="50" width="280" height="110" rx="8"/>
+        <text x="740" y="98" text-anchor="middle" font-weight="600">WinASM65.Tooling --dap</text>
+        <text x="740" y="118" text-anchor="middle" class="muted" font-size="12">un processus par session de débogage</text>
+        <rect class="box-c" x="600" y="222" width="280" height="58" rx="8"/>
+        <text x="740" y="246" text-anchor="middle" font-weight="600">WinASM65.Tooling --lsp</text>
+        <text x="740" y="265" text-anchor="middle" class="muted" font-size="12">un processus par fenêtre</text>
+        <rect class="box-c" x="600" y="334" width="280" height="52" rx="8"/>
+        <text x="740" y="365" text-anchor="middle" font-weight="600">WinASM65.Tooling --build</text>
+
+        <path class="line" d="M330,59 L600,72" marker-end="url(#arrow-x)"/>
+        <text x="465" y="56" text-anchor="middle" class="muted" font-size="12">lance, DAP sur stdio</text>
+        <path class="line" d="M330,119 L600,110" marker-end="url(#arrow-x)" stroke-dasharray="5 4"/>
+        <text x="465" y="106" text-anchor="middle" class="muted" font-size="12">arguments de lancement</text>
+        <path class="line" d="M330,179 L600,145" marker-end="url(#arrow-x)"/>
+        <text x="465" y="185" text-anchor="middle" class="muted" font-size="12">winasm65.system, winasm65.memory.*,</text>
+        <text x="465" y="200" text-anchor="middle" class="muted" font-size="12">readMemory, evaluate, winasm65.symbols</text>
+        <path class="line" d="M330,251 L600,251" marker-end="url(#arrow-x)"/>
+        <text x="465" y="243" text-anchor="middle" class="muted" font-size="12">lance, LSP sur stdio</text>
+        <path class="line" d="M180,288 L180,274" marker-end="url(#arrow-x)"/>
+        <text x="190" y="285" class="muted" font-size="11">winasm65/listing</text>
+        <path class="line" d="M330,360 L600,360" marker-end="url(#arrow-x)"/>
+        <text x="465" y="352" text-anchor="middle" class="muted" font-size="12">ProcessExecution, $winasm65</text>
+      </svg>
+    </div>
+
+    <h3 id="tooling-path">Trouver l'exécutable Tooling</h3>
+    <p><code>resolveTooling</code> renvoie le premier de ces chemins qui existe. Une <code>.dll</code> est lancée sous la forme <code>dotnet &lt;dll&gt;</code>, tout le reste directement ; le mode (<code>--dap</code>, <code>--lsp</code>, <code>--mcp</code>, <code>--build</code>) est ajouté par l'appelant.</p>
+    <ol>
+      <li>Le réglage <code>winasm65.toolingPath</code>.</li>
+      <li><code>bin/WinASM65.Tooling.exe</code> dans l'extension : la copie que livre <code>npm run package</code>.</li>
+      <li><code>bin/WinASM65.Tooling</code> dans l'extension.</li>
+      <li><code>../WinASM65.Tooling/bin/Debug/net8.0/WinASM65.Tooling.dll</code> : la construction de débogage à côté de l'extension quand celle-ci s'exécute depuis le dépôt.</li>
+    </ol>
+    <p>Si aucun n'existe, le démarrage d'une session de débogage échoue avec « WinASM65.Tooling was not found. Set "winasm65.toolingPath". », le serveur de langage n'est pas démarré (avec un avertissement), et aucune tâche de construction n'est proposée.</p>
+
+    <h3 id="providers">Les fournisseurs</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Classe</th><th>Enregistrée comme (type <code>winasm65</code>)</th><th>Ce qu'elle fait</th></tr></thead>
+      <tbody>
+        <tr><td><code>AdapterFactory</code></td><td>fabrique de descripteurs d'adaptateur de débogage</td><td>Renvoie un <code>DebugAdapterExecutable</code> : le Tooling avec <code>--dap</code>.</td></tr>
+        <tr><td><code>ConfigurationProvider</code></td><td>fournisseur de configuration de débogage</td><td>Lorsque la configuration est vide (F5 sans <code>launch.json</code>), remplit un lancement du projet le plus proche. Pour tout lancement sans <code>emulatorPath</code>, y copie le réglage <code>winasm65.emulatorPath</code>.</td></tr>
+        <tr><td><code>BuildTaskProvider</code></td><td>fournisseur de tâches</td><td>Propose une tâche de construction par projet et résout les tâches <code>winasm65</code> de <code>tasks.json</code>, en remplaçant <code>${workspaceFolder}</code> dans <code>config</code>.</td></tr>
+        <tr><td><code>LanguageClient</code></td><td>démarré par <code>startLanguageServer</code></td><td>Le Tooling avec <code>--lsp</code>, pour les documents <code>file</code> de langage <code>winasm65</code>, avec un observateur de fichiers sur <code>**/config.json</code>. Ignoré lorsque <code>winasm65.languageServer.enabled</code> vaut false.</td></tr>
+        <tr><td><code>ListingColumn</code></td><td>commandes Show/Hide Listing</td><td>Attend le client de langage, puis lui demande <code>winasm65/listing</code>.</td></tr>
+        <tr><td><code>MemoryPanel</code></td><td>commande Show Memory, un tracker d'adaptateur de débogage</td><td>Lit et écrit les mémoires de la machine via la session de débogage WinASM65 active.</td></tr>
+        <tr><td><code>registerMcpServer</code></td><td>fournisseur de définition de serveur MCP <code>winasm65.mcp</code></td><td>Propose le Tooling avec <code>--mcp</code> aux agents de VS Code.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2 id="package">Empaquetage</h2>
+    <p><code>npm run package</code> enchaîne trois scripts de <code>package.json</code> :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Script</th><th>Commande</th><th>Résultat</th></tr></thead>
+      <tbody>
+        <tr><td><code>tooling</code></td><td><code>dotnet publish ../WinASM65.Tooling/WinASM65.Tooling.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -maxcpucount:1 -o bin</code></td><td><code>bin/WinASM65.Tooling.exe</code>, un fichier unique autonome (aucune installation de .NET requise), et <code>bin/Bridge/*.lua</code>, que <code>WinASM65.Monitor.Core</code> copie dans chaque sortie.</td></tr>
+        <tr><td><code>license</code></td><td>copie <code>../LICENSE.txt</code> dans l'extension</td><td>La licence zlib voyage dans le paquet.</td></tr>
+        <tr><td>(vsce)</td><td><code>vsce package --target win32-x64</code></td><td>Exécute <code>vscode:prepublish</code> (<code>tsc</code>), puis écrit <code>winasm65-win32-x64-&lt;version&gt;.vsix</code>, environ 31 Mo.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><code>.vscodeignore</code> exclut du paquet les sources TypeScript, les source maps, les tests compilés, les paquets TypeScript et vsce, <code>bin/WinASM65.exe</code> avec sa configuration d'exécution, et les scripts Lua expérimentaux (<code>probe_mame.lua</code>, <code>spike_m0.lua</code>). La publication s'exécute sur un seul nœud (<code>-maxcpucount:1</code>) : <code>WinASM65</code> est référencé à la fois par le Tooling et par Monitor.Core, et des constructions parallèles se disputaient la même DLL.</p>
+
+    <h2 id="develop">Développer l'extension</h2>
+    <ul>
+      <li><strong>Exécuter depuis les sources.</strong> Ouvrez <code>vscode-extension/</code> dans VS Code et appuyez sur F5. La configuration <em>Run the extension</em> exécute la tâche <code>compile</code> (<code>npm run compile &amp;&amp; dotnet build ../WinASM65.Tooling</code>) et ouvre <code>example_rock_patrol</code>, le <a href="example.html">jeu d'exemple</a>, dans un Extension Development Host (remplacez ce dossier dans <code>.vscode/launch.json</code> pour travailler sur un autre projet). Aucun paquet n'est nécessaire : <code>resolveTooling</code> trouve la construction de débogage du Tooling.</li>
+      <li><strong>Tests.</strong> <code>npm test</code> compile, puis <code>@vscode/test-electron</code> démarre VS Code avec l'extension sur <code>example_nes_game</code> et y exécute <code>src/test/suite.ts</code>. Définissez <code>VSCODE_EXECUTABLE</code> vers un VS Code installé pour éviter un téléchargement.</li>
+    </ul>
+    <p>La partie protocole (adaptateur, serveur de langage, mode de construction) est testée en .NET : voir <a href="tooling.html#tests">Outillage › Tests</a>.</p>
+
+    <footer>
+      <p>Cette page remplace l'ancienne page en français <code>docs/vscode-architecture.html</code>.</p>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="Sur cette page"></aside>
+</div>
+</body>
+</html>

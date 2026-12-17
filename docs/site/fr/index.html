@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentation de WinASM65</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <header class="page">
+      <h1>WinASM65</h1>
+      <p class="lede">Un assembleur, éditeur de liens et débogueur 6502 pour Windows. Il assemble pour la NES, le Commodore 64, l'Apple II, les Atari 8 bits, le BBC Micro et une douzaine d'autres systèmes, et il débogue le résultat en direct dans un émulateur (Mesen2 pour la NES, ou tout émulateur doté d'un pont WinASM65), depuis un moniteur en terminal ou depuis VS Code. Une seconde extension VS Code dessine les graphismes d'un jeu, et chaque outil est aussi proposé aux assistants d'IA via un serveur MCP.</p>
+    </header>
+
+    <figure class="shot">
+      <a href="../img/vscode-debug.png"><img src="../img/vscode-debug.png" alt="VS Code en pause sur la ligne 139 de game.asm, la première instruction de NMI dans Rock Patrol, avec les registres (PC = $C0DF), la pile d'appels et le panneau Memory"></a>
+      <figcaption><a href="example.html">Rock Patrol</a>, le jeu NES écrit pour cette documentation, en pause sur un point d'arrêt à la première instruction de son gestionnaire NMI. Le programme tourne dans Mesen2 ; le panneau Memory à droite montre les 2 Ko de RAM de travail de la console.</figcaption>
+    </figure>
+
+    <h2 id="what">Ce qu'il fait</h2>
+    <p>WinASM65 a commencé comme un simple exécutable d'assembleur et est devenu une petite chaîne d'outils. Chaque partie est un projet distinct de <code>WinASM65.sln</code>, et chacune est utilisable seule :</p>
+    <div class="grid-3">
+      <a class="card" href="assembler.html"><h4>Assembleur</h4><p>Assembleur 6502 en deux passes : syntaxe MOS plus les formes courantes de ca65, asm6 et NESASM, macros, étiquettes locales et anonymes, cinq CPU.</p></a>
+      <a class="card" href="segments.html"><h4>Projets</h4><p>Un <code>config.json</code> assemble plusieurs unités, les relie par leurs fichiers de symboles et les combine en une seule image, par exemple une ROM iNES.</p></a>
+      <a class="card" href="modules.html"><h4>Modules et éditeur de liens</h4><p>Modules relogeables <code>.w65</code>, archives <code>.w65a</code>, un éditeur de liens et un visualiseur HTML hors ligne.</p></a>
+      <a class="card" href="targets.html"><h4>Cibles</h4><p>Formats exécutables et images disque pour plus de 15 systèmes, de <code>.nes</code> et <code>.prg</code> jusqu'à GEOS sur D64 et au BASIC tokenisé.</p></a>
+      <a class="card" href="monitor.html"><h4>Moniteur</h4><p>Un moniteur en terminal qui dialogue avec un émulateur via un pont (le pont Lua de Mesen2 pour la NES) : RAM en direct, points d'arrêt, pas à pas, modifications.</p></a>
+      <a class="card" href="vscode.html"><h4>VS Code</h4><p>Une extension : coloration syntaxique, diagnostics, fiches au survol, colonne de listing, tâche de construction, un débogueur complet et un panneau Memory.</p></a>
+      <a class="card" href="bridges.html"><h4>Ponts d'émulateur</h4><p>Le protocole ligne par ligne auquel répond un pont, et comment un projet désigne son émulateur : Mesen2, MesenCE ou le vôtre.</p></a>
+      <a class="card" href="graphics.html"><h4>Graphics Designer</h4><p>Tuiles, palettes, écrans, cartes, métasprites et animations, édités dans VS Code et exportés en assembleur.</p></a>
+      <a class="card" href="ai.html"><h4>Assistants d'IA</h4><p>Un serveur MCP : construire, déboguer et dessiner depuis Claude, Copilot ou tout autre assistant.</p></a>
+    </div>
+
+    <h2 id="solution">La solution</h2>
+    <p>Treize projets .NET dans <code>WinASM65.sln</code> (huit bibliothèques ou programmes et cinq projets de tests) et deux extensions VS Code. Les flèches sont des références de projet : tout ce qui relève du débogage dépend de l'assembleur, et rien dans l'assembleur ne dépend du débogage ni des graphismes. Les projets graphiques ne référencent pas du tout l'assembleur.</p>
+    <div class="figure">
+      <svg viewBox="0 0 900 440" role="img" aria-label="Références de projet : vscode-extension lance WinASM65.Tooling, et graphics-extension lance WinASM65.Designer. WinASM65.Tooling référence WinASM65.Monitor.Core et WinASM65.Graphics ; WinASM65.Monitor référence WinASM65.Monitor.Core ; WinASM65.Designer référence WinASM65.Graphics. WinASM65.Monitor.Core référence WinASM65 et WinASM65.Systems ; WinASM65.Graphics référence WinASM65.Systems ; WinASM65.Systems référence WinASM65.Monitor.Abstractions. Monitor.Core dialogue avec le pont de l'émulateur en TCP.">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <!-- extensions -->
+        <rect class="box-d" x="20" y="16" width="200" height="56" rx="8"/>
+        <text x="120" y="40" text-anchor="middle" font-weight="600">vscode-extension</text>
+        <text x="120" y="59" text-anchor="middle" class="muted" font-size="12">TypeScript, client léger</text>
+        <rect class="box-d" x="680" y="16" width="200" height="56" rx="8"/>
+        <text x="780" y="40" text-anchor="middle" font-weight="600">graphics-extension</text>
+        <text x="780" y="59" text-anchor="middle" class="muted" font-size="12">TypeScript, les éditeurs du designer</text>
+
+        <!-- programs -->
+        <rect class="box-c" x="20" y="110" width="240" height="64" rx="8"/>
+        <text x="140" y="136" text-anchor="middle" font-weight="600">WinASM65.Tooling</text>
+        <text x="140" y="156" text-anchor="middle" class="muted" font-size="12">exe : --dap, --lsp, --mcp, --build</text>
+        <rect class="box-c" x="290" y="110" width="230" height="64" rx="8"/>
+        <text x="405" y="136" text-anchor="middle" font-weight="600">WinASM65.Monitor</text>
+        <text x="405" y="156" text-anchor="middle" class="muted" font-size="12">exe : interface terminal (SharpConsoleUI)</text>
+        <rect class="box-c" x="640" y="110" width="240" height="64" rx="8"/>
+        <text x="760" y="136" text-anchor="middle" font-weight="600">WinASM65.Designer</text>
+        <text x="760" y="156" text-anchor="middle" class="muted" font-size="12">exe : export, render, import, --server</text>
+
+        <!-- libraries -->
+        <rect class="box-b" x="200" y="220" width="280" height="64" rx="8"/>
+        <text x="340" y="246" text-anchor="middle" font-weight="600">WinASM65.Monitor.Core</text>
+        <text x="340" y="266" text-anchor="middle" class="muted" font-size="12">session, émulateurs, pont, carte des sources</text>
+        <rect class="box-b" x="640" y="220" width="240" height="64" rx="8"/>
+        <text x="760" y="246" text-anchor="middle" font-weight="600">WinASM65.Graphics</text>
+        <text x="760" y="266" text-anchor="middle" class="muted" font-size="12">assets, graphismes NES, export, PNG</text>
+
+        <rect class="box-a" x="20" y="330" width="300" height="64" rx="8"/>
+        <text x="170" y="356" text-anchor="middle" font-weight="600">WinASM65</text>
+        <text x="170" y="376" text-anchor="middle" class="muted" font-size="12">exe + bibliothèque : assembleur, éditeur de liens, cibles, cœur CPU</text>
+        <rect class="box-b" x="380" y="330" width="200" height="64" rx="8"/>
+        <text x="480" y="356" text-anchor="middle" font-weight="600">Monitor</text>
+        <text x="480" y="376" text-anchor="middle" font-weight="600">.Abstractions</text>
+        <rect class="box-b" x="640" y="330" width="240" height="64" rx="8"/>
+        <text x="760" y="356" text-anchor="middle" font-weight="600">WinASM65.Systems</text>
+        <text x="760" y="376" text-anchor="middle" class="muted" font-size="12">machines : mémoires, vues, démarrage</text>
+
+        <!-- emulator -->
+        <rect class="frame" x="20" y="220" width="140" height="64" rx="8"/>
+        <text x="90" y="246" text-anchor="middle" font-weight="600">Émulateur</text>
+        <text x="90" y="266" text-anchor="middle" class="muted" font-size="12">+ pont</text>
+
+        <path class="line" d="M120,72 L120,110" marker-end="url(#arrow)"/>
+        <text x="130" y="96" class="muted" font-size="12">lance</text>
+        <path class="line" d="M780,72 L780,110" marker-end="url(#arrow)"/>
+        <text x="790" y="96" class="muted" font-size="12">lance</text>
+        <path class="line" d="M220,174 L280,220" marker-end="url(#arrow)"/>
+        <path class="line" d="M240,174 Q 560 200 640 245" marker-end="url(#arrow)"/>
+        <path class="line" d="M405,174 L380,220" marker-end="url(#arrow)"/>
+        <path class="line" d="M760,174 L760,220" marker-end="url(#arrow)"/>
+        <path class="line" d="M260,284 L200,330" marker-end="url(#arrow)"/>
+        <path class="line" d="M440,284 L660,330" marker-end="url(#arrow)"/>
+        <path class="line" d="M760,284 L760,330" marker-end="url(#arrow)"/>
+        <path class="line" d="M640,362 L580,362" marker-end="url(#arrow)"/>
+        <path class="line" d="M200,252 L160,252" marker-end="url(#arrow)" stroke-dasharray="5 4"/>
+        <text x="180" y="300" text-anchor="middle" class="muted" font-size="12">TCP</text>
+
+        <text x="20" y="428" class="muted" font-size="12.5">Flèches pleines : références de projet (une référence déjà implicite via un autre projet n'est pas dessinée). Pointillés : connexion à l'exécution.</text>
+      </svg>
+    </div>
+
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Projet</th><th>Type</th><th>Rôle</th><th>Page</th></tr></thead>
+      <tbody>
+        <tr><td><code>WinASM65</code></td><td>exe, .NET 8</td><td>L'assembleur, le constructeur de projets multi-segments, le format de module et l'éditeur de liens, les formats cibles, le cœur d'exécution 6502. Les autres projets l'utilisent comme bibliothèque.</td><td><a href="assembler.html">Assembleur</a></td></tr>
+        <tr><td><code>WinASM65.Monitor.Abstractions</code></td><td>bibliothèque</td><td>Les interfaces sur lesquelles le moniteur est écrit : état du CPU, régions et espaces mémoire, profils de système, capacités d'exécution.</td><td><a href="monitor.html">Moniteur</a></td></tr>
+        <tr><td><code>WinASM65.Systems</code></td><td>bibliothèque</td><td>Les définitions des machines : les espaces mémoire autres que celui du CPU, les vues qu'affiche un panneau mémoire, la façon dont un programme démarre, la façon dont une image correspond à la ROM, les couleurs. La NES a la sienne ; tout autre système est un 6502 simple.</td><td><a href="bridges.html">Ponts d'émulateur</a></td></tr>
+        <tr><td><code>WinASM65.Monitor.Core</code></td><td>bibliothèque</td><td>Tout ce qui, dans le moniteur, n'a pas d'interface : la session, la configuration et les adaptateurs d'émulateur, le client du pont, le protocole, les listings et la carte des sources.</td><td><a href="monitor.html">Moniteur</a></td></tr>
+        <tr><td><code>WinASM65.Monitor</code></td><td>exe</td><td>Le moniteur en terminal : arborescence des fichiers, éditeur de source et de listing, volets RAM et ROM.</td><td><a href="monitor.html">Moniteur</a></td></tr>
+        <tr><td><code>WinASM65.Tooling</code></td><td>exe</td><td>Un programme, cinq modes : un Debug Adapter (<code>--dap</code>, sur un émulateur ou sur le simulateur intégré), un Language Server (<code>--lsp</code>), un serveur MCP pour les assistants d'IA (<code>--mcp</code>), une interface de construction (<code>--build</code>) et un exécuteur de tests de routines (<code>--test</code>).</td><td><a href="tooling.html">Tooling</a>, <a href="ai.html">Assistants d'IA</a></td></tr>
+        <tr><td><code>WinASM65.Graphics</code></td><td>bibliothèque</td><td>Les assets graphiques (tuiles, palettes, écrans, cartes, métasprites), les graphismes NES, l'exportateur vers l'assembleur, un moteur de rendu et un importateur PNG.</td><td><a href="graphics.html">Graphics Designer</a></td></tr>
+        <tr><td><code>WinASM65.Designer</code></td><td>exe</td><td>Sa ligne de commande (<code>export</code>, <code>render</code>, <code>import</code>, <code>systems</code>) et le serveur avec lequel dialogue l'extension du designer (<code>--server</code>).</td><td><a href="graphics.html">Graphics Designer</a></td></tr>
+        <tr><td><code>vscode-extension</code></td><td>TypeScript</td><td>L'extension WinASM65. Elle lance <code>WinASM65.Tooling</code>, ajoute la colonne de listing et le panneau Memory, et propose le serveur MCP aux agents de VS Code.</td><td><a href="vscode.html">VS Code</a></td></tr>
+        <tr><td><code>graphics-extension</code></td><td>TypeScript</td><td>L'extension WinASM65 Graphics Designer : un éditeur par asset, export à l'enregistrement, images au survol, aperçu en direct via le débogueur. Elle lance <code>WinASM65.Designer --server</code>.</td><td><a href="graphics.html">Graphics Designer</a></td></tr>
+        <tr><td><code>*.Tests</code></td><td>MSTest</td><td>Environ 1 200 tests dans cinq projets (dont <code>WinASM65.Graphics.Tests</code>), y compris des empreintes de référence de ROM entières.</td><td><a href="testing.html">Tests</a></td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2 id="flow">De la source à un émulateur en pause</h2>
+    <p>Le chemin que suit une source quand vous appuyez sur F5 dans VS Code, et où chaque étape est documentée :</p>
+    <div class="figure">
+      <svg viewBox="0 0 900 200" role="img" aria-label="Flux de données : les sources et config.json sont assemblés en unités, combinés en une ROM, chargés dans Mesen2 ; le listing devient une carte des sources utilisée par le débogueur">
+        <defs>
+          <marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <rect class="box-a" x="10" y="30" width="140" height="56" rx="8"/>
+        <text x="80" y="54" text-anchor="middle" font-weight="600">.asm + config.json</text>
+        <text x="80" y="73" text-anchor="middle" class="muted" font-size="12">sources</text>
+        <rect class="box-a" x="190" y="30" width="140" height="56" rx="8"/>
+        <text x="260" y="54" text-anchor="middle" font-weight="600">Assembleur</text>
+        <text x="260" y="73" text-anchor="middle" class="muted" font-size="12">2 passes par unité</text>
+        <rect class="box-a" x="370" y="30" width="140" height="56" rx="8"/>
+        <text x="440" y="54" text-anchor="middle" font-weight="600">Combineur</text>
+        <text x="440" y="73" text-anchor="middle" class="muted" font-size="12">fichiers .o → .nes</text>
+        <rect class="box-c" x="550" y="30" width="140" height="56" rx="8"/>
+        <text x="620" y="54" text-anchor="middle" font-weight="600">Mesen2</text>
+        <text x="620" y="73" text-anchor="middle" class="muted" font-size="12">+ bridge_mesen2.lua</text>
+        <rect class="box-d" x="730" y="30" width="160" height="56" rx="8"/>
+        <text x="810" y="54" text-anchor="middle" font-weight="600">Débogueur</text>
+        <text x="810" y="73" text-anchor="middle" class="muted" font-size="12">DAP ou moniteur en terminal</text>
+        <rect class="box-b" x="280" y="128" width="320" height="50" rx="8"/>
+        <text x="440" y="150" text-anchor="middle" font-weight="600">Listing → carte des sources</text>
+        <text x="440" y="168" text-anchor="middle" class="muted" font-size="12">adresse ↔ fichier:ligne, symboles</text>
+        <path class="line" d="M150,58 L190,58" marker-end="url(#arrow2)"/>
+        <path class="line" d="M330,58 L370,58" marker-end="url(#arrow2)"/>
+        <path class="line" d="M510,58 L550,58" marker-end="url(#arrow2)"/>
+        <path class="line" d="M690,58 L730,58" marker-end="url(#arrow2)"/>
+        <path class="line" d="M260,86 L330,128" marker-end="url(#arrow2)"/>
+        <path class="line" d="M600,152 L810,152 L810,86" marker-end="url(#arrow2)"/>
+      </svg>
+    </div>
+    <ol>
+      <li><strong>Assembler.</strong> Chaque unité du projet est assemblée, puis résolue à l'aide des fichiers de symboles des unités dont elle dépend ; chacune produit un fichier objet, un fichier de symboles et un listing en mémoire. <a href="assembler.html">Chaîne d'assemblage</a>, <a href="segments.html">Projets et segments</a>.</li>
+      <li><strong>Combiner.</strong> Les fichiers objets et les fichiers binaires (en-tête, données CHR) sont concaténés dans la ROM, chacun complété jusqu'à sa taille déclarée. <a href="segments.html#combine">Combinaison</a>.</li>
+      <li><strong>Lancer.</strong> L'émulateur configuré par le projet démarre avec la ROM et son script de pont (Mesen2 et <code>bridge_mesen2.lua</code> pour la NES) ; le pont ouvre un port TCP. <a href="bridges.html">Ponts d'émulateur</a>.</li>
+      <li><strong>Mettre en correspondance.</strong> Les listings deviennent une carte des sources : chaque octet émis connaît son fichier et sa ligne. Les points d'arrêt posés sur des lignes de source deviennent des adresses. <a href="tooling.html#dap">Debug adapter</a>.</li>
+      <li><strong>Déboguer.</strong> Le pont signale l'arrêt de l'exécution ; l'adaptateur en fait un cadre de pile, des registres et de la mémoire. <a href="vscode.html">Extension VS Code</a>, <a href="monitor.html">Moniteur</a>.</li>
+    </ol>
+
+    <h2 id="tour">Petite visite</h2>
+    <div class="grid-2">
+      <figure class="shot">
+        <a href="../img/vscode-hover-instruction.png"><img src="../img/vscode-hover-instruction.png" alt="Fiche au survol de l'instruction adc FallSpeed,y dans game.asm"></a>
+        <figcaption>Survol d'une instruction : ce qu'elle fait, la forme en laquelle la ligne a été assemblée, ses cycles et ses octets, et tous les modes d'adressage. <a href="vscode.html#hover">En savoir plus</a></figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="../img/monitor-tui.png"><img src="../img/monitor-tui.png" alt="Le moniteur en terminal sur Rock Patrol"></a>
+        <figcaption>Le moniteur en terminal connecté à Mesen2 : les fichiers, la source avec son listing, la RAM et la ROM en direct. <a href="monitor.html">En savoir plus</a></figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="../img/vscode-diagnostics.png"><img src="../img/vscode-diagnostics.png" alt="Trois erreurs de game.asm listées dans le panneau Problems"></a>
+        <figcaption>Les erreurs apparaissent pendant la frappe, avec la règle enfreinte. <a href="vscode.html#diagnostics">En savoir plus</a></figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="../img/module-viewer.png"><img src="../img/module-viewer.png" alt="Le rapport du visualiseur de modules"></a>
+        <figcaption>Le visualiseur de modules : segments, exports, imports, et les imports que personne ne satisfait. <a href="modules.html#viewer">En savoir plus</a></figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="../img/designer-metasprites.png"><img src="../img/designer-metasprites.png" alt="L'éditeur de métasprites du Graphics Designer sur le vaisseau de Rock Patrol, avec la liste des sept métasprites du jeu et l'animation du rocher qui tourne"></a>
+        <figcaption>Le Graphics Designer : les métasprites du jeu et leur animation, exportés en assembleur à l'enregistrement. <a href="graphics.html">En savoir plus</a></figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="../img/designer-hover.png"><img src="../img/designer-hover.png" alt="Survol de SPR_MS_SHIP dans game.asm, montrant le vaisseau dont il a été exporté"></a>
+        <figcaption>Une étiquette exportée par un asset montre son image au survol. <a href="graphics.html#hover">En savoir plus</a></figcaption>
+      </figure>
+    </div>
+
+    <h2 id="reading">Par où commencer la lecture</h2>
+    <ul>
+      <li>Pour <strong>utiliser</strong> WinASM65 : <a href="getting-started.html">Prise en main</a>, le <a href="example.html">jeu d'exemple</a>, puis la <a href="syntax.html">référence de la syntaxe</a>.</li>
+      <li>Pour <strong>modifier l'assembleur</strong> : <a href="assembler.html">Chaîne d'assemblage</a> et <a href="cpus.html">CPU</a>.</li>
+      <li>Pour <strong>modifier le débogueur</strong> : <a href="monitor.html">Moniteur</a>, puis <a href="tooling.html">Tooling</a> et <a href="vscode.html">VS Code</a>. Pour <strong>déboguer sur un autre émulateur</strong> : <a href="bridges.html">Ponts d'émulateur</a>.</li>
+      <li>Pour <strong>dessiner les graphismes d'un jeu</strong> : <a href="graphics.html">Graphics Designer</a>. Pour <strong>laisser un assistant travailler sur un projet</strong> : <a href="ai.html">Outils pour assistants d'IA</a>.</li>
+      <li>Pour <strong>ajouter un système cible</strong> : <a href="targets.html">Cibles et formats</a>.</li>
+    </ul>
+
+    <footer>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="Sur cette page"></aside>
+</div>
+</body>
+</html>

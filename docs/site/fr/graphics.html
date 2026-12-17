@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Designer graphique</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Graphismes</p>
+    <header class="page">
+      <h1>Designer graphique</h1>
+      <p class="lede">Le WinASM65 Graphics Designer est une seconde extension VS Code qui dessine les graphismes d'un jeu là où son code est écrit : jeux de tuiles, palettes, écrans, cartes de métatuiles, métasprites et leurs animations. Chaque ressource est exportée sous forme de sources assembleur et de fichiers binaires que l'assembleur inclut, une image de la ressource apparaît au survol de ses étiquettes dans le code, et les modifications peuvent être écrites dans le jeu en cours d'exécution. Les machines sont des fichiers de description : la NES, le C64, l'Apple II haute et basse résolution sont intégrés, et d'autres peuvent être ajoutées sans code.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Fichiers sources</h4>
+      <ul>
+        <li><a href="../../../WinASM65.Graphics/"><code>WinASM65.Graphics</code></a> (ressources, graphismes NES, exporteur, moteur de rendu, import PNG)</li>
+        <li><a href="../../../WinASM65.Designer/"><code>WinASM65.Designer</code></a> (ligne de commande et serveur)</li>
+        <li><a href="../../../graphics-extension/"><code>graphics-extension</code></a> (l'extension VS Code)</li>
+        <li><a href="../../../graphics-extension/README.md"><code>graphics-extension/README.md</code></a> (chaque touche et chaque bouton)</li>
+        <li><a href="../../../example_rock_patrol/gfx/"><code>example_rock_patrol/gfx</code></a></li>
+      </ul>
+    </aside>
+
+    <h2 id="overview">Les composants</h2>
+    <p>Trois parties, chacune utilisable sans la suivante :</p>
+    <ul>
+      <li><strong>WinASM65.Graphics</strong>, une bibliothèque .NET sans référence à l'assembleur : les fichiers de ressources, les graphismes de chaque système (<code>IGraphicsSystem</code> ; <code>NesGraphics</code> aujourd'hui), l'exporteur, un moteur de rendu vers PNG et un importeur PNG.</li>
+      <li><strong>WinASM65.Designer</strong>, son programme. <code>WinASM65.Designer export gfx</code> exporte chaque ressource d'un dossier, <code>render</code> en dessine une dans un PNG, <code>import</code> transforme une image en ressources, <code>systems</code> décrit les systèmes. Avec <code>--server</code>, il répond en JSON-RPC sur son entrée et sa sortie standard (<code>describe</code>, <code>load</code>, <code>validate</code>, <code>format</code>, <code>export</code>, <code>render</code>, <code>import</code>).</li>
+      <li><strong>L'extension</strong> « WinASM65 NES Graphics Workbench by CodewinBzn » (<code>codewinbzn.winasm65-nes-graphics-workbench</code>), qui dépend de l'extension WinASM65 pour le langage <code>winasm65</code> et le débogueur. Elle ouvre chaque ressource dans son propre éditeur, exécute le serveur du designer, exporte à l'enregistrement, ajoute les images au survol et l'aperçu en direct.</li>
+    </ul>
+    <p>Les mêmes opérations sont des outils du <a href="ai.html">serveur MCP</a> (<code>render_asset</code>, <code>edit_tiles</code>, <code>import_png</code>, <code>export_assets</code>…), si bien qu'un assistant IA peut lui aussi dessiner avec.</p>
+
+    <p>Cette page est le guide : une première prise en main, les notions, et le rôle de chaque éditeur. Chaque touche, bouton, champ de fichier et commande est listé dans la <a href="graphics-reference.html">Référence du designer</a>.</p>
+
+    <h2 id="start">Premiers pas : un écran titre dans un jeu NES</h2>
+    <ol>
+      <li><strong>Palettes.</strong> Dans l'Explorateur, faites un clic droit sur le dossier de vos graphismes (par exemple <code>gfx</code>) › <em>WinASM65 Graphics › New Palette…</em>, nommez-la <code>game</code>, machine <code>nes</code>. Dans l'éditeur, cliquez sur une couleur d'une palette, puis sur une couleur de la palette maîtresse ; la couleur suivante est sélectionnée pour vous, si bien qu'une palette se remplit en quatre clics. <em>Share colour 0</em> donne à toutes les palettes la même couleur de fond, comme la NES l'affiche de toute façon.</li>
+      <li><strong>Tuiles.</strong> <em>New Tile Set…</em> › <code>tiles</code>, 256 tuiles (une table de motifs). Choisissez <code>game.pal.json</code> et une palette dans la barre d'outils pour voir les tuiles en couleur, puis dessinez avec le crayon (<kbd>B</kbd>), le remplissage (<kbd>G</kbd>), la ligne (<kbd>L</kbd>)… Les tuiles contiennent des <em>numéros</em> de couleur 0–3, pas des couleurs : la même tuile s'affiche dans n'importe quelle palette.</li>
+      <li><strong>Écran.</strong> <em>New Screen…</em> › <code>title</code>, avec <code>tiles.chr</code> et <code>game.pal.json</code>. Choisissez une tuile dans la planche à gauche et peignez (<kbd>P</kbd>) ; avec l'outil Attribute (<kbd>A</kbd>), peignez une palette sur des blocs de 16×16.</li>
+      <li><strong>Enregistrer.</strong> L'enregistrement exporte : <code>title.nam</code> (la table de noms, 1024 octets) et <code>title.screen.asm</code> ; <code>game.pal.bin</code> et <code>game.pal.asm</code> pour les palettes. Les problèmes vont dans le panneau Problems.</li>
+      <li><strong>L'utiliser dans le jeu.</strong> Incluez les exports et copiez-les dans le PPU pendant que le rendu est désactivé :
+<pre><code>        .include "gfx/game.pal.asm"      ; palettes : 32 octets
+        .include "gfx/title.screen.asm"  ; title: .incbin "title.nam"
+
+        lda $2002                ; réinitialise le verrou d'adresse du PPU
+        lda #$3F
+        sta $2006
+        lda #$00
+        sta $2006
+        ldx #0
+pal:    lda palettes,x
+        sta $2007
+        inx
+        cpx #32
+        bne pal
+
+        lda #$20                 ; table de noms 0 en $2000
+        sta $2006
+        lda #$00
+        sta $2006
+        lda #&lt;title
+        sta ptr
+        lda #&gt;title
+        sta ptr+1
+        ldx #4                   ; 4 pages = 1024 octets
+        ldy #0
+nam:    lda (ptr),y
+        sta $2007
+        iny
+        bne nam
+        inc ptr+1
+        dex
+        bne nam</code></pre>
+      Placez <code>tiles.chr</code> dans la CHR ROM de la cartouche (<code>.incbin "gfx/tiles.chr"</code> dans le segment CHR).</li>
+      <li><strong>Voir les modifications en direct.</strong> Lancez le jeu avec F5 (une session de débogage WinASM65), appuyez sur <strong>● Live</strong> dans l'éditeur de palettes, de tuiles ou d'écran : chaque modification est écrite dans la machine en cours d'exécution.</li>
+    </ol>
+    <p>Pour un niveau plus grand qu'un écran, créez une <a href="#map-or-screen">carte</a> plutôt qu'un écran ; pour le joueur et les ennemis, des <a href="#metasprites">métasprites</a> ; pour placer ennemis et objets sur un niveau, des <a href="#entities">entités</a>.</p>
+
+    <h2 id="concepts">Notions</h2>
+    <table>
+      <thead><tr><th>Terme</th><th>Signification</th></tr></thead>
+      <tbody>
+        <tr><td>Tuile</td><td>8×8 pixels (7×8 sur l'Apple II) de numéros de couleur, stockés dans un jeu de tuiles (<code>.chr</code>).</td></tr>
+        <tr><td>Palette</td><td>Quelques couleurs choisies dans la palette maîtresse de la machine. NES : 4 palettes d'arrière-plan et 4 palettes de sprites de 4 couleurs ; la couleur 0 est partagée par l'arrière-plan et transparente dans les sprites.</td></tr>
+        <tr><td>Bloc d'attributs</td><td>La zone qui partage une même palette sur l'arrière-plan. NES : 16×16 pixels (2×2 tuiles) ; C64 : une cellule de 8×8.</td></tr>
+        <tr><td>Écran</td><td>Un écran entier de tuiles et d'attributs (NES : 32×30 tuiles), exporté tel qu'il se trouve en mémoire vidéo.</td></tr>
+        <tr><td>Métatuile</td><td>Un bloc de 1×1, 2×2 ou 4×4 tuiles avec sa ou ses palettes, avec lequel on peint les cartes.</td></tr>
+        <tr><td>Carte</td><td>Une grille de numéros de métatuiles de taille quelconque, pour les niveaux qui défilent ou qui sont plus grands qu'un écran.</td></tr>
+        <tr><td>Métasprite</td><td>Plusieurs sprites matériels placés autour d'une origine, dessinés et déplacés comme un seul objet ; les animations listent des métasprites et des durées.</td></tr>
+        <tr><td>Entité</td><td>Un objet placé sur une carte ou un écran (un ennemi, une porte…), avec un type et des champs, exporté sous forme de table que le jeu lit au début du niveau.</td></tr>
+        <tr><td>Machine</td><td>Les règles graphiques d'un ordinateur ou d'une console (<code>nes</code>, <code>c64</code>, <code>apple2</code>, <code>apple2lores</code>), issues d'un fichier de description.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="map-or-screen">Carte ou écran ?</h2>
+    <table>
+      <thead><tr><th></th><th>Écran (<code>*.screen.json</code>)</th><th>Carte (<code>*.map.json</code>)</th></tr></thead>
+      <tbody>
+        <tr><td>Taille</td><td>exactement un écran</td><td>un nombre quelconque d'écrans, en largeur et en hauteur</td></tr>
+        <tr><td>Vous placez</td><td>chaque tuile, et une palette par bloc d'attributs</td><td>des blocs de tuiles (métatuiles) que vous construisez d'abord</td></tr>
+        <tr><td>Export</td><td>la table de noms telle que la mémoire vidéo la contient (<code>.nam</code>, ou <code>.rle</code> compressé) : copiez-la dans le PPU et elle s'affiche</td><td>des tables de blocs et une grille de numéros de blocs : votre jeu les décode dans la table de noms, une colonne ou une ligne à la fois lors du défilement</td></tr>
+        <tr><td>Taille en ROM (NES)</td><td>1024 octets par écran (moins avec RLE)</td><td>1×1 : 960 octets par écran · 2×2 : 240 · 4×4 : 64, plus les tables de blocs</td></tr>
+        <tr><td>Pour</td><td>écrans titres, menus, game over, une aire de jeu fixe</td><td>niveaux, arrière-plans défilants, tout ce qui se répète</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="why-blocks">Pourquoi des blocs, et de quelle taille</h3>
+    <p>Un niveau stocké tuile par tuile est volumineux : 960 octets pour chaque écran NES. Les niveaux répètent les mêmes formes (une brique, un tuyau, du ciel), si bien qu'une carte stocke des <em>blocs</em> de tuiles une seule fois, et le niveau sous la forme d'un octet par bloc. La taille des blocs est choisie à la création de la carte (<em>New Map…</em>) :</p>
+    <table>
+      <thead><tr><th>Taille</th><th>Un écran fait</th><th>Palettes</th><th>Adaptée à</th></tr></thead>
+      <tbody>
+        <tr><td><strong>2×2</strong> (par défaut)</td><td>16×15 blocs, 240 octets</td><td>une par bloc. Sur la NES, un bloc 2×2 correspond exactement à une zone d'attributs (16×16 px), si bien qu'un bloc ne peut jamais réclamer deux palettes.</td><td>la plupart des jeux</td></tr>
+        <tr><td><strong>4×4</strong></td><td>8×8 blocs, 64 octets (la dernière ligne n'est visible qu'à moitié : 30 lignes de tuiles font 7½ blocs)</td><td>une par quart de 2×2. Un bloc 4×4 correspond à un octet d'attributs NES, exporté empaqueté et prêt à être écrit dans la table d'attributs.</td><td>grands niveaux, peu de ROM ; formes plus grossières</td></tr>
+        <tr><td><strong>1×1</strong></td><td>32×30 cellules, 960 octets</td><td>une par tuile, mais la NES n'a toujours qu'une palette par 2×2 tuiles : un avertissement nomme chaque zone 2×2 dont les tuiles ne s'accordent pas.</td><td>dessin libre, petites cartes</td></tr>
+      </tbody>
+    </table>
+    <p>Une carte peut être découpée plus tard en blocs plus petits (<em>Blocks… › Split into 2×2 / 1×1</em> dans la barre d'outils de l'éditeur de cartes) : la carte reste exactement identique, les morceaux identiques deviennent un seul bloc, et la grille s'agrandit. Les blocs ne regrossissent jamais automatiquement.</p>
+    <p>Décoder une ligne d'une carte 2×2 dans la table de noms (étiquettes d'une carte nommée <code>play</code>, sans préfixe, de 16 blocs de large ; l'adresse PPU réglée sur la première tuile de la ligne) :</p>
+<pre><code>row = 3                              ; la ligne de la carte à dessiner
+        ldx #0
+top:    ldy play_map+row*PLAY_WIDTH,x    ; numéro de bloc
+        lda metatile_tl,y
+        sta $2007
+        lda metatile_tr,y
+        sta $2007
+        inx
+        cpx #PLAY_WIDTH
+        bne top
+        ldx #0                       ; la ligne de tuiles suivante : moitiés du bas
+bottom: ldy play_map+row*PLAY_WIDTH,x
+        lda metatile_bl,y
+        sta $2007
+        lda metatile_br,y
+        sta $2007
+        inx
+        cpx #PLAY_WIDTH
+        bne bottom</code></pre>
+    <p>La palette du bloc <code>y</code> est <code>metatile_pal,y</code> ; quatre blocs voisins partagent un octet d'attributs, que le jeu empaquette (bits 1-0 en haut à gauche, 3-2 en haut à droite, 5-4 en bas à gauche, 7-6 en bas à droite). Avec des blocs 4×4, <code>metatile_pal</code> contient déjà cet octet.</p>
+
+    <h2 id="assets">Ressources</h2>
+    <p>Une ressource est un fichier du projet, versionné avec le code. Les ressources JSON portent <code>"version": 1</code> et <code>"system": "nes"</code>, et nomment par chemin relatif les fichiers avec lesquels elles dessinent :</p>
+    <table>
+      <thead><tr><th>Fichier</th><th>Éditeur</th><th>Contenu</th></tr></thead>
+      <tbody>
+        <tr><td><code>*.chr</code></td><td>Tile Set</td><td>Les tuiles, dans l'encodage propre au système (NES : 16 octets par tuile, 2 plans de bits). Un fichier binaire, inclus tel quel.</td></tr>
+        <tr><td><code>*.pal.json</code></td><td>Palettes</td><td>4 palettes d'arrière-plan et 4 palettes de sprites de 4 couleurs de la palette maîtresse, avec leurs noms.</td></tr>
+        <tr><td><code>*.screen.json</code></td><td>Screen</td><td>Un écran de 32×30 tuiles et ses attributs (une palette par bloc de 16×16) ; compression <code>none</code> ou <code>rle</code>.</td></tr>
+        <tr><td><code>*.map.json</code></td><td>Map</td><td>Des métatuiles (blocs de 1×1, 2×2 ou 4×4 tuiles avec leurs palettes) et une carte faite de celles-ci, d'un nombre quelconque d'écrans en largeur et en hauteur.</td></tr>
+        <tr><td><code>*.msprite.json</code></td><td>Metasprites</td><td>Des groupes de sprites matériels autour d'une origine, et leurs animations.</td></tr>
+        <tr><td><code>*.entities.json</code></td><td>Entities</td><td>Des objets placés sur une carte ou un écran, leurs types et champs, et la disposition de la table sous laquelle ils sont exportés.</td></tr>
+      </tbody>
+    </table>
+    <p>Les ressources JSON restent du texte : chaque modification passe par l'annulation, l'état modifié, l'enregistrement et le diff de VS Code, et <em>Open as Text</em> affiche le JSON. Les éditeurs d'écran, de carte et de métasprites dessinent avec le jeu de tuiles et les palettes que nomme leur ressource ; une modification non enregistrée dans un éditeur de tuiles ouvert y apparaît immédiatement.</p>
+
+    <h2 id="editors">Les fonctionnalités, une par une</h2>
+    <p>Chaque fonctionnalité ci-dessous indique à quoi elle sert, comment l'utiliser dans l'éditeur, ce que contient l'export, et comment le jeu s'en sert. Les images sont celles du jeu d'exemple, <a href="example.html">Rock Patrol</a>, dont les graphismes sont ces ressources. Chaque touche et chaque bouton est aussi listé dans la <a href="graphics-reference.html">référence</a>.</p>
+
+    <h3 id="palettes">Palettes</h3>
+    <figure class="shot">
+      <a href="../img/designer-palettes.png"><img src="../img/designer-palettes.png" alt="L'éditeur de palettes sur game.pal.json : quatre palettes d'arrière-plan nommées text, sky, moon et unused, quatre palettes de sprites nommées ship, shot, rock et burst, chacune de quatre échantillons avec sa couleur hexadécimale ; une marque ≠ sur la couleur 0 des palettes qui diffèrent de la couleur de fond universelle ; la palette maîtresse NES de 64 couleurs à droite, avec $0D et les noirs répétés barrés"></a>
+      <figcaption>Les palettes de Rock Patrol : quatre pour l'arrière-plan, quatre pour les sprites.</figcaption>
+    </figure>
+    <p><strong>À quoi ça sert.</strong> La NES ne peut pas afficher n'importe quelle couleur n'importe où : l'arrière-plan utilise 4 palettes et les sprites 4 autres, chacune de 4 couleurs choisies parmi les 64 de la palette maîtresse. Les tuiles ne contiennent que des numéros de couleur 0–3 ; la palette décide de l'aspect de ces numéros.</p>
+    <p><strong>Dans l'éditeur.</strong> Cliquez sur une couleur d'une palette, puis sur une couleur de la palette maîtresse : elle s'y place et la couleur suivante est sélectionnée, si bien qu'une palette se remplit en quatre clics (les flèches déplacent aussi la sélection). Nommez chaque palette : le nom devient une constante.</p>
+    <ul>
+      <li><strong>La couleur 0 est spéciale.</strong> Le matériel affiche une seule couleur, la <em>couleur de fond universelle</em> (couleur 0 de la palette d'arrière-plan 0), partout où une palette d'arrière-plan utilise la couleur 0 ; dans les sprites, la couleur 0 est transparente. L'éditeur la dessine ainsi, marque d'un ≠ une couleur 0 qui diffère, et <em>Share colour 0</em> (partager la couleur 0) les rend toutes identiques.</li>
+      <li><strong>Les couleurs barrées</strong> répètent le noir, ou sont <code>$0D</code>, un noir que certains téléviseurs prennent pour un signal de synchronisation : évitez-les.</li>
+      <li>Sur le C64, le même éditeur affiche les registres de couleur (<code>$D021</code>…), sur l'Apple II les couleurs fixes.</li>
+    </ul>
+    <p><strong>Export.</strong> <code>game.pal.bin</code>, les 32 octets de la RAM de palettes, et <code>game.pal.asm</code> : <code>palettes:</code> une ligne de 4 octets par palette, et une constante par palette, <code>PAL_SKY = 1</code>, à écrire dans les attributs ou les attributs de sprite.</p>
+    <p><strong>Dans le jeu.</strong> Copiez les 32 octets en <code>$3F00</code> pendant que le rendu est désactivé ou pendant le blanc vertical (la boucle se trouve dans <a href="#start">Premiers pas</a>). Pour changer les palettes en cours de jeu, gardez-en une copie en RAM et copiez-la dans la NMI.</p>
+
+    <h3 id="cycles">Cycles de couleurs</h3>
+    <p><strong>À quoi ça sert.</strong> Animer sans redessiner une seule tuile : certaines couleurs d'une palette tournent, toutes les quelques images. De l'eau qui coule, des lumières qui clignotent, une cascade, un titre qui brille. Les tuiles gardent leurs numéros de couleur ; seules les couleurs derrière ces numéros bougent.</p>
+    <p><strong>Dans l'éditeur.</strong> Sélectionnez une palette et appuyez sur <em>+ Cycle</em>. Réglez la palette, la <em>première</em> et la <em>dernière</em> couleur qui tournent (en général 1 à 3 : la couleur 0 est le fond partagé), et <em>toutes les N images</em> (1–255, à 60 images par seconde). <em>▶ Play cycles</em> (jouer les cycles) les fait tourner dans les échantillons. À chaque pas, chaque couleur de la plage avance d'une place vers la <em>dernière</em>, et la dernière revient à la <em>première</em> : <code>A B C</code> → <code>C A B</code> → <code>B C A</code>.</p>
+    <p><strong>Export.</strong> Dans <code>game.pal.asm</code> :</p>
+<pre><code>palette_cycles:
+        .byte 5, 3, 8        ; position dans la RAM de palettes, nombre, images
+CYCLE_WATER = 0              ; la ligne de chaque cycle
+PALETTE_CYCLE_COUNT = 1</code></pre>
+    <p><code>offset</code> est l'emplacement de la première couleur dans la RAM de palettes (palette × 4 + première ; les palettes de sprites commencent à 16), <code>count</code> vaut dernière − première + 1.</p>
+    <p><strong>Dans le jeu.</strong> L'export ne fait que décrire les cycles ; c'est le jeu qui fait tourner les couleurs. Gardez les 32 octets de palettes en RAM (copiés en <code>$3F00</code> dans la NMI) et un compteur par cycle :</p>
+<pre><code>update_cycle:                ; une fois par image
+        dec cycle_timer
+        bne done
+        lda palette_cycles+2 ; images
+        sta cycle_timer
+        lda palette_cycles   ; position
+        clc
+        adc palette_cycles+1 ; + nombre
+        tax
+        dex                  ; X : la dernière couleur
+        lda pal_shadow,x
+        pha                  ; la conserver
+        ldy palette_cycles+1
+        dey                  ; nombre - 1 déplacements
+shift:  lda pal_shadow-1,x
+        sta pal_shadow,x     ; chaque couleur avance d'une place
+        dex
+        dey
+        bne shift
+        pla
+        sta pal_shadow,x     ; la dernière revient en premier
+done:   rts</code></pre>
+    <p>Pour plusieurs cycles, bouclez sur <code>PALETTE_CYCLE_COUNT</code> lignes de 3 octets. Une tuile n'est animée que si ses pixels utilisent des numéros de couleur de la plage et qu'elle est affichée dans cette palette. <em>● Live</em> écrit les palettes dans le jeu en cours d'exécution mais ne joue pas les cycles : c'est le code du jeu qui s'en charge.</p>
+
+    <h3 id="tiles">Jeu de tuiles</h3>
+    <figure class="shot">
+      <a href="../img/designer-tiles.png"><img src="../img/designer-tiles.png" alt="L'éditeur de jeu de tuiles sur tiles.chr : la planche de tuiles à gauche (le vaisseau, le tir, deux étoiles, le rocher et le rocher tourné, deux explosions, le cœur, la lune et la poussière, puis les chiffres et les lettres), les quatre tuiles du vaisseau sélectionnées comme un bloc 2x2 et dessinées en grand à droite en blanc et deux bleus, les couleurs de la palette de sprite ship de gfx/game.pal.json choisie dans la barre d'outils ; outils Pencil, Fill, Line, Rectangle, Picker, Copy, Paste, Flip H, Flip V, Rotate, Clear et Import PNG"></a>
+      <figcaption>Les quatre tuiles du vaisseau, éditées comme un seul bloc 2×2, affichées dans la palette de sprite du vaisseau.</figcaption>
+    </figure>
+    <p><strong>À quoi ça sert.</strong> Chaque image du jeu est faite de tuiles de 8×8 ; le jeu de tuiles (<code>.chr</code>) les contient dans le format propre à la machine (NES : 16 octets par tuile, 256 tuiles par table de motifs). Les arrière-plans comme les sprites y renvoient par numéro de tuile.</p>
+    <p><strong>Dans l'éditeur.</strong></p>
+    <ul>
+      <li>La planche à gauche montre toutes les tuiles ; cliquez sur l'une d'elles pour l'éditer à droite. <em>2×2</em> édite le bloc de quatre tuiles qu'elle commence, pour dessiner un objet de 16×16 par-dessus les bords des tuiles (le remplissage les franchit aussi).</li>
+      <li>Dessinez avec le crayon (<kbd>B</kbd> ; le bouton droit prélève une couleur), la gomme (<kbd>E</kbd>), le remplissage (<kbd>G</kbd>), la ligne (<kbd>L</kbd>), le rectangle (<kbd>R</kbd>, <kbd>Shift</kbd> pour plein), la pipette (<kbd>I</kbd>). Les couleurs se choisissent avec <kbd>1</kbd>–<kbd>4</kbd>.</li>
+      <li><strong>Select</strong> (<kbd>S</kbd>) encadre des pixels pour les déplacer : faites glisser, décalez avec les flèches, <kbd>Delete</kbd> efface, <kbd>Esc</kbd> relâche.</li>
+      <li>Sur des tuiles entières (une sélection dans la planche, <kbd>Shift</kbd>+clic ou glisser) : copier et coller (<kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd>), retourner (<kbd>H</kbd>, <kbd>V</kbd>), pivoter, effacer. <em>+16 tiles</em> ajoute une ligne.</li>
+      <li><strong>Palette d'affichage.</strong> Une tuile n'a pas de couleurs propres : choisissez un fichier de palettes et une palette dans la barre d'outils pour la voir comme le jeu l'affichera. La même tuile peut être un rocher rouge et un rocher gris.</li>
+    </ul>
+    <p><strong>Export.</strong> Rien : le <code>.chr</code> est déjà ce que lit la machine. Le jeu l'inclut tel quel, dans la CHR ROM : <code>.incbin "gfx/tiles.chr"</code> dans le segment CHR.</p>
+
+    <h3 id="screens">Écrans</h3>
+    <figure class="shot">
+      <a href="../img/designer-screen.png"><img src="../img/designer-screen.png" alt="L'éditeur d'écran sur title.screen.json : l'écran titre de Rock Patrol, ROCK PATROL, PRESS START, D-PAD MOVES A FIRES et MADE WITH WINASM65 parmi les étoiles, avec la grille d'attributs 16x16 ; à gauche le nom title, le préfixe scr_, le jeu de tuiles et les palettes, la compression none (.nam) et la planche de tuiles ; outils Paint, Rectangle, Pick et Attribute, les quatre palettes d'arrière-plan"></a>
+      <figcaption>L'écran titre de Rock Patrol, avec la grille d'attributs 16×16.</figcaption>
+    </figure>
+    <p><strong>À quoi ça sert.</strong> Un écran fixe exactement tel que la mémoire vidéo le contient : un titre, un menu, un écran de game over, une aire de jeu qui ne défile pas.</p>
+    <p><strong>Dans l'éditeur.</strong> Choisissez une tuile dans la planche et peignez (<kbd>P</kbd>), ou remplissez un rectangle (<kbd>R</kbd>) ; le bouton droit prélève la tuile sous la souris. Puis les couleurs : avec l'outil Attribute (<kbd>A</kbd>), choisissez une palette (<kbd>1</kbd>–<kbd>4</kbd>) et peignez-la sur des blocs de 16×16. Un bloc a une seule palette pour ses quatre tuiles — c'est la NES, pas l'éditeur — alors prévoyez le dessin sur cette grille (<em>Attributes</em> l'affiche). <em>Overscan</em> ombre les 8 lignes du haut et du bas que de nombreux téléviseurs masquent : n'y mettez pas de texte.</p>
+    <p><strong>Export.</strong> <code>title.nam</code>, les 960 tuiles et 64 octets d'attributs (1024 octets), ou avec <em>Compression: rle</em> un <code>title.rle</code> plus petit ; et <code>title.screen.asm</code>, qui définit <code>title:</code> (le <code>.incbin</code>) et <code>TITLE_SIZE</code>.</p>
+    <p><strong>Dans le jeu.</strong> Rendu désactivé, copiez les 1024 octets en <code>$2000</code> (boucle dans <a href="#start">Premiers pas</a>). Un écran RLE est une suite de paires <em>nombre, valeur</em>, terminée par un nombre 0 :</p>
+<pre><code>rle:    jsr next_byte        ; nombre
+        beq done             ; 0 : la fin
+        tax
+        jsr next_byte        ; valeur
+put:    sta $2007
+        dex
+        bne put
+        beq rle              ; toujours
+
+next_byte:                   ; A = l'octet en ptr, ptr + 1
+        ldy #0
+        lda (ptr),y
+        inc ptr
+        bne same
+        inc ptr+1
+same:   cmp #0               ; drapeaux de l'octet lu
+        rts
+done:</code></pre>
+    <p>Le pointeur avance d'un octet à la fois, si bien qu'une paire peut franchir une page.</p>
+
+    <h3 id="maps">Cartes et métatuiles</h3>
+    <figure class="shot">
+      <a href="../img/designer-map.png"><img src="../img/designer-map.png" alt="L'éditeur de cartes sur play.map.json : une carte de 16 par 30 métatuiles, deux écrans l'un au-dessus de l'autre avec une ligne orange entre eux, le ciel étoilé du jeu qui défile ; à gauche le nom play, le préfixe bg_, le jeu de 7 métatuiles avec la métatuile 0 vide sélectionnée, ses quatre coins et sa palette, et la planche de tuiles ; outils Paint, Rectangle, Fill, Pick, Resize, + Screen à droite, + Screen en bas"></a>
+      <figcaption>Le ciel de Rock Patrol : deux écrans de métatuiles 2×2, l'un au-dessus de l'autre, qui défilent en boucle.</figcaption>
+    </figure>
+    <p><strong>À quoi ça sert.</strong> Des niveaux plus grands qu'un écran, ou qui défilent. Le niveau est peint avec des blocs (métatuiles) construits une seule fois, et stocké à raison d'un octet par bloc : voir <a href="#map-or-screen">Carte ou écran ?</a> et <a href="#why-blocks">Pourquoi des blocs</a> pour les tailles 1×1, 2×2 et 4×4.</p>
+    <p><strong>Dans l'éditeur.</strong></p>
+    <ol>
+      <li><strong>Construisez les blocs</strong> à gauche : <em>Add</em> une métatuile, cliquez sur un coin du grand bloc, puis sur une tuile de la planche — le coin suivant est sélectionné, si bien qu'un bloc 2×2 se fait en quatre clics. Choisissez sa palette (avec des blocs 4×4, la palette du quart du coin sélectionné). Nommez-le si vous le souhaitez (<em>sky</em>, <em>brick</em>).</li>
+      <li><strong>Peignez le niveau</strong> : sélectionnez un bloc dans le jeu, puis Paint (<kbd>P</kbd>), Rectangle (<kbd>R</kbd>) ou Fill (<kbd>G</kbd>) sur la carte ; le bouton droit prélève le bloc d'une cellule.</li>
+      <li><strong>Agrandissez-le</strong> : <em>+ Screen →</em> et <em>+ Screen ↓</em> ajoutent un écran entier ; <em>Size</em> et <em>Resize</em> donnent n'importe quelle taille. Les lignes orange sont les bords d'écran.</li>
+      <li><em>Blocks… › Split</em> découpe chaque bloc en plus petits (4×4 → 2×2 → 1×1) sans changer l'image.</li>
+    </ol>
+    <p><strong>Export.</strong> <code>play.map.asm</code> : une table par position dans un bloc (<code>metatile_tl</code>, <code>_tr</code>, <code>_bl</code>, <code>_br</code> pour 2×2), indexée par le numéro de bloc ; <code>metatile_pal</code> ; <code>play_map</code>, une ligne de numéros de blocs par ligne de la carte ; <code>PLAY_WIDTH</code>, <code>PLAY_HEIGHT</code>, <code>METATILE_COUNT</code>.</p>
+    <p><strong>Dans le jeu.</strong> Décodez une ligne ou une colonne de blocs dans la table de noms lorsqu'elle entre dans le champ en défilant ; la routine pour une ligne se trouve dans <a href="#why-blocks">Pourquoi des blocs</a>. Les collisions se lisent souvent aussi depuis la carte : le numéro du bloc sous le joueur indique s'il est solide.</p>
+
+    <h3 id="metasprites">Métasprites</h3>
+    <figure class="shot">
+      <a href="../img/designer-metasprites.png"><img src="../img/designer-metasprites.png" alt="L'éditeur de métasprites sur objects.msprite.json : la liste de sept métasprites à gauche (ship, shot, rock, rock turned, burst, burst wide et heart) avec ship sélectionné, son préfixe spr_, le jeu de tuiles ../chr/tiles.chr et les palettes game.pal.json ; les quatre sprites du vaisseau au milieu avec la croix d'origine magenta ; statistiques : 4 tuiles, max 2 sur une ligne de balayage (limite 8), taille 17x17 px ; à droite la planche de tuiles et l'animation rock, deux images rock et rock turned de 12 images chacune, en boucle, avec Play et pelure d'oignon"></a>
+      <figcaption>Le vaisseau : quatre sprites matériels autour de l'origine (la croix magenta).</figcaption>
+    </figure>
+    <p><strong>À quoi ça sert.</strong> Un sprite matériel est une seule tuile de 8×8. Un personnage en compte plusieurs qui se déplacent ensemble : un métasprite est ce groupe, chaque tuile étant placée par rapport à une <em>origine</em> (le point que le jeu déplace : les pieds, le centre).</p>
+    <p><strong>Dans l'éditeur.</strong> Choisissez une tuile dans la planche et cliquez sur le dessin pour la placer (<em>Snap</em> 8 px l'aligne sur la grille) ; faites glisser pour déplacer, les flèches pour décaler, clic droit pour supprimer. <kbd>H</kbd>/<kbd>V</kbd> retournent une tuile, <kbd>B</kbd> la place derrière l'arrière-plan, <kbd>1</kbd>–<kbd>4</kbd> choisissent sa palette de sprite. Faites glisser la croix pour déplacer l'origine. <em>Edit tile</em> (ou un double-clic) ouvre le jeu de tuiles sur cette tuile. Sous le dessin, le maximum de sprites sur une même ligne de pixels : la NES en affiche 8, au-delà ils clignotent ou disparaissent, et l'éditeur vous avertit.</p>
+    <p><strong>Export.</strong> <code>objects.msprite.asm</code> : pour chaque métasprite une liste <code>.byte dy, tile, attributes, dx</code> (décalages depuis l'origine, dans l'ordre de la table des sprites) terminée par <code>$80</code> ; <code>metasprites_lo</code>/<code>_hi</code>, l'adresse de chacun ; <code>MS_SHIP</code>, son numéro.</p>
+    <p><strong>Dans le jeu.</strong> Ajoutez l'origine à chaque décalage et copiez dans la table des sprites (<code>$0200</code>, envoyée par DMA OAM dans la NMI) :</p>
+<pre><code>draw_ms:                     ; A = numéro du métasprite, ms_x/ms_y = origine, X = index OAM
+        tay
+        lda metasprites_lo,y
+        sta ptr
+        lda metasprites_hi,y
+        sta ptr+1
+        ldy #0
+next:   lda (ptr),y          ; dy
+        cmp #$80
+        beq done             ; fin de la liste
+        clc
+        adc ms_y
+        sta $0200,x          ; Y
+        iny
+        lda (ptr),y
+        sta $0201,x          ; tuile
+        iny
+        lda (ptr),y
+        sta $0202,x          ; attributs : palette, derrière, retournements
+        iny
+        lda (ptr),y          ; dx
+        clc
+        adc ms_x
+        sta $0203,x          ; X
+        iny
+        inx
+        inx
+        inx
+        inx
+        bne next
+done:   rts</code></pre>
+
+    <h3 id="animations">Animations</h3>
+    <p><strong>À quoi ça sert.</strong> Marcher, exploser, clignoter : une animation affiche des métasprites l'un après l'autre, chacun pendant un certain nombre d'images.</p>
+    <p><strong>Dans l'éditeur.</strong> Dans le volet de droite, <em>New</em> crée une animation à partir du métasprite sélectionné ; <em>+ Frame</em> ajoute une image. Chaque image nomme un métasprite et une durée en 1/60 s. Une image peut aussi le <em>déplacer</em> (dx, dy), le <em>refléter</em> par rapport à l'origine (↔ ↕ : un personnage qui marche vers la gauche est la marche vers la droite en miroir, sans nouvelles tuiles) ou l'afficher dans une autre palette (un flash de dégât). <em>Loop</em> recommence après la dernière image. <em>▶ Play</em> (<kbd>Space</kbd>) prévisualise à 60 images par seconde ; <em>Onion skin</em> (pelure d'oignon) affiche l'image précédente en transparence.</p>
+    <p><strong>Export.</strong> <code>walk_anim:</code> des lignes <code>.byte metasprite, duration</code>, terminées par <code>.byte $FF, loop</code> (1 : recommencer, 0 : rester sur la dernière). Lorsque des images déplacent, reflètent ou recolorent, il y a aussi <code>walk_anim_fx:</code> des lignes <code>.byte dx, dy, flags</code> (bit 7 retournement V, bit 6 retournement H, bit 4 à 1 lorsque les bits 0–1 donnent la palette).</p>
+    <p><strong>Dans le jeu.</strong> Gardez un index d'image et un compteur par objet ; quand le compteur arrive à zéro, passez à la ligne suivante ; sur <code>$FF</code>, revenez à la ligne 0 si <code>loop</code> vaut 1. Dessinez le métasprite de la ligne avec la routine ci-dessus ; avec <code>_fx</code>, ajoutez dx/dy à l'origine et, pour les retournements, prenez l'opposé de dx (ou dy) et inversez les bits de retournement de l'attribut.</p>
+
+    <h3 id="hitbox">Hitboxes</h3>
+    <p><strong>À quoi ça sert.</strong> Les collisions : un rectangle (hitbox, boîte de collision), généralement plus petit que le dessin, que le jeu teste contre d'autres.</p>
+    <p><strong>Dans l'éditeur.</strong> Cochez <em>Hitbox</em> sur un métasprite ; elle démarre autour de ses tuiles. Réglez x, y (depuis l'origine), w, h ; elle s'affiche en vert et en pointillés.</p>
+    <p><strong>Export.</strong> <code>ship_hitbox: .byte x, y, width, height</code> (x et y signés, depuis l'origine).</p>
+    <p><strong>Dans le jeu.</strong> Deux boîtes se touchent lorsque chacune commence avant que l'autre ne finisse, sur les deux axes :</p>
+<pre><code>; a : gauche a_x, largeur a_w ; b : gauche b_x, largeur b_w (positions = origine + x de la hitbox)
+        lda a_x
+        clc
+        adc a_w              ; bord droit de a
+        cmp b_x
+        bcc miss             ; a finit avant que b ne commence
+        lda b_x
+        clc
+        adc b_w
+        cmp a_x
+        bcc miss             ; b finit avant que a ne commence
+        ; idem sur y, puis : touché
+miss:</code></pre>
+
+    <h3 id="entities">Entités</h3>
+    <p><strong>À quoi ça sert.</strong> Placer les ennemis, les objets, les portes, le point de départ du joueur sur un niveau, et les obtenir sous forme de table que le jeu lit au début du niveau. L'éditeur dessine la carte ou l'écran en dessous, et chaque entité sous la forme du métasprite de son type.</p>
+    <p><strong>Dans l'éditeur.</strong></p>
+    <ol>
+      <li>Dans le panneau latéral, choisissez le <em>Background</em> (une carte ou un écran) et les <em>Sprites</em> (un fichier de métasprites).</li>
+      <li><strong>Types</strong> : <em>Add</em> un type par sorte d'objet, avec un nom, un id (un nombre, ou un symbole de votre code comme <code>ENEMY_BAT</code>) et le métasprite sous lequel il est dessiné.</li>
+      <li><strong>Fields</strong> (champs, optionnels) : des valeurs que porte chaque entité, comme une direction ou une vitesse : un nom, une largeur en bits, des valeurs nommées (<code>left, right</code>) et une valeur par défaut. Un type peut donner ses propres valeurs par défaut.</li>
+      <li><strong>Placer</strong> : choisissez un type dans la barre d'outils, cliquez sur la carte (<kbd>P</kbd>). Select (<kbd>S</kbd>) pour faire glisser ; les flèches déplacent d'un pas de grille ; <kbd>Ctrl</kbd>+<kbd>D</kbd> duplique, <kbd>Del</kbd> supprime. Les champs d'une entité sélectionnée s'éditent dans le panneau.</li>
+      <li>Les réglages d'<strong>Export</strong> décident de la forme de la table, et sa taille en octets s'affiche au fil de vos changements : les colonnes (<code>type, x, y</code> et les champs) et leurs bits, des positions alignées sur une grille (un x stocké en unités de 8 px prend moins de bits), un compte au début ou un octet de fin, un tri par x pour un jeu qui défile vers la droite, des positions sous forme d'écart depuis la précédente, une liste par écran, des modèles partagés, et une table de pointeurs sur tous les niveaux du dossier.</li>
+    </ol>
+    <p><strong>Export.</strong> <code>level1.entities.asm</code> : la table (<code>level1_entities</code>), et des constantes : <code>TYPE_BAT</code>, les valeurs des champs, la taille d'une entrée et, par colonne, <code>_BYTE</code>, <code>_SHIFT</code> et <code>_MASK</code>, pour que le code de lecture suive la disposition même quand vous la changez.</p>
+    <p><strong>Dans le jeu.</strong> Avec la disposition par défaut (un octet chacun pour type, x, y) et un octet de fin <code>$FF</code> :</p>
+<pre><code>        ldy #0
+spawn:  lda level1_entities,y   ; type
+        cmp #$FF
+        beq done
+        sta new_type
+        lda level1_entities+1,y ; x
+        sta new_x
+        lda level1_entities+2,y ; y
+        sta new_y
+        jsr create_object       ; votre code
+        iny
+        iny
+        iny
+        bne spawn
+done:</code></pre>
+
+    <h2 id="export">Export et construction</h2>
+    <p>Une ressource est exportée à son enregistrement (réglage <code>winasm65Graphics.exportOnSave</code>), avec <em>Export Asset</em>, ou <em>Export All Assets in Folder</em> ; sans VS Code, <code>WinASM65.Designer export gfx</code> fait de même. Les fichiers sont écrits à côté de la ressource et inclus par le jeu comme n'importe quel source ; les problèmes vont dans le panneau Problems, sur la ligne de la valeur en cause. Les étiquettes sont formées du <code>prefix</code> de la ressource suivi du nom en snake case minuscule, les constantes sont en majuscules.</p>
+    <table>
+      <thead><tr><th>Ressource</th><th>Écrit</th><th>Définit</th></tr></thead>
+      <tbody>
+        <tr><td><code>game.pal.json</code></td><td><code>game.pal.bin</code> (32 octets de RAM de palettes), <code>game.pal.asm</code></td><td><code>palettes:</code> 8 lignes de 4 octets ; <code>PAL_&lt;NAME&gt;</code>, l'index de chaque palette</td></tr>
+        <tr><td><code>title.screen.json</code></td><td><code>title.nam</code> (960 tuiles, 64 attributs) ou <code>title.rle</code>, <code>title.screen.asm</code></td><td><code>title:</code> <code>.incbin "title.nam"</code> ; <code>TITLE_SIZE</code></td></tr>
+        <tr><td><code>play.map.json</code></td><td><code>play.map.asm</code></td><td>une table par tuile d'un bloc : <code>metatile_tl/tr/bl/br</code> (2×2), <code>metatile_tile</code> (1×1) ou <code>metatile_t0</code>…<code>t15</code> (4×4, ligne par ligne) ; <code>metatile_pal</code> (4×4 : octets d'attributs empaquetés) ; <code>play_map</code> (une ligne par ligne de la carte) ; <code>PLAY_WIDTH</code>, <code>PLAY_HEIGHT</code>, <code>METATILE_COUNT</code>, et <code>METATILE_SIZE</code> lorsque le fichier définit une taille</td></tr>
+        <tr><td><code>level1.entities.json</code></td><td><code>level1.entities.asm</code> (et <code>table.ptr.asm</code> avec une table de pointeurs)</td><td><code>level1_entities</code> (ou le nom de la table), listes par écran <code>_s0</code>… avec <code>_lo</code>/<code>_hi</code>, <code>_templates</code> ; <code>TYPE_&lt;NAME&gt;</code>, valeurs des champs, <code>_COUNT</code>, <code>_ENTRY_SIZE</code>, colonnes <code>_BYTE/_SHIFT/_MASK</code></td></tr>
+        <tr><td><code>objects.msprite.json</code></td><td><code>objects.msprite.asm</code></td><td>pour chaque métasprite <code>name:</code> des lignes <code>.byte dy, tile, attributes, dx</code> terminées par <code>$80</code> ; <code>metasprites_lo</code>/<code>_hi</code> ; <code>MS_&lt;NAME&gt;</code> ; pour chaque animation <code>name_anim:</code> des lignes <code>.byte metasprite, duration</code> terminées par <code>.byte $FF, loop</code></td></tr>
+      </tbody>
+    </table>
+    <p>Dans Rock Patrol, avec les préfixes <code>spr_</code>, <code>scr_</code> et <code>bg_</code>, le jeu dessine le vaisseau ainsi :</p>
+    <pre><code>        .include "../gfx/objects.msprite.asm"   ; game.asm (data.asm inclut game.pal.asm)
+        ...
+        lda ship_x
+        sta ms_x
+        lda ship_y
+        sta ms_y
+        lda #SPR_MS_SHIP            ; le numéro du métasprite
+        jsr draw_sprite             ; via spr_metasprites_lo/hi</code></pre>
+    <p>Les exports sont versionnés, si bien que le jeu se construit avec l'assembleur seul, et un test vérifie qu'ils correspondent à ce que donne aujourd'hui un export des ressources : une ressource modifiée sans être exportée produirait un jeu qui ne correspond pas à ses sources.</p>
+
+    <h2 id="hover">Images au survol</h2>
+    <figure class="shot">
+      <a href="../img/designer-hover.png"><img src="../img/designer-hover.png" alt="Survol de SPR_MS_SHIP, ligne 915 de game.asm : la carte de l'assembleur (SPR_MS_SHIP = $00, les 2 cycles de l'instruction et les octets A9 00 en $C631), puis celle du designer : métasprite ship de objects.msprite.json, généré dans objects.msprite.asm, 16x16 px affiché x8, origine en magenta, et le vaisseau dessiné dans ses couleurs"></a>
+      <figcaption>Dans le code, une étiquette ou une constante exportée par une ressource affiche l'image dont elle provient, sous la carte du serveur de langage : un métasprite (son origine en magenta), la première image d'une animation, les palettes, un écran ou une carte. Un <code>.incbin</code> d'un jeu de tuiles, d'un écran ou de palettes, ou un <code>.include</code> d'un source exporté, affiche aussi sa ressource.</figcaption>
+    </figure>
+
+    <h2 id="live">Aperçu en direct</h2>
+    <p>Pendant qu'une session de débogage WinASM65 tourne, le bouton <strong>● Live</strong> des éditeurs de tuiles, de palettes et d'écran écrit chaque modification dans la machine en cours d'exécution, via la requête <code>winasm65.memory.write</code> du débogueur et les espaces mémoire du <a href="bridges.html">pont</a> : les tuiles dans <code>CHR</code>, les palettes dans <code>PAL</code>, un écran dans la première table de noms de <code>PPU</code>. L'activer écrit toute la ressource une fois, puis seulement les octets qui changent. Le jeu peut les écraser (un écran redessiné, des palettes rechargées) ; les métasprites et les cartes n'ont pas d'aperçu en direct, puisque le jeu les construit à partir de ses propres tables à chaque image.</p>
+    <div class="grid-2">
+      <figure class="shot">
+        <a href="../img/designer-live.png"><img src="../img/designer-live.png" alt="L'éditeur de palettes pendant une session de débogage, la barre d'outils de débogage au-dessus et ● Live enfoncé : la couleur 0 de la palette d'arrière-plan 0 vaut maintenant $02, bleu foncé"></a>
+        <figcaption>Live activé, le fond (couleur 0 de la palette d'arrière-plan 0) passé de <code>$0F</code> à <code>$02</code>…</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="../img/designer-live-mesen2.png"><img src="../img/designer-live-mesen2.png" alt="Mesen2 exécutant l'écran titre de Rock Patrol avec un ciel bleu foncé au lieu de noir"></a>
+        <figcaption>…et le jeu dans Mesen2 immédiatement, sans reconstruction.</figcaption>
+      </figure>
+    </div>
+    <p>Un émulateur dont le pont ne peut pas écrire dans un espace (celui de MesenCE, contrat 1) est signalé par l'éditeur lorsque Live est activé.</p>
+
+    <h2 id="import">Import PNG</h2>
+    <p><em>WinASM65 Graphics: Import PNG…</em> (palette de commandes, menu de l'Explorateur sur un <code>.png</code>, ou bouton des éditeurs de tuiles et d'écran) transforme une image en ressources, dans les limites du système :</p>
+    <ul>
+      <li><strong>Arrière-plan</strong> : des tuiles, des palettes et un écran, à partir d'une image d'au plus 256×240 pixels. La couleur la plus fréquente devient la couleur 0 partagée, chaque bloc de 16×16 garde ses trois autres couleurs les plus fréquentes, et les blocs sont regroupés en quatre palettes.</li>
+      <li><strong>Sprites</strong> : des tuiles, des palettes et un fichier de métasprites. La couleur 0 est transparente, chaque tuile reçoit une palette, et les copies retournées d'une tuile sont réutilisées.</li>
+    </ul>
+    <p>Les tuiles vont dans un nouveau jeu de tuiles ou sont ajoutées à un jeu existant, en réutilisant les tuiles déjà présentes. Ce qui a dû être fusionné (couleurs, blocs qui ne tenaient dans aucune palette) est signalé.</p>
+
+    <h2 id="systems">Machines</h2>
+    <p>Chaque machine est un fichier de description, <code>&lt;id&gt;.gfxsys.json</code>, lu par un moteur générique unique : aucun code par machine. Intégrées : <code>nes</code>, <code>c64</code> (avec les variantes <code>c64:multicolor</code>, <code>c64:sprite</code>, <code>c64:sprite-mc</code>), <code>apple2</code> (haute résolution) et <code>apple2lores</code>. Une nouvelle ressource demande sa machine ; la machine d'un jeu de tuiles se règle avec <em>Set Tile Set Machine</em>.</p>
+
+    <h3 id="add-machine">Ajouter une machine</h3>
+    <p>Placez un fichier <code>.gfxsys.json</code> dans le dossier <code>.winasm65/systems</code> de l'espace de travail, ou dans un dossier listé dans <code>winasm65Graphics.systemPaths</code> (la ligne de commande prend <code>--systems &lt;folder&gt;</code>). Un fichier portant l'id d'une machine intégrée la remplace. VS Code complète et vérifie le fichier à partir de son schéma ; un fichier invalide est signalé et les autres machines se chargent quand même. Copier un fichier intégré (dans <code>WinASM65.Graphics/Systems/Builtin</code>) est le moyen le plus rapide de commencer.</p>
+    <table>
+      <thead><tr><th>Partie</th><th>Décrit</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code>, <code>aliases</code>, <code>displayName</code></td><td>Le nom qu'utilisent les ressources, d'autres noms acceptés, le nom affiché.</td></tr>
+        <tr><td><code>masterPalette</code>, <code>avoidColors</code></td><td>Chaque couleur de la machine sous la forme <code>#RRGGBB</code> ; les couleurs que les sélecteurs masquent.</td></tr>
+        <tr><td><code>tile</code></td><td>Taille, <code>maxTiles</code> et <code>modes</code>. Un mode a un <code>bpp</code> et un <code>layout</code> : <code>packed</code> (C64), <code>planar-sequential</code> (NES), <code>planar-interleaved</code> (Game Boy, SNES), <code>planar-row</code> (Master System), <code>apple2-hires</code>, <code>apple2-lores</code>. Il peut définir ses propres <code>width</code>, <code>height</code>, <code>bytes</code> (remplissage), <code>pixelAspect</code> (pixels larges), et <code>colorSources</code> : pour chaque index de couleur, <code>transparent</code>, <code>cell</code> (la couleur de la cellule ou du sprite), <code>register:N</code> (l'entrée N du fichier de palettes) ou <code>master:N</code> (une couleur fixe). <code>cellModeBit</code> et <code>otherwise</code> font passer une cellule dans un autre mode (cellules hires du C64 sur un écran multicolore). Les modes après le premier deviennent des variantes <code>id:mode</code>.</td></tr>
+        <tr><td><code>colors</code></td><td>Le <code>model</code> : <code>palettes</code> (NES : des <code>groups</code> de palettes avec leur adresse), <code>cells</code> (C64 : une couleur par cellule sur <code>cellColorBits</code>, les registres partagés en tant que groupes), <code>artifact</code> (Apple II haute résolution : <code>artifactColors</code> par groupe et parité de colonne, <code>artifactWhite</code>, <code>artifactBlack</code>) ou <code>fixed</code> (les pixels sont des couleurs maîtresses).</td></tr>
+        <tr><td><code>screen</code></td><td><code>tiles</code> : une table de noms de <code>width</code>×<code>height</code> cellules puis les attributs, empaquetés selon <code>attributePacking</code>. <code>bitmap</code> : les octets des tuiles disposés selon <code>rowOffset</code>, une liste de chiffres <code>[count, step]</code> (Apple II haute résolution : <code>[[8,1024],[8,128],[3,40]]</code>), complétés jusqu'à <code>size</code>.</td></tr>
+        <tr><td><code>sprites</code></td><td><code>tiles</code> (NES, avec <code>attributeBits</code> pour la palette, la priorité et les retournements), <code>bitmap</code> (C64, <code>width</code>×<code>height</code> en <code>bytes</code>) ou <code>software</code> (Apple II : des formes exportées pré-décalées avec masques par <em>Export Pre-shifted Shapes</em>).</td></tr>
+      </tbody>
+    </table>
+    <p>Exports par machine : NES <code>.chr</code>, <code>.pal</code>, <code>.nam</code> ; C64 caractères, sprites (64 octets chacun) et écran plus RAM couleur ; Apple II pages haute résolution (<code>.hgr</code>, 8 Ko) et basse résolution (<code>.gr</code>, 1 Ko). En basse résolution, l'éditeur de tuiles peint des blocs entiers (7×4 pixels). Pas encore décrits : la double haute résolution et la double basse résolution de l'Apple IIe (80 colonnes, mémoire auxiliaire), et le mode couleur étendu et le FLI du C64. Une machine qu'une description ne peut pas exprimer (HAM de l'Amiga, playfield de l'Atari 2600) nécessite toujours un <code>IGraphicsSystem</code> écrit en C#.</p>
+
+    <h2 id="settings">Réglages et commandes</h2>
+    <table>
+      <thead><tr><th>Réglage</th><th>Défaut</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><code>winasm65Graphics.designerPath</code></td><td><em>vide</em></td><td>L'exécutable WinASM65.Designer (ou une <code>.dll</code>, lancée avec <code>dotnet</code>) ; vide : la copie livrée avec l'extension.</td></tr>
+        <tr><td><code>winasm65Graphics.exportOnSave</code></td><td><code>true</code></td><td>Exporter une ressource lorsqu'elle est enregistrée, et signaler ses problèmes.</td></tr>
+        <tr><td><code>winasm65Graphics.masterPaletteFile</code></td><td><code>""</code></td><td>Un fichier de palette d'émulateur (<code>.pal</code>, 64 triplets RGB), absolu ou relatif au dossier de l'espace de travail, dont les éditeurs affichent les couleurs à la place des couleurs NES intégrées. Les ressources conservent les numéros de couleur ; les images au survol conservent les couleurs intégrées.</td></tr>
+        <tr><td><code>winasm65Graphics.systemPaths</code></td><td><code>[]</code></td><td>Dossiers de machines <code>.gfxsys.json</code> supplémentaires, en plus du <code>.winasm65/systems</code> de l'espace de travail.</td></tr>
+        <tr><td><code>winasm65Graphics.defaultSystem</code></td><td><code>nes</code></td><td>La machine d'un jeu de tuiles qui ne l'indique pas.</td></tr>
+        <tr><td><code>winasm65Graphics.hoverPictures</code></td><td><code>true</code></td><td>Des images au survol des étiquettes exportées et des lignes <code>.incbin</code>/<code>.include</code>.</td></tr>
+      </tbody>
+    </table>
+    <p>Commandes, sous <em>WinASM65 Graphics</em> : <em>New Palette…</em>, <em>New Tile Set…</em>, <em>New Screen…</em>, <em>New Map…</em>, <em>New Metasprites…</em>, <em>New Entities…</em> (aussi dans le menu de l'Explorateur sur un dossier), <em>Export Asset</em>, <em>Export All Assets in Folder</em>, <em>Import PNG…</em>, <em>Set Tile Set Machine</em>, <em>Export Pre-shifted Shapes</em>. Ce que chacune demande et fait, et chaque touche de chaque éditeur : <a href="graphics-reference.html">Référence du designer</a>.</p>
+
+    <h2 id="faq">Problèmes courants</h2>
+    <dl>
+      <dt>Pourquoi les blocs de carte font-ils 2×2 ?</dt><dd>Parce que la NES donne une palette à chaque zone de 16×16 pixels : un bloc 2×2 n'en a jamais besoin de deux. Choisissez 4×4 ou 1×1 à la création de la carte si vous préférez ; voir <a href="#why-blocks">Pourquoi des blocs</a>.</dd>
+      <dt>Ma palette ne s'applique pas à une seule tuile de l'écran.</dt><dd>La NES a une palette par bloc de 16×16, pas par tuile : l'outil Attribute peint des blocs entiers. Dessinez de sorte que les tuiles partageant un bloc utilisent la même palette.</dd>
+      <dt>La couleur 0 de ma palette affiche une autre couleur.</dt><dd>Le matériel affiche la couleur de fond universelle (couleur 0 de la palette d'arrière-plan 0) pour la couleur 0 de chaque palette ; un ≠ signale celles qui diffèrent. <em>Share colour 0</em> les met d'accord.</dd>
+      <dt>L'écran ou la carte s'affiche en gris.</dt><dd>Aucun fichier de palettes n'est nommé, ou le fichier est manquant : choisissez-en un dans le champ <em>Palettes</em>.</dd>
+      <dt>Import PNG indique que des couleurs ont été fusionnées.</dt><dd>Chaque bloc de 16×16 ne peut contenir que trois couleurs en plus du fond, et quatre palettes en tout : réduisez les couleurs de l'image, ou acceptez les plus proches qu'il a choisies (listées dans la sortie).</dd>
+      <dt>Trop de sprites sur une ligne.</dt><dd>La NES affiche 8 sprites par ligne de balayage ; l'éditeur de métasprites les compte sous le dessin et avertit au-delà de la limite.</dd>
+      <dt>Une modification n'apparaît pas dans le jeu.</dt><dd>Les exports sont écrits à l'enregistrement : enregistrez, puis reconstruisez. Avec ● Live pendant une session de débogage, les palettes, tuiles et écrans changent immédiatement ; les cartes, métasprites et entités sont lus par le jeu depuis ses tables, ils nécessitent donc une reconstruction.</dd>
+      <dt>Une carte 1×1 avertit de palettes mélangées.</dt><dd>Deux tuiles d'une même zone 2×2 ont des palettes différentes ; la NES n'en afficherait qu'une. Donnez-leur la même palette.</dd>
+    </dl>
+  </main>
+
+  <aside class="toc" aria-label="Sur cette page"></aside>
+</div>
+</body>
+</html>

@@ -93,6 +93,7 @@ body {
   border: 1px solid var(--border); border-radius: 8px;
   padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer;
 }
+.topbar .lang-toggle { margin-right: 10px; font-size: 13px; color: var(--accent); text-decoration: none; }
 .topbar .menu-toggle { display: none; }
 
 /* Three columns: the site, the page, the page's sections. */

@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prise en main</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Vue d'ensemble</p>
+    <header class="page">
+      <h1>Prise en main</h1>
+      <p class="lede">Construire la solution, apprendre la ligne de commande, assembler un premier programme et un premier projet de plusieurs fichiers, et savoir à quoi sert chaque fichier qui apparaît à côté de vos sources.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Fichiers source</h4>
+      <ul>
+        <li><a href="../../../README.md"><code>README.md</code></a></li>
+        <li><a href="../../../WinASM65/src/Program.cs"><code>Program.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/CommandLineApplication.cs"><code>CommandLineApplication.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Core/SideFiles.cs"><code>Core/SideFiles.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Output/ListingService.cs"><code>Output/ListingService.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Cpu/CpuFactory.cs"><code>Cpu/CpuFactory.cs</code></a></li>
+        <li><a href="../../../WinASM65/WinASM65.csproj"><code>WinASM65.csproj</code></a></li>
+      </ul>
+    </aside>
+
+    <h2 id="build">Construire la solution</h2>
+    <p>WinASM65 est une solution .NET 8. Il vous faut le <a href="https://dotnet.microsoft.com/download/dotnet/8.0">SDK .NET 8</a> ; rien d'autre n'est nécessaire pour construire l'assembleur. Depuis la racine du dépôt :</p>
+<pre><code>dotnet build WinASM65.sln          # compile every project
+dotnet test  WinASM65.sln          # run the test suites
+dotnet run --project WinASM65 -- -h   # run the assembler without installing it</code></pre>
+    <p>L'assembleur est produit dans <code>WinASM65/bin/Debug/net8.0/WinASM65.exe</code>. Pour un exécutable unique qui tourne sur une machine sans .NET installé :</p>
+<pre><code>dotnet publish WinASM65 -c Release -r win-x64 --self-contained true -o build/</code></pre>
+    <p>Le fichier de projet fixe la version (<code>1.2.0</code> au moment de la rédaction), que le programme affiche sur la première ligne de son aide. Sa seule dépendance de paquet est Newtonsoft.Json, utilisé pour lire <code>config.json</code> et pour écrire les fichiers annexes de symboles.</p>
+
+    <div class="callout">
+      <p>Les exemples ci-dessous appellent le programme <code>WinASM65</code>. Ajoutez le dossier de sortie de la construction à votre <code>PATH</code>, ou remplacez le nom par le chemin complet de <code>WinASM65.exe</code>, ou par <code>dotnet run --project WinASM65 --</code>.</p>
+    </div>
+
+    <h2 id="cli">La ligne de commande</h2>
+    <p>Lancé sans argument, ou avec <code>-h</code> / <code>-help</code>, le programme affiche son mode d'emploi :</p>
+    <figure class="shot">
+      <a href="../img/cli-help.png"><img src="../img/cli-help.png" alt="Sortie de WinASM65 -h : la version, la ligne d'usage, les options -t, -cpu et -format et les quatre verbes link, archive, geos et view"></a>
+      <figcaption><code>WinASM65 -h</code> : la version, la ligne d'usage, les options de cible et les verbes des modules.</figcaption>
+    </figure>
+
+    <h3>Comment une ligne de commande est lue</h3>
+    <p><code>Program.Main</code> construit un <code>CommandLineApplication</code> à partir de ses collaborateurs (une fabrique d'assembleur, le lecteur de configuration JSON, le <code>BinaryCombiner</code>, la console et l'<code>ExecutablePublisher</code>) et appelle <code>Run(args)</code>. <code>Run</code> examine d'abord le premier argument : si c'est un verbe, le reste de la ligne va à ce verbe et rien d'autre n'est analysé. Sinon, les options sont lues en une passe et le chemin d'assemblage s'exécute.</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 360" role="img" aria-label="CommandLineApplication.Run : un verbe en premier argument va à RunLink, RunArchive, RunView, RunGeos ou RunBasic ; sinon les options sont analysées, la cible est résolue, puis un fichier unique et/ou un projet est assemblé et le résultat publié">
+        <defs>
+          <marker id="gs-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <rect class="box-a" x="20" y="150" width="150" height="60" rx="8"/>
+        <text x="95" y="176" text-anchor="middle" font-weight="600">Run(args)</text>
+        <text x="95" y="196" text-anchor="middle" class="muted" font-size="12">premier argument ?</text>
+
+        <rect class="box-d" x="240" y="20" width="200" height="110" rx="8"/>
+        <text x="340" y="44" text-anchor="middle" font-weight="600">Verbes</text>
+        <text x="340" y="66" text-anchor="middle" font-size="13">link → RunLink</text>
+        <text x="340" y="84" text-anchor="middle" font-size="13">archive → RunArchive</text>
+        <text x="340" y="102" text-anchor="middle" font-size="13">view → RunView · geos → RunGeos</text>
+        <text x="340" y="120" text-anchor="middle" font-size="13">basic → RunBasic</text>
+
+        <rect class="box-a" x="240" y="200" width="200" height="60" rx="8"/>
+        <text x="340" y="226" text-anchor="middle" font-weight="600">Analyse des options</text>
+        <text x="340" y="246" text-anchor="middle" class="muted" font-size="12">-f -o -l -t -cpu -format -c</text>
+
+        <rect class="box-b" x="480" y="200" width="190" height="60" rx="8"/>
+        <text x="575" y="226" text-anchor="middle" font-weight="600">TargetResolver</text>
+        <text x="575" y="246" text-anchor="middle" class="muted" font-size="12">+ CpuFactory, MemoryMap</text>
+
+        <rect class="box-c" x="710" y="150" width="170" height="60" rx="8"/>
+        <text x="795" y="176" text-anchor="middle" font-weight="600">-f : une source</text>
+        <text x="795" y="196" text-anchor="middle" class="muted" font-size="12">assembler, publier</text>
+
+        <rect class="box-c" x="710" y="250" width="170" height="80" rx="8"/>
+        <text x="795" y="274" text-anchor="middle" font-weight="600">-c : un projet</text>
+        <text x="795" y="294" text-anchor="middle" class="muted" font-size="12">Input → orchestrateur</text>
+        <text x="795" y="312" text-anchor="middle" class="muted" font-size="12">Output → combineur</text>
+
+        <path class="line" d="M170,170 L240,90" marker-end="url(#gs-arrow)"/>
+        <text x="190" y="118" class="muted" font-size="12">verbe</text>
+        <path class="line" d="M170,190 L240,225" marker-end="url(#gs-arrow)"/>
+        <text x="176" y="228" class="muted" font-size="12">option</text>
+        <path class="line" d="M440,230 L480,230" marker-end="url(#gs-arrow)"/>
+        <path class="line" d="M670,220 L710,185" marker-end="url(#gs-arrow)"/>
+        <path class="line" d="M670,240 L710,285" marker-end="url(#gs-arrow)"/>
+        <text x="20" y="350" class="muted" font-size="12.5">-t list est traité juste après l'analyse, avant toute résolution de cible. -f et -c peuvent être donnés ensemble : le fichier unique est assemblé en premier.</text>
+      </svg>
+    </div>
+
+    <h3>Options du chemin d'assemblage</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Option</th><th>Valeur</th><th>Effet</th></tr></thead>
+      <tbody>
+        <tr><td><code>-f</code></td><td>fichier source</td><td>Assemble une source. En l'absence de <code>-o</code>, la sortie est le chemin de la source avec son extension remplacée par <code>.o</code>.</td></tr>
+        <tr><td><code>-o</code></td><td>fichier de sortie</td><td>Destination de la sortie de la source unique. Avec un format cible autre que <code>bin</code>, ce fichier contient l'exécutable (par exemple un PRG), pas des octets bruts.</td></tr>
+        <tr><td><code>-l</code></td><td>aucune</td><td>Écrit un listing <code>.lst</code> à côté de chaque source assemblée, en mode fichier unique comme en mode projet.</td></tr>
+        <tr><td><code>-t</code>, <code>-target</code></td><td>identifiant de système</td><td>Sélectionne un système du catalogue : CPU, adresse de chargement par défaut, format de sortie, symboles matériels. <code>-t list</code> affiche le catalogue et quitte.</td></tr>
+        <tr><td><code>-cpu</code></td><td>nom de CPU</td><td>Remplace le CPU du système.</td></tr>
+        <tr><td><code>-format</code></td><td>nom de format</td><td>Remplace le format de sortie du système.</td></tr>
+        <tr><td><code>-c</code></td><td><code>config.json</code></td><td>Lit un projet : ses sections <code>Target</code>, <code>Input</code> et <code>Output</code>. Chaque clé est listée dans la <a href="segments.html#config">référence de config.json</a>.</td></tr>
+        <tr><td><code>-h</code>, <code>-help</code></td><td>aucune</td><td>Affiche l'aide et quitte avec 0.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Une option inconnue est ignorée silencieusement : l'analyseur est un <code>switch</code> sans branche par défaut. Le programme renvoie <code>0</code> en cas de succès et <code>1</code> en cas d'erreur.</p>
+
+    <h3><code>-t</code> : le système cible</h3>
+    <p>Une cible choisit trois choses à la fois : le CPU, l'adresse à laquelle le code est assemblé quand la source n'a pas de <code>.org</code>, et le conteneur écrit autour des octets. Sans <code>-t</code> (et sans section <code>Target</code>), la cible est <code>raw</code> : 6502, pas d'adresse de chargement, binaire brut. Les identifiants ignorent la casse, <code>-</code> et <code>_</code> ; ainsi <code>apple-2e</code> équivaut à <code>apple2e</code>.</p>
+<pre><code>&gt; WinASM65 -t list
+Known 6502 systems (CPU + executable format):
+  apple2       cpu=6502   format=a2bin load=$0800
+  apple2e      cpu=65c02  format=a2bin load=$0800
+  atari2600    cpu=6502   format=rom rom=4096
+  atari8       cpu=6502   format=xex load=$0600
+  bbc          cpu=6502   format=bbc load=$0E00
+  c64          cpu=6502   format=prg load=$0801 hw=c64/6581
+  nes          cpu=6502   format=ines hw=nes/ntsc
+  raw          cpu=6502   format=bin
+  tube         cpu=6502   format=tube
+  …            (37 entries in all)</code></pre>
+    <p>Le catalogue complet, et la façon dont une cible est résolue, se trouvent sur la page <a href="targets.html#catalog">Cibles</a>. Chaque système prédéfinit aussi ses registres matériels comme symboles ; une source NES peut donc écrire <code>lda PPUSTATUS</code> sans le déclarer.</p>
+
+    <h3><code>-cpu</code> : le jeu d'instructions</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Nom</th><th>Également accepté</th><th>Jeu d'instructions</th></tr></thead>
+      <tbody>
+        <tr><td><code>6502</code></td><td><code>nmos</code>, <code>nmos6502</code></td><td>Le 6502 NMOS documenté.</td></tr>
+        <tr><td><code>6502x</code></td><td><code>nmos6502x</code>, <code>6502illegal</code></td><td>Le 6502 plus les opcodes illégaux stables.</td></tr>
+        <tr><td><code>65c02</code></td><td><code>cmos</code></td><td>Le 65C02 CMOS.</td></tr>
+        <tr><td><code>r65c02</code></td><td><code>rockwell</code></td><td>Le 65C02 plus les instructions de bits Rockwell (BBR, BBS, RMB, SMB).</td></tr>
+        <tr><td><code>w65c02</code></td><td><code>w65c02s</code>, <code>wdc65c02</code></td><td>Le jeu Rockwell plus STP et WAI.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Un nom inconnu arrête l'exécution : <code>Unknown CPU 'z80'. Use 6502, 6502x, 65c02, r65c02, w65c02.</code> La page <a href="cpus.html">CPU</a> décrit les tables.</p>
+
+    <h3><code>-format</code> : le conteneur</h3>
+    <p>Les noms enregistrés dans <code>ExecutablePublisher</code> sont <code>bin</code>, <code>ines</code>, <code>prg</code>, <code>xex</code>, <code>a2bin</code>, <code>rom</code>, <code>o65</code>, <code>ihex</code>, <code>srec</code>, <code>bbc</code>, <code>tube</code>, <code>prodos</code>, <code>dos32</code> et <code>dos33</code>. Un nom de plus, <code>w65</code>, est traité par la ligne de commande elle-même : il écrit un module relogeable au lieu d'un exécutable (voir <a href="modules.html">Modules</a>). Chaque format est décrit dans la <a href="targets.html#formats">table des formats</a>.</p>
+    <div class="callout">
+      <p>Le texte d'aide liste aussi <code>nes</code> parmi les formats, mais aucun format de ce nom n'est enregistré : <code>-format nes</code> échoue avec <code>Unknown output format 'nes'</code>. Le format iNES est <code>ines</code> ; le système est <code>-t nes</code>.</p>
+    </div>
+
+    <h3>Verbes</h3>
+    <p>Un verbe est le premier argument. Chacun a ses propres options, et son propre <code>-h</code>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Verbe</th><th>Usage (d'après son aide)</th><th>Valeurs par défaut</th></tr></thead>
+      <tbody>
+        <tr><td><code>link</code></td><td><code>WinASM65 link &lt;module.w65&gt;... -o &lt;image&gt; [-format &lt;fmt&gt;] [-shift &lt;n&gt;]</code> ; accepte aussi <code>-cpu</code>. Les entrées peuvent être des archives <code>.w65a</code>.</td><td><code>-o out.bin</code>, <code>-format bin</code></td></tr>
+        <tr><td><code>archive</code></td><td><code>WinASM65 archive &lt;module.w65&gt;... -o &lt;lib.w65a&gt; [-ref &lt;other.w65a&gt;...]</code></td><td><code>-o lib.w65a</code></td></tr>
+        <tr><td><code>view</code></td><td><code>WinASM65 view -f &lt;module.w65|archive.w65a&gt; [-o &lt;report.html&gt;]</code> ; l'entrée peut aussi être donnée sans <code>-f</code>.</td><td>sortie : l'entrée avec <code>.html</code></td></tr>
+        <tr><td><code>geos</code></td><td><code>WinASM65 geos &lt;module.w65&gt;... -o &lt;disk.d64&gt; [-name &lt;n&gt;] [-disk &lt;n&gt;] [-id &lt;nn&gt;] [-start &lt;addr&gt;]</code> ; aussi <code>-author</code>, <code>-description</code>, <code>-shift</code>.</td><td><code>-o out.d64</code>, nom <code>APPLICATION</code>, disque <code>GEOS DISK</code>, id <code>01</code></td></tr>
+        <tr><td><code>basic</code></td><td><code>WinASM65 basic -f &lt;program.bas&gt; -o &lt;file&gt; -dialect &lt;name&gt; [-format &lt;container&gt;] [-list &lt;file&gt;]</code></td><td><code>-dialect applesoft</code>, <code>-format bin</code>, sortie : l'entrée avec <code>.bas.bin</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><code>link</code>, <code>archive</code> et <code>view</code> sont décrits dans <a href="modules.html">Modules, éditeur de liens, visualiseur</a> ; <code>geos</code> et <code>basic</code> dans <a href="targets.html#geos">Cibles</a>. L'aide générale ne mentionne pas <code>basic</code> ; <code>WinASM65 basic -h</code>, si.</p>
+
+    <h2 id="first-program">Un premier programme</h2>
+    <p>Une source qui change la couleur de la bordure du C64. Elle définit sa propre constante, se place avec <code>.org</code> et utilise une étiquette :</p>
+<pre><code>; hello.asm - change la couleur de la bordure, puis revient au BASIC
+BORDER = $D020
+
+        .org $C000
+start:
+        lda #$06        ; bleu
+        sta BORDER
+        rts</code></pre>
+
+    <h3>Octets bruts</h3>
+    <p>Sans cible, la sortie est constituée des octets et de rien d'autre :</p>
+<pre><code>&gt; WinASM65 -f hello.asm -l
+&gt; dir /b
+hello.asm
+hello.lst
+hello.o
+hello.symb</code></pre>
+    <p><code>hello.o</code> contient six octets, <code>A9 06 8D 20 D0 60</code>. Grâce à <code>-l</code>, il y a aussi un listing, avec l'adresse, les octets et la ligne de source côte à côte ; une constante montre sa valeur au lieu d'une adresse :</p>
+<pre><code>                  ; hello.asm - change la couleur de la bordure, puis revient au BASIC
+         D020 =   BORDER = $D020
+
+C000                      .org $C000
+C000              start:
+C000 A9 06               lda #$06        ; bleu
+C002 8D 20 D0            sta BORDER
+C005 60                  rts</code></pre>
+    <p>et un fichier de symboles, la table JSON de chaque nom global défini par la source :</p>
+<pre><code>{"BORDER":53280,"start":49152}</code></pre>
+
+    <h3>Un véritable exécutable</h3>
+    <p>La même source sous forme de programme Commodore 64 :</p>
+<pre><code>&gt; WinASM65 -t c64 -f hello.asm -o hello.prg</code></pre>
+    <p><code>hello.prg</code> vaut <code>00 C0 A9 06 8D 20 D0 60</code> : le format PRG place l'adresse de chargement devant le code, et cette adresse est <code>$C000</code>, celle à laquelle le code a été assemblé. Tout format qui écrit une adresse préfère l'origine réelle de l'assemblage à l'adresse par défaut de la cible. Sans le <code>.org</code>, l'assembleur aurait commencé à l'adresse de chargement de la cible, <code>$0801</code> pour le C64.</p>
+    <p>En interne, l'assembleur écrit d'abord les octets bruts dans le chemin <code>-o</code>, puis <code>ExecutablePublisher.Publish</code> réécrit ce fichier au format de la cible, en utilisant l'<code>OriginAddress</code> rapportée par l'assemblage.</p>
+
+    <h3>Quand la source est erronée</h3>
+    <p>Les erreurs sont affichées une par ligne sous la forme <code>Line N - File F - Type message</code>, et le code de sortie est <code>1</code>. Un nom que personne ne définit est une erreur en mode fichier unique, car aucun fichier ultérieur ne pourrait le fournir :</p>
+    <figure class="shot">
+      <a href="../img/cli-errors.png"><img src="../img/cli-errors.png" alt="Une source comportant quatre fautes et les quatre lignes d'erreur que WinASM65 affiche pour elle"></a>
+      <figcaption>Quatre fautes, quatre lignes : un mode d'adressage que l'instruction n'a pas, une expression mal formée, une division par zéro et un symbole non défini. Le symbole non défini vient en dernier car il n'est connu qu'une fois tout le fichier lu.</figcaption>
+    </figure>
+
+    <h2 id="first-project">Un premier projet</h2>
+    <p>Un programme de plusieurs fichiers est un <em>projet</em> : un <code>config.json</code> qui liste les unités à assembler et les fichiers à réunir dans l'image finale. En voici un minimal, avec une unité principale qui appelle une routine d'une unité de bibliothèque (toutes les autres clés, comme la section <code>Target</code>, figurent dans la <a href="segments.html#config">référence de config.json</a>) :</p>
+<pre><code>; main.asm                       ; lib.asm
+        .org $8000                       .org $8100
+reset:                           init_screen:
+        jsr init_screen                  lda #$00
+        jmp reset                        rts</code></pre>
+<pre><code>{
+  "Input": [
+    { "FileName": "main.asm", "Dependencies": ["lib.asm"] },
+    { "FileName": "lib.asm",  "Dependencies": [] }
+  ],
+  "Output": {
+    "ObjectFile": "out/rom.bin",
+    "Files": [
+      { "FileName": "main.o", "Size": "$100" },
+      { "FileName": "lib.o" }
+    ]
+  }
+}</code></pre>
+<pre><code>&gt; WinASM65 -c config.json</code></pre>
+    <p>Les deux unités sont assemblées ; <code>main.asm</code> utilise <code>init_screen</code>, qu'elle trouve dans <code>lib.symb</code> parce qu'elle a déclaré <code>lib.asm</code> comme dépendance. Puis <code>out/rom.bin</code> est écrit : <code>main.o</code> complété par des zéros jusqu'à <code>$100</code> octets, suivi de <code>lib.o</code>, 259 octets en tout. Le dossier <code>out</code> est créé si nécessaire.</p>
+    <p>Retirez <code>lib.asm</code> des <code>Dependencies</code> de <code>main.asm</code> et la construction s'arrête :</p>
+<pre><code>Line 0  - File main.asm - Type Undefined symbol</code></pre>
+    <p>Le dépôt contient un projet NES complet, le jeu <a href="example.html">Rock Patrol</a> dans <code>example_rock_patrol</code> : quatre unités (<code>src/header.asm</code>, <code>src/data.asm</code>, <code>src/game.asm</code>, <code>src/vectors.asm</code>) et les tuiles de <code>chr/</code>, combinées dans <code>rock_patrol.nes</code>, de 40 976 octets ; ses graphismes sont des assets du <a href="graphics.html">Graphics Designer</a> dans <code>gfx/</code>, dont <code>game.asm</code> inclut les exports. <code>vectors.asm</code> dépend de <code>game.asm</code>, et <code>game.asm</code> de <code>data.asm</code>, exactement comme <code>main.asm</code> dépend de <code>lib.asm</code> ci-dessus. Son <code>compile.bat</code> exporte les graphismes quand <code>WinASM65.Designer</code> est dans le <code>PATH</code>, supprime les sorties précédentes et lance <code>WinASM65 -l -c config.json</code>. La page <a href="example.html">Jeu d'exemple</a> le parcourt ; sa configuration est expliquée dans <a href="segments.html#config-committed">L'exemple du dépôt</a>.</p>
+    <figure class="shot">
+      <a href="../img/cli-build.png"><img src="../img/cli-build.png" alt="Dans example_rock_patrol, WinASM65 -c config.json, puis dir /b src rock_patrol.nes : data.asm, data.o, data.symb, game.asm, game.o, game.symb, header.asm, header.o, nes.inc, vectors.asm, vectors.o et rock_patrol.nes"></a>
+      <figcaption>Construction de Rock Patrol avec <code>WinASM65 -c config.json</code> : un fichier objet par unité, un fichier de symboles pour chaque unité qui définit des noms globaux (<code>data.asm</code> et <code>game.asm</code> ; l'en-tête et les vecteurs n'en définissent aucun), et l'image nommée par <code>Output.ObjectFile</code>.</figcaption>
+    </figure>
+    <div class="callout">
+      <p>En ligne de commande, chaque chemin de <code>config.json</code> est relatif au <strong>dossier courant</strong>, et non au dossier de la configuration : lancez la construction depuis le dossier du projet. L'extension VS Code et le moniteur construisent via <code>ProjectSession</code>, qui résout les chemins par rapport au dossier de la configuration elle-même.</p>
+    </div>
+    <p>La page <a href="segments.html">Projets et segments</a> explique la configuration (avec une <a href="segments.html#config">référence de chaque clé</a>), la résolution en deux phases des noms entre unités, et le combineur.</p>
+
+    <h2 id="outputs">Fichiers de sortie</h2>
+    <p>Une construction laisse plusieurs fichiers à côté de ses sources. Leurs noms viennent de <code>SideFiles.BaseNameOf</code> : le chemin de la source sans son extension ; ainsi <code>src/game.asm</code> donne <code>src/game.o</code>, <code>src/game.symb</code> et ainsi de suite.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Fichier</th><th>Écrit quand</th><th>Contenu</th></tr></thead>
+      <tbody>
+        <tr><td><code>.o</code></td><td>À chaque assemblage (ou sous le nom <code>-o</code> / <code>OutputFile</code>).</td><td>Les octets émis, bout à bout, sans en-tête. En mode fichier unique avec un format cible, le même chemin est ensuite réécrit sous forme d'exécutable.</td></tr>
+        <tr><td><code>.symb</code></td><td>La source a défini au moins un nom global.</td><td>Objet JSON, nom → valeur. Les étiquettes locales (<code>@loop</code>) et anonymes (<code>-</code>/<code>+</code>) sont omises, de sorte qu'une unité ne résout jamais sa propre étiquette anonyme vers celle d'une autre unité.</td></tr>
+        <tr><td><code>.Unsolved</code></td><td>Des noms étaient encore inconnus à la fin du fichier.</td><td>JSON : les constantes dont la valeur dépend d'un nom inconnu, avec leurs compteurs de dépendances.</td></tr>
+        <tr><td><code>.UnsolvedExpr</code></td><td>Idem.</td><td>JSON : les emplacements du fichier objet qui contiennent une valeur provisoire, indexés par position, avec l'expression à y évaluer.</td></tr>
+        <tr><td><code>.lst</code></td><td><code>-l</code> a été donné.</td><td>Adresse, octets et source, comme montré plus haut. Dans un projet, un par unité.</td></tr>
+        <tr><td>l'image</td><td><code>-c</code> avec une section <code>Output</code>.</td><td><code>Output.ObjectFile</code> : les fichiers combinés, au format de la cible.</td></tr>
+        <tr><td><code>.w65</code></td><td><code>-format w65</code>.</td><td>Un module relogeable ; la source doit déclarer au moins un <code>.export</code> ou <code>.import</code>. Voir <a href="modules.html">Modules</a>.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Les fichiers <code>.Unsolved</code> et <code>.UnsolvedExpr</code> sont le relais entre les deux phases d'une construction de projet. Quand l'orchestrateur a résolu une unité, il réécrit son <code>.o</code> et supprime les deux fichiers ; s'ils sont encore là après une construction, celle-ci a échoué. Voir <a href="segments.html#order">Comment les unités sont résolues</a>.</p>
+    <div class="callout">
+      <p>Le listing est nommé différemment des autres fichiers annexes : <code>ListingService</code> coupe le chemin de la source à son <em>premier</em> point, et non à son extension. Pour un chemin comme <code>..\src\main.asm</code> ou <code>C:\dir.v2\main.asm</code>, le <code>.lst</code> atterrit donc à un endroit inattendu. Lancez la construction depuis le dossier du projet avec de simples noms relatifs, comme le font les exemples.</p>
+    </div>
+
+    <h2 id="next">Pour aller plus loin</h2>
+    <div class="grid-3">
+      <a class="card" href="syntax.html"><h4>Référence de la syntaxe</h4><p>Directives, expressions, macros, étiquettes locales et anonymes, et les formes acceptées d'autres assembleurs.</p></a>
+      <a class="card" href="vscode.html"><h4>VS Code</h4><p>Construire avec une tâche, voir les erreurs pendant la frappe, et appuyer sur F5 pour déboguer le projet dans Mesen2.</p></a>
+      <a class="card" href="monitor.html"><h4>Moniteur</h4><p>Le moniteur en terminal : RAM et ROM en direct, points d'arrêt et pas à pas sur un émulateur en cours d'exécution.</p></a>
+    </div>
+    <p>Voir aussi : <a href="segments.html#config">la référence de config.json</a>, <a href="targets.html">Cibles et formats</a> pour chaque système et conteneur.</p>
+
+    <footer>
+      <p>Chaque commande et chaque sortie de cette page ont été exécutées avec la version Debug de l'assembleur.</p>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="Sur cette page"></aside>
+</div>
+</body>
+</html>

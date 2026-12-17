@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jeu d'exemple : Rock Patrol</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Vue d'ensemble</p>
+    <header class="page">
+      <h1>Jeu d'exemple : Rock Patrol</h1>
+      <p class="lede">Un petit jeu NES écrit pour cette documentation, code et graphismes compris : des rochers tombent dans un ciel étoilé qui défile et un vaisseau les abat, en environ 1 000 lignes d'assembleur 6502, des graphismes faits avec le <a href="graphics.html">Graphics Designer</a>, et un <code>config.json</code> qui assemble le tout en une ROM de 40 976 octets. Les exemples de ces pages en sont tirés. Cette page montre comment le construire et y jouer, comment le projet est organisé, comment les graphismes sont faits, et parcourt le code.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Fichiers source</h4>
+      <ul>
+        <li><a href="../../../example_rock_patrol/README.md"><code>README.md</code></a></li>
+        <li><a href="../../../example_rock_patrol/config.json"><code>config.json</code></a></li>
+        <li><a href="../../../example_rock_patrol/compile.bat"><code>compile.bat</code></a></li>
+        <li><a href="../../../example_rock_patrol/src/header.asm"><code>src/header.asm</code></a></li>
+        <li><a href="../../../example_rock_patrol/src/data.asm"><code>src/data.asm</code></a></li>
+        <li><a href="../../../example_rock_patrol/src/game.asm"><code>src/game.asm</code></a></li>
+        <li><a href="../../../example_rock_patrol/src/nes.inc"><code>src/nes.inc</code></a></li>
+        <li><a href="../../../example_rock_patrol/src/vectors.asm"><code>src/vectors.asm</code></a></li>
+        <li><a href="../../../example_rock_patrol/chr/tiles.chr"><code>chr/tiles.chr</code></a></li>
+        <li><a href="../../../example_rock_patrol/gfx/"><code>gfx/</code></a> (les assets du designer et leurs exports)</li>
+      </ul>
+    </aside>
+
+    <h2 id="game">Le jeu</h2>
+    <p>Des rochers tombent dans un ciel étoilé qui défile vers le bas derrière le vaisseau. Pilotez avec la croix directionnelle, tirez avec A. Un rocher abattu rapporte un point, et tous les dix points les rochers tombent plus vite et plus souvent. Un rocher qui touche le vaisseau lui coûte une de ses trois vies ; le vaisseau clignote alors pendant deux secondes, et rien ne peut le blesser. Après la dernière vie, GAME OVER affiche le score, et START ramène à l'écran titre. Le code et les graphismes sont originaux et peuvent être réutilisés librement.</p>
+    <figure class="shot">
+      <a href="../img/game-title.png"><img src="../img/game-title.png" width="512" height="480" style="image-rendering: pixelated" alt="L'écran titre : ROCK PATROL, PRESS START, D-PAD MOVES A FIRES et MADE WITH WINASM65 en blanc sur un champ d'étoiles noir fait de points et de petites croix"></a>
+      <figcaption>L'écran titre, dessiné dans l'éditeur Screen du designer. Chaque mot est écrit avec la police du jeu ; les étoiles sont deux tuiles d'arrière-plan.</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="../img/game-play.png"><img src="../img/game-play.png" width="512" height="480" style="image-rendering: pixelated" alt="Une partie en cours : le score en haut à gauche et trois cœurs rouges en haut à droite ; des rochers bruns qui tombent, des tirs jaunes qui montent, et le vaisseau blanc et bleu près du bas, sur le ciel étoilé"></a>
+      <figcaption>En jeu. Le ciel défile, donc le score et les vies sont des sprites, comme tout ce qui bouge.</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="../img/game-over.png"><img src="../img/game-over.png" width="512" height="480" style="image-rendering: pixelated" alt="L'écran de fin de partie : GAME OVER, le score en sprites en dessous, et PRESS START, sur le champ d'étoiles"></a>
+      <figcaption>Fin de partie, avec le score.</figcaption>
+    </figure>
+
+    <h2 id="play">Construire et jouer</h2>
+    <p>Depuis le dossier <code>example_rock_patrol</code>, l'une ou l'autre de ces commandes construit la ROM, <code>rock_patrol.nes</code> :</p>
+<pre><code>compile.bat                    # exports the graphics, deletes the previous outputs, then WinASM65 -l -c config.json
+WinASM65 -l -c config.json     # the same build by hand; -l also writes src\*.lst</code></pre>
+    <p>Lancez la ligne de commande depuis le dossier du projet : en ligne de commande, les chemins de <code>config.json</code> sont relatifs au dossier courant (voir <a href="segments.html#config">la référence de config.json</a>). Ouvrez la ROM dans Mesen2, ou dans n'importe quel émulateur NES : mapper 0 (NROM), 32 Ko de programme, 8 Ko de tuiles. <code>compile.bat</code> lance d'abord <code>WinASM65.Designer export gfx</code> quand le designer est dans le <code>PATH</code> ; sinon, ce sont les graphismes exportés présents dans le dépôt, dans <code>gfx/</code>, qui sont utilisés.</p>
+    <p>Dans VS Code avec l'<a href="vscode.html">extension WinASM65</a>, ouvrez le dossier et appuyez sur <strong>F5</strong> : l'extension trouve <code>config.json</code>, construit le projet et lance Mesen2 avec le débogueur attaché. Le <code>config.json</code> du dépôt désigne l'émulateur dans sa section <code>Emulator</code>, <code>mesen2</code> à un chemin d'exemple, <code>C:\Emulators\Mesen2\Mesen.exe</code> : faites-le pointer vers votre Mesen2, ou renseignez le réglage <code>winasm65.emulatorPath</code> (ou <code>emulatorPath</code> dans <code>launch.json</code>), qui a priorité. Un point d'arrêt sur la ligne 139 de <code>src/game.asm</code>, la première instruction de <code>NMI</code>, s'arrête au début de chaque image, comme sur la <a href="vscode.html#debug">page VS Code</a>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Bouton</th><th>Effet</th></tr></thead>
+      <tbody>
+        <tr><td>START</td><td>Sur l'écran titre, lance une partie. Sur l'écran de fin de partie, revient à l'écran titre.</td></tr>
+        <tr><td>Croix directionnelle</td><td>Déplace le vaisseau de deux pixels par image, entre x = 8 et x = 232 et entre y = 120 et y = 200 : la moitié inférieure de l'écran.</td></tr>
+        <tr><td>A</td><td>Tire immédiatement ; maintenu, tire de nouveau toutes les 10 images. Au plus trois tirs sont en l'air.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Les règles, telles que le code les applique. Au plus six rochers tombent à la fois. Un rocher apparaît en haut toutes les <code>SpawnGap</code> images (48 au départ, jusqu'à 20), à la place suivante parmi les 32 de <code>RockLanes</code>, et tombe de <code>FallSpeed</code> pixels par image (1 au départ, jusqu'à 3) ; les deux tables sont lues avec les dizaines du score, de 0 à 7. Un tir dont le milieu est à l'intérieur du carré de 16×16 d'un rocher le brise : une explosion et un point. Un rocher à moins de 12 pixels du vaisseau, horizontalement et verticalement, se brise aussi et coûte une vie, sauf si le vaisseau clignote encore depuis la précédente (120 images). Une seconde et demie après la dernière vie, GAME OVER. Le score a quatre chiffres décimaux.</p>
+
+    <h2 id="project">Le projet</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Fichier</th><th>Ce que c'est</th></tr></thead>
+      <tbody>
+        <tr><td><code>config.json</code></td><td>Le projet : quatre unités, combinées avec les tuiles dans la ROM.</td></tr>
+        <tr><td><code>compile.bat</code></td><td>Exporte les graphismes quand <code>WinASM65.Designer</code> est dans le <code>PATH</code>, supprime <code>src\*.o</code>, <code>src\*.symb</code>, <code>src\*.lst</code>, les fichiers <code>src\*.Unsolved</code> et la ROM, puis construit avec les listings.</td></tr>
+        <tr><td><code>src/header.asm</code></td><td>L'en-tête iNES de 16 octets : mapper 0, mirroring horizontal pour le défilement vertical.</td></tr>
+        <tr><td><code>src/data.asm</code></td><td>Les 16 premiers Ko de programme, <code>$8000</code>–<code>$BFFF</code>, une unité à part entière : les palettes, les deux écrans et la carte du ciel tels que le designer les exporte, et trois petites tables.</td></tr>
+        <tr><td><code>src/game.asm</code></td><td>Le jeu, à partir de <code>$C000</code> : les métasprites, le démarrage, la boucle principale, la NMI, l'écran titre, le jeu et la fin de partie, le ciel, les sprites, le son.</td></tr>
+        <tr><td><code>src/nes.inc</code></td><td>Les registres NES, les boutons et deux macros, inclus par <code>game.asm</code>. Ce n'est pas une unité à part entière.</td></tr>
+        <tr><td><code>src/vectors.asm</code></td><td>Les vecteurs NMI, RESET et IRQ.</td></tr>
+        <tr><td><code>chr/tiles.chr</code></td><td>Les 256 tuiles, 4 Ko : la police, le vaisseau, le tir, le rocher, les explosions, le cœur, les étoiles et la lune, dessinées par un script et éditées dans l'éditeur Tile Set du designer. Le fichier sert pour les deux tables de motifs.</td></tr>
+        <tr><td><code>gfx/game.pal.json</code></td><td>Les 8 palettes.</td></tr>
+        <tr><td><code>gfx/objects.msprite.json</code></td><td>Les 7 métasprites (vaisseau, tir, rocher et rocher tourné, explosion et explosion large, cœur) et deux animations.</td></tr>
+        <tr><td><code>gfx/title.screen.json</code>, <code>gfx/over.screen.json</code></td><td>Les écrans titre et de fin de partie.</td></tr>
+        <tr><td><code>gfx/play.map.json</code></td><td>Le ciel, une carte de métatuiles 2×2 haute de deux écrans, qui défile en boucle.</td></tr>
+        <tr><td><code>gfx/*.asm</code>, <code>*.bin</code>, <code>*.nam</code></td><td>Ce qu'exportent les assets, inclus par <code>data.asm</code> et <code>game.asm</code> ; présents dans le dépôt, pour que le jeu se construise sans le designer.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>config.json</h3>
+<pre><code>{
+	"Input": [
+		{
+			"FileName": "src/header.asm",
+			"Dependencies": []
+		},
+		{
+			"FileName": "src/data.asm",
+			"Dependencies": []
+		},
+		{
+			"FileName": "src/game.asm",
+			"Dependencies": ["src/data.asm"]
+		},
+		{
+			"FileName": "src/vectors.asm",
+			"Dependencies": ["src/game.asm"]
+		}
+	],
+	"Output": {
+		"ObjectFile": "rock_patrol.nes",
+		"Files": [
+			{
+				"FileName": "src/header.o",
+				"Size": "$10"
+			},
+			{
+				"FileName": "src/data.o",
+				"Size": "$4000"
+			},
+			{
+				"FileName": "src/game.o",
+				"Size": "$3FFA"
+			},
+			{
+				"FileName": "src/vectors.o"
+			},
+			{
+				"FileName": "chr/tiles.chr"
+			},
+			{
+				"FileName": "chr/tiles.chr"
+			}
+		]
+	},
+	"Emulator": {
+		"Name": "mesen2",
+		"Path": "C:\\Emulators\\Mesen2\\Mesen.exe"
+	}
+}</code></pre>
+    <ul>
+      <li><strong><code>Input</code></strong> liste les quatre unités. Chacune est assemblée séparément en un fichier objet à côté de sa source : <code>src/header.o</code>, <code>src/data.o</code>, <code>src/game.o</code>, <code>src/vectors.o</code>. <code>data.asm</code> et <code>game.asm</code> écrivent aussi <code>src/data.symb</code> et <code>src/game.symb</code>, les tables JSON de leurs noms globaux.</li>
+      <li><strong><code>Output</code></strong> met six fichiers bout à bout. <code>header.o</code> fait déjà 16 octets, donc son <code>"Size": "$10"</code> ne sert qu'à se prémunir contre un en-tête qui grossirait. <code>data.o</code> contient 2 643 octets, assemblés à partir de <code>.org $8000</code> ; <code>"Size": "$4000"</code> (toujours en hexadécimal) le complète par des zéros jusqu'aux 16 premiers Ko de programme, <code>$8000</code>–<code>$BFFF</code>. <code>game.o</code> contient 1 713 octets, assemblés à partir de <code>.org $C000</code> ; <code>"Size": "$3FFA"</code> le complète jusqu'à 16 378 octets, afin que les six octets de <code>vectors.o</code> tombent sur <code>$FFFA</code>–<code>$FFFF</code>, les six derniers octets du programme. Puis <code>tiles.chr</code> deux fois, pris tel quel : la banque CHR de 8 Ko, tables de motifs 0 et 1. Un fichier peut apparaître plusieurs fois.</li>
+      <li><strong><code>Emulator</code></strong> ne sert qu'au débogage : l'émulateur que lancent le débogueur VS Code et le moniteur, ici Mesen2 à un chemin d'exemple à remplacer par le vôtre. Voir <a href="bridges.html">Ponts d'émulateur</a>.</li>
+      <li>Il n'y a pas de section <code>Target</code> : la cible est <code>raw</code> et l'image est écrite exactement telle que concaténée, en-tête compris. L'<a href="segments.html#config-example">exemple complet de config.json</a> construit la même ROM avec une section <code>Target</code> qui écrit l'en-tête à la place.</li>
+    </ul>
+    <div class="figure">
+      <svg viewBox="0 0 900 200" role="img" aria-label="L'organisation de la ROM : header.o, 16 octets à l'offset $0000 du fichier ; data.o complété jusqu'à $4000 octets à l'offset $0010, les adresses CPU $8000 à $BFFF, dont 2 643 octets de tables et d'écrans ; game.o complété jusqu'à $3FFA octets à l'offset $4010, les adresses CPU $C000 à $FFF9, dont 1 713 octets de code et de données ; vectors.o, 6 octets à l'offset $800A, adresses CPU $FFFA à $FFFF ; puis tiles.chr deux fois à partir de l'offset $8010, une banque CHR de 8 Ko. 40 976 octets en tout.">
+        <text x="20" y="22" class="muted" font-size="12.5">rock_patrol.nes : offsets du fichier sous la barre, contenu de chaque partie à l'intérieur</text>
+        <rect class="box-a" x="20" y="40" width="26" height="74" rx="3"/>
+        <text x="33" y="81" text-anchor="middle" font-size="12" font-weight="600">H</text>
+        <rect class="box-b" x="46" y="40" width="60" height="74"/>
+        <rect class="box-b" x="106" y="40" width="200" height="74" fill-opacity="0.45"/>
+        <text x="176" y="66" text-anchor="middle" font-size="12" font-weight="600">data.o</text>
+        <text x="176" y="84" text-anchor="middle" class="muted" font-size="11">$8000–$8A52</text>
+        <text x="176" y="100" text-anchor="middle" class="muted" font-size="11">2 643 octets</text>
+        <rect class="box-c" x="306" y="40" width="50" height="74"/>
+        <rect class="box-c" x="356" y="40" width="210" height="74" fill-opacity="0.45"/>
+        <text x="436" y="66" text-anchor="middle" font-size="12" font-weight="600">game.o</text>
+        <text x="436" y="84" text-anchor="middle" class="muted" font-size="11">$C000–$C6B0</text>
+        <text x="436" y="100" text-anchor="middle" class="muted" font-size="11">1 713 octets</text>
+        <rect class="box-a" x="566" y="40" width="10" height="74"/>
+        <rect class="box-d" x="576" y="40" width="152" height="74" rx="3"/>
+        <rect class="box-d" x="728" y="40" width="152" height="74" rx="3" fill-opacity="0.6"/>
+        <text x="652" y="72" text-anchor="middle" font-size="11">tiles.chr</text>
+        <text x="804" y="72" text-anchor="middle" font-size="11">tiles.chr</text>
+        <text x="652" y="98" text-anchor="middle" class="muted" font-size="11">table de motifs 0</text>
+        <text x="804" y="98" text-anchor="middle" class="muted" font-size="11">table de motifs 1</text>
+        <text x="20" y="134" class="muted" font-size="12">$0000</text>
+        <text x="46" y="150" class="muted" font-size="12">$0010</text>
+        <text x="306" y="134" class="muted" font-size="12">$4010</text>
+        <text x="540" y="150" class="muted" font-size="12">$800A</text>
+        <text x="590" y="134" class="muted" font-size="12">$8010</text>
+        <text x="880" y="150" text-anchor="end" class="muted" font-size="12">$A010</text>
+        <text x="20" y="176" font-size="12.5">H : header.o, $10 octets. Case fine : vectors.o, 6 octets (DF C0 · 79 C0 · 03 C1 : NMI $C0DF, RESET $C079, IRQ $C103).</text>
+        <text x="20" y="194" font-size="12.5">16 + 16 384 + 16 378 + 6 + 2 × 4 096 = 40 976 octets. Plus clair : les zéros du remplissage. La barre n'est pas à l'échelle.</text>
+      </svg>
+    </div>
+
+    <h3 id="dependency">Pourquoi vectors.asm dépend de game.asm</h3>
+<pre><code>        .org $FFFA
+        .word NMI               ; une fois par image, au début du retour vertical
+        .word RESET             ; à la mise sous tension et au reset
+        .word IRQ               ; inutilisé</code></pre>
+    <p><code>NMI</code>, <code>RESET</code> et <code>IRQ</code> sont des étiquettes de <code>game.asm</code>. Les unités sont assemblées séparément ; pendant l'assemblage de <code>vectors.asm</code>, celle-ci ne les connaît donc pas : elle émet trois mots provisoires. Son <code>"Dependencies": ["src/game.asm"]</code> lui permet de lire <code>src/game.symb</code> lors de la seconde phase de la construction, où elle trouve <code>"NMI":49375</code>, <code>"RESET":49273</code> et <code>"IRQ":49411</code> et corrige les mots en <code>DF C0 79 C0 03 C1</code>. Sans la dépendance, la construction s'arrête avec <code>Line 0  - File src/vectors.asm - Type Undefined symbol</code>. L'ordre de <code>Input</code> n'a pas d'importance : chaque unité est assemblée avant qu'aucune ne soit résolue. Voir <a href="segments.html#order">Comment les unités sont résolues</a>.</p>
+    <p><code>game.asm</code> dépend de <code>data.asm</code> de la même façon : les palettes, les écrans, les tables de la carte et <code>RockLanes</code>, <code>FallSpeed</code> et <code>SpawnGap</code> sont des étiquettes de l'autre unité, lues dans <code>src/data.symb</code>. Un nom d'une autre unité peut figurer dans une expression : <code>lda #&lt;scr_title</code>, l'octet de poids faible de l'adresse d'un écran. Un nom pas encore connu est pris pour une adresse 16 bits, ce que sont celles-ci, à partir de <code>$8000</code> ; ainsi <code>adc FallSpeed,y</code> prend la forme absolue,Y sur trois octets.</p>
+    <p><code>header.asm</code> n'a besoin de rien des autres : c'est l'en-tête, octet par octet.</p>
+<pre><code>        .org $0000
+        .byte "NES", $1A
+        .byte 2                 ; 2 x 16 Ko de ROM de programme
+        .byte 1                 ; 1 x 8 Ko de ROM de caractères : chr/tiles.chr, deux fois
+        .byte %00000000         ; mapper 0 (NROM), mirroring horizontal : $2000 et $2800
+                                ; sont deux écrans l'un au-dessus de l'autre, pour le ciel qui défile
+        .byte 0
+        .dsb 8                  ; inutilisé, zéro</code></pre>
+    <p>Le PPU a de la place pour deux tables de noms (nametables), et la cartouche décide comment les quatre adresses <code>$2000</code>, <code>$2400</code>, <code>$2800</code> et <code>$2C00</code> s'y rapportent. Avec le mirroring horizontal (bit 0 de l'octet 6 à zéro), <code>$2000</code> et <code>$2400</code> sont la première, <code>$2800</code> et <code>$2C00</code> la seconde : deux écrans différents empilés verticalement, ce dont a besoin un jeu qui défile vers le haut ou vers le bas. Les quatre bits de poids fort de l'octet 6 sont les quatre bits de poids faible du numéro du mapper : 0, NROM, une carte avec 32 Ko de programme et 8 Ko de tuiles, sans rien à commuter.</p>
+
+    <h2 id="graphics">Les graphismes</h2>
+    <p>Chaque image du jeu est un asset du <a href="graphics.html">Graphics Designer</a>, édité dans VS Code et exporté en sources assembleur que <code>data.asm</code> et <code>game.asm</code> incluent. Les exports sont présents dans le dépôt à côté des assets, pour que le jeu se construise avec l'assembleur seul ; un test vérifie qu'ils correspondent à ce que donne aujourd'hui un export des assets.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Asset</th><th>Éditeur</th><th>Exporté en</th><th>Utilisé par</th></tr></thead>
+      <tbody>
+        <tr><td><code>chr/tiles.chr</code></td><td>Tile Set</td><td>lui-même : 4 Ko, pris tel quel par <code>config.json</code>, deux fois</td><td>les tables de motifs 0 et 1 du PPU</td></tr>
+        <tr><td><code>gfx/game.pal.json</code></td><td>Palettes</td><td><code>game.pal.asm</code> (<code>palettes:</code>), <code>game.pal.bin</code></td><td><code>load_palettes</code></td></tr>
+        <tr><td><code>gfx/objects.msprite.json</code></td><td>Metasprites</td><td><code>objects.msprite.asm</code> : 7 métasprites et deux animations</td><td><code>draw_sprite</code>, <code>animate</code></td></tr>
+        <tr><td><code>gfx/title.screen.json</code>, <code>gfx/over.screen.json</code></td><td>Screen</td><td><code>title.nam</code>, <code>over.nam</code> (1 024 octets chacun) et leurs <code>.screen.asm</code></td><td><code>enter_title</code>, <code>enter_over</code>, via <code>load_screen</code></td></tr>
+        <tr><td><code>gfx/play.map.json</code></td><td>Map</td><td><code>play.map.asm</code> : 7 métatuiles et une carte de 16×30 métatuiles</td><td><code>draw_sky</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Les assets JSON indiquent le jeu de tuiles et les palettes avec lesquels ils sont dessinés (<code>"../chr/tiles.chr"</code>, <code>"game.pal.json"</code>), et un <code>prefix</code> pour leurs étiquettes : <code>spr_</code> pour les métasprites, <code>scr_</code> pour les écrans, <code>bg_</code> pour la carte. <code>data.asm</code> inclut quatre exports :</p>
+<pre><code>        .include "../gfx/game.pal.asm"
+        .include "../gfx/title.screen.asm"
+        .include "../gfx/over.screen.asm"
+        .include "../gfx/play.map.asm"</code></pre>
+    <p>et <code>game.asm</code> les métasprites, à <code>$C000</code>, avant son code. Enregistrer un asset dans VS Code l'exporte, et la construction suivante l'utilise ; <code>compile.bat</code> les exporte aussi tous d'abord quand <code>WinASM65.Designer</code> est dans le <code>PATH</code> (<code>WinASM65.Designer export gfx</code>).</p>
+    <p>Un script a dessiné les tuiles et écrit la première version des assets ; c'est dans le designer qu'on les édite.</p>
+
+    <h3 id="tiles">Tuiles</h3>
+    <p>La NES dessine tout à partir de tuiles de 8×8 stockées dans la ROM de caractères de la cartouche. Chaque pixel d'une tuile est un nombre de 0 à 3 ; la palette avec laquelle la tuile est affichée transforme ce nombre en couleur, et 0 est transparent (ou la couleur de fond). Une tuile occupe 16 octets : huit octets qui contiennent le bit 0 de chaque pixel, un octet par ligne avec le pixel le plus à gauche dans le bit 7, puis huit octets qui contiennent le bit 1. L'éditeur Tile Set lit et écrit <code>chr/tiles.chr</code> sous cette forme. La tuile <em>n</em> est à l'offset <em>n</em> × 16. Le jeu dessine l'arrière-plan et les sprites depuis la table de motifs 0 (<code>PPUCTRL</code> vaut <code>%10000000</code> : NMI activée, les deux depuis la table 0) ; le même fichier remplit la table 1, inutilisée.</p>
+
+    <h3 id="ascii">Les lettres à leur code ASCII</h3>
+    <p>La police a des glyphes de 5×7 pour les chiffres, les lettres majuscules et <code>!</code>, <code>-</code>, <code>.</code>, <code>/</code> et <code>:</code>, chacun stocké au numéro de tuile égal à son code ASCII, avec une colonne vide à gauche et une ligne vide en dessous. <code>"0"</code> est la tuile <code>$30</code>, <code>"A"</code> la tuile <code>$41</code>, et l'espace, <code>$20</code>, est une tuile laissée vide. Ainsi, un texte saisi dans l'éditeur Screen est déjà une rangée de tuiles, et le score est dessiné en ajoutant <code>'0'</code> à chaque chiffre. Les autres tuiles : <code>$01</code>–<code>$04</code> le vaisseau, <code>$05</code> le tir, <code>$06</code>–<code>$07</code> deux étoiles, <code>$08</code>–<code>$0B</code> le rocher et <code>$0C</code>–<code>$0F</code> le rocher tourné d'un quart de tour, <code>$10</code>–<code>$17</code> les deux explosions, <code>$18</code> le cœur, <code>$19</code>–<code>$1C</code> la lune et <code>$1D</code>–<code>$1F</code> la poussière.</p>
+    <figure class="shot">
+      <a href="../img/game-tiles.png"><img src="../img/game-tiles.png" width="512" height="512" style="image-rendering: pixelated" alt="Les 256 tuiles en 16 par 16, dans les couleurs du vaisseau, blanc et deux bleus sur noir : sur les premières lignes le vaisseau, le tir, les étoiles, les rochers, les explosions, le cœur, la lune et la poussière ; puis la ponctuation, les chiffres et les deux-points, et les lettres A à Z à leurs positions ASCII ; le reste vide"></a>
+      <figcaption>Le jeu de tuiles, dessiné par <code>WinASM65.Designer render</code> dans les couleurs de la palette de sprite du vaisseau (<code>--item ../gfx/game.pal.json#4</code>) ; les autres images apparaissent donc dans des couleurs qui ne sont pas les leurs.</figcaption>
+    </figure>
+
+    <h3 id="palettes">Palettes</h3>
+    <p>Le jeu charge 32 octets dans le PPU à <code>$3F00</code> : quatre palettes pour l'arrière-plan, quatre pour les sprites. Chaque entrée est un numéro de couleur de la palette fixe de la NES, et <code>$0F</code> (noir) est la couleur 0 partagée. Elles sont éditées dans <code>gfx/game.pal.json</code>, où chaque palette a un nom, et exportées ainsi :</p>
+<pre><code>palettes:
+        .byte $0F, $30, $10, $00 ; arrière-plan 0 : texte
+        .byte $0F, $00, $10, $30 ; arrière-plan 1 : ciel
+        .byte $0F, $07, $17, $27 ; arrière-plan 2 : lune
+        .byte $0F, $30, $10, $00 ; arrière-plan 3 : inutilisée
+        .byte $0F, $30, $21, $11 ; sprite 0 : vaisseau
+        .byte $0F, $16, $27, $38 ; sprite 1 : tir
+        .byte $0F, $07, $17, $27 ; sprite 2 : rocher
+        .byte $0F, $16, $27, $37 ; sprite 3 : explosion
+
+PAL_TEXT = 0
+PAL_SKY = 1
+PAL_MOON = 2
+PAL_UNUSED = 3
+PAL_SHIP = 4
+PAL_SHOT = 5
+PAL_ROCK = 6
+PAL_BURST = 7</code></pre>
+
+    <h3 id="metasprites">Métasprites et animations</h3>
+    <p>Un métasprite est une image composée de plusieurs sprites placés autour d'une origine. L'export écrit chacun sous forme de lignes de quatre octets, <code>y, tile, attributes, x</code>, terminées par <code>$80</code>, une table de leurs adresses séparées en octets de poids faible et de poids fort, et une constante pour chaque numéro ; une animation est une suite de paires formées du numéro d'un métasprite et d'une durée en images, terminée par <code>$FF</code> et 1 si elle boucle :</p>
+<pre><code>spr_ship:
+        .byte $00, $01, $00, $00
+        .byte $00, $02, $00, $08
+        .byte $08, $03, $00, $00
+        .byte $08, $04, $00, $08
+        .byte $80
+
+spr_metasprites_lo:
+        .lobytes spr_ship, spr_shot, spr_rock, …
+
+SPR_MS_SHIP = 0
+SPR_MS_SHOT = 1
+SPR_MS_ROCK = 2
+…
+
+spr_rock_anim:
+        .byte 2, 12
+        .byte 3, 12
+        .byte $FF, 1</code></pre>
+    <p><code>draw_sprite</code> copie un métasprite dans la table des sprites, en ajoutant la position à chaque ligne, et <code>animate</code> trouve l'image d'une animation à une horloge donnée (<a href="#sprites">plus bas</a>).</p>
+
+    <h3 id="screens">Les écrans et le ciel</h3>
+    <p>Un écran, c'est 960 numéros de tuiles et 64 octets d'attributs, exportés en un <code>.nam</code> de 1 024 octets que <code>load_screen</code> copie tel quel à <code>$2000</code>. Le ciel est une carte : 16×30 métatuiles de 2×2 tuiles avec chacune une palette, exportée sous forme de quatre tables de tuiles (<code>bg_metatile_tl</code>, <code>_tr</code>, <code>_bl</code>, <code>_br</code>), d'une table de palettes et de la carte, une rangée de 16 numéros de métatuiles par ligne. <code>draw_sky</code> écrit ses 15 lignes du haut dans <code>$2000</code> et les 15 du bas dans <code>$2800</code>, puis les octets d'attributs, les palettes de quatre métatuiles par octet.</p>
+
+    <h2 id="tour">Visite de game.asm</h2>
+    <p>Les variables viennent d'abord. <code>.memarea</code> fixe où <code>.res</code> commence à attribuer des adresses ; rien n'est émis :</p>
+<pre><code>; Variables, en page zéro : .res attribue des adresses à partir de $0000.
+
+        .memarea $0000
+frame_done   .res 1             ; mis à 1 par NMI, remis à 0 par wait_frame
+frames       .res 1             ; compte les images
+pad          .res 1             ; les boutons tenus pendant cette image
+pad_new      .res 1             ; et ceux pressés pendant cette image
+state        .res 1
+ptr          .res 2
+tmp          .res 1
+tmp2         .res 1
+slot         .res 1             ; l'objet où en est draw_play
+tile_pal     .res 1             ; la palette de sprite qu'utilise put_tile
+ms_x         .res 1             ; où draw_sprite place un métasprite
+ms_y         .res 1
+oam_at       .res 1             ; la prochaine entrée libre de l'OAM
+ctrl         .res 1             ; ce que NMI écrit dans PPUCTRL
+scroll_y     .res 1             ; la première ligne du ciel à l'écran, 0-239 ...
+sky_pos      .res 2             ; ... d'après la position du ciel, de 0 à SKY_HEIGHT-1
+…</code></pre>
+    <p>La page zéro, <code>$00</code>–<code>$FF</code>, est la page rapide : une instruction portant sur une adresse de cette page prend un octet de moins et souvent un cycle de moins, et l'assembleur choisit cette forme de lui-même quand l'adresse est connue pour être inférieure à <code>$100</code>. Les tables des objets sont à <code>$0300</code> et au-delà, après la pile (<code>$0100</code>) et la table des sprites (<code>$0200</code>).</p>
+
+    <h3 id="startup">Démarrage</h3>
+<pre><code>RESET:
+        sei
+        cld
+        ldx #$40
+        stx APU_FRAME           ; pas d'interruption de trame de l'APU
+        ldx #$FF
+        txs
+        inx                     ; X = 0
+        stx PPUCTRL             ; pas encore de NMI
+        stx PPUMASK             ; image éteinte
+        stx DMC_FREQ
+        vblank_wait             ; le PPU a besoin de deux images pour se réveiller
+        txa
+@clear: sta $0000,x
+        sta $0300,x
+        sta $0400,x
+        sta $0500,x
+        sta $0600,x
+        sta $0700,x
+        inx
+        bne @clear
+        jsr clear_sprites
+        vblank_wait
+        jsr load_palettes
+        lda #%00001001          ; pulse 1 et bruit activés
+        sta APU_STATUS
+        jsr enter_title</code></pre>
+    <p>Le PPU a besoin de deux images pour se réveiller, d'où deux <code>vblank_wait</code>, une macro de <code>nes.inc</code> :</p>
+<pre><code>; Boucle jusqu'à ce que le PPU commence un retour vertical.
+.macro vblank_wait
+-       bit PPUSTATUS
+        bpl -
+.endmacro</code></pre>
+    <p>L'étiquette anonyme <code>-</code> est la cible du <code>bpl -</code> le plus proche en dessous d'elle : une macro peut être utilisée de nombreuses fois sans que ses étiquettes entrent en conflit.</p>
+
+    <h3 id="loop">Boucle principale et états</h3>
+<pre><code>Main:
+        jsr wait_frame
+        jsr read_pad
+        jsr clear_sprites
+        lda state
+        cmp #STATE_PLAY
+        beq @play
+        cmp #STATE_OVER
+        beq @over
+        jsr update_title
+        jmp Main
+@play:  jsr update_play
+        jmp Main
+@over:  jsr update_over
+        jmp Main</code></pre>
+    <p>Le jeu est dans l'un de trois états : l'écran titre, le jeu et la fin de partie. Chacun a une routine <code>enter_</code> qui dessine son écran avec l'image éteinte, et une routine <code>update_</code> appelée une fois par image.</p>
+
+    <h3 id="nmi">La NMI, le DMA des sprites et le défilement</h3>
+    <p>Le PPU déclenche une NMI au début de chaque retour vertical, 60 fois par seconde : le seul moment où la mémoire vidéo peut être écrite pendant que l'image est allumée. <code>NMI</code>, à <code>$C0DF</code>, copie la table des sprites de 256 octets située à <code>OAM = $0200</code> vers le PPU par une seule écriture dans <code>OAMDMA</code>, et règle le défilement pour l'image à venir :</p>
+<pre><code>; Une fois par image, au début du retour vertical : les sprites et le défilement.
+NMI:
+        pha
+        lda #0
+        sta OAMADDR
+        lda #&gt;OAM
+        sta OAMDMA              ; les 256 octets de l'OAM vers le PPU
+        lda ctrl                ; la table de noms où commence le ciel
+        sta PPUCTRL
+        bit PPUSTATUS
+        lda #0
+        sta PPUSCROLL
+        lda scroll_y
+        sta PPUSCROLL
+        inc frames
+        lda #1
+        sta frame_done
+        pla
+IRQ:    rti
+
+; Attend la NMI suivante.
+wait_frame:
+        lda #0
+        sta frame_done
+-       lda frame_done
+        beq -
+        rts</code></pre>
+    <p>La boucle principale prépare les sprites de l'image suivante pendant que celle-ci est dessinée ; la NMI les copie une fois le dessin terminé.</p>
+
+    <h3 id="scrolling">Le ciel qui défile</h3>
+<pre><code>; Le ciel descend d'une ligne par image : sa position recule de un,
+; de 0 en revenant à SKY_HEIGHT-1 ; le second écran est $2800.
+scroll_sky:
+        lda sky_pos
+        bne +
+        lda sky_pos+1
+        bne ++
+        lda #&lt;SKY_HEIGHT        ; à 0 : on passe au bas du second écran
+        sta sky_pos
+        lda #&gt;SKY_HEIGHT
+        sta sky_pos+1
+        jmp scroll_sky
+++      dec sky_pos+1
++       dec sky_pos
+        lda sky_pos+1           ; sous 240, le premier écran
+        bne @low
+        lda sky_pos
+        cmp #240
+        bcs @low
+        sta scroll_y
+        lda #CTRL_NMI
+        sta ctrl
+        rts
+@low:   lda sky_pos
+        sec
+        sbc #240
+        sta scroll_y
+        lda #CTRL_NMI|2         ; table de noms 2 : $2800
+        sta ctrl
+        rts</code></pre>
+    <p>Le ciel fait deux écrans, 480 lignes, l'un au-dessus de l'autre. Sa position recule d'une ligne par image, donc l'image descend ; au-delà de 240, l'image commence dans la seconde table de noms, choisie par les bits de poids faible de <code>PPUCTRL</code>.</p>
+
+    <h3 id="joypad">Lecture de la manette</h3>
+<pre><code>; La manette dans pad (A dans le bit 7 ... droite dans le bit 0), et ce qui vient d'être pressé dans pad_new.
+read_pad:
+        lda pad
+        sta tmp
+        lda #1
+        sta JOY1
+        lda #0
+        sta JOY1
+        ldx #8
+-       lda JOY1
+        lsr a                   ; le bouton dans la retenue
+        rol pad
+        dex
+        bne -
+        lda tmp
+        eor #$FF
+        and pad
+        sta pad_new
+        rts</code></pre>
+    <p>Écrire 1 puis 0 dans <code>JOY1</code> verrouille les huit boutons ; huit lectures les donnent ensuite un par un dans le bit 0, A en premier. <code>pad_new</code> contient ce qui n'était pas tenu à l'image précédente : un appui, pas un maintien.</p>
+
+    <h3 id="sprites">Sprites</h3>
+<pre><code>; Le métasprite A en (ms_x, ms_y) : ses tuiles dans l'OAM. Chaque tuile d'un
+; métasprite exporté fait quatre octets, y, tuile, attributs, x ; un y de $80 le termine.
+draw_sprite:
+        tax
+        lda spr_metasprites_lo,x
+        sta ptr
+        lda spr_metasprites_hi,x
+        sta ptr+1
+        ldy #0
+        ldx oam_at
+@tile:  lda (ptr),y
+        cmp #$80
+        beq @done
+        clc
+        adc ms_y
+        sta OAM,x
+        iny
+        lda (ptr),y
+        sta OAM+1,x
+        iny
+        lda (ptr),y
+        sta OAM+2,x
+        iny
+        lda (ptr),y
+        clc
+        adc ms_x
+        sta OAM+3,x
+        iny
+        inx
+        inx
+        inx
+        inx
+        bne @tile
+@done:  stx oam_at
+        rts
+
+; Où en est une animation après A images : dans A, son métasprite. Une animation
+; exportée est une suite de paires (métasprite, images), puis $FF et 1 si elle boucle.
+; Retenue à 1 : elle ne bouclait pas et elle est terminée.
+animate:
+        sta tmp
+@again: ldy #0
+@frame: lda (ptr),y
+        cmp #$FF
+        beq @end
+        sta tmp2
+        iny
+        lda tmp
+        sec
+        sbc (ptr),y
+        bcc @this               ; dans la durée de cette image
+        sta tmp
+        iny
+        bne @frame
+@this:  lda tmp2
+        clc
+        rts
+@end:   iny
+        lda (ptr),y
+        bne @again              ; elle boucle : on reprend à sa première image
+        sec
+        rts</code></pre>
+    <p><code>draw_sprite</code> trouve le métasprite via les deux tables d'adresses exportées et copie ses lignes dans l'OAM. <code>animate</code> parcourt une animation exportée, en retirant de l'horloge la durée de chaque image jusqu'à ce que l'horloge tombe à l'intérieur de l'une d'elles ; une animation qui boucle recommence, les autres se terminent avec la retenue à 1, que <code>draw_play</code> interprète comme la fin d'une explosion.</p>
+
+    <h3 id="fire">Le tir</h3>
+<pre><code>; A tire depuis le nez du vaisseau ; maintenu, un autre tir toutes les FIRE_DELAY images.
+fire:
+        lda fire_wait
+        beq +
+        dec fire_wait
++       lda pad
+        and #PAD_A
+        beq @done
+        lda pad_new
+        and #PAD_A
+        bne @free               ; vient d'être pressé : immédiatement
+        lda fire_wait
+        bne @done
+@free:  ldx #MAX_SHOTS-1
+-       lda shot_y,x
+        beq @shoot
+        dex
+        bpl -
+@done:  rts
+@shoot: lda ship_x
+        clc
+        adc #4
+        sta shot_x,x
+        lda ship_y
+        sec
+        sbc #6
+        sta shot_y,x
+        lda #FIRE_DELAY
+        sta fire_wait
+        lda #%10000110          ; un bip court qui descend : rapport cyclique 1/2, décroissant
+        sta SQ1_VOL
+        lda #%10111001          ; balayage vers le bas
+        sta SQ1_SWEEP
+        lda #$60
+        sta SQ1_LO
+        lda #%00001000
+        sta SQ1_HI
+        rts</code></pre>
+    <p>Un tir, c'est deux octets, sa position horizontale et verticale ; une position verticale de 0 signale un emplacement libre. Le son est le premier canal pulse avec un balayage descendant.</p>
+
+    <h3 id="rocks">Rochers et impacts</h3>
+<pre><code>; Les rochers tombent de FallSpeed pixels par image, selon les dizaines du score.
+move_rocks:
+        ldx #MAX_ROCKS-1
+@rock:  lda rock_y,x
+        beq @next
+        inc rock_clock,x
+        ldy speed
+        clc
+        adc FallSpeed,y
+        cmp #ROCK_BOTTOM
+        bcc +
+        lda #0                  ; sorti par le bas
++       sta rock_y,x
+@next:  dex
+        bpl @rock
+        rts
+
+; Un tir dans le carré de 16 x 16 d'un rocher le brise : une explosion, et un point.
+hit_rocks:
+        ldx #MAX_ROCKS-1
+@rock:  lda rock_y,x
+        beq @next
+        ldy #MAX_SHOTS-1
+@shot:  lda shot_y,y
+        beq @miss
+        lda shot_x,y            ; le milieu du tir, x + 4, dans les 16 pixels du rocher
+        clc
+        adc #4
+        sec
+        sbc rock_x,x
+        cmp #16
+        bcs @miss
+        lda shot_y,y
+        clc
+        adc #4
+        sec
+        sbc rock_y,x
+        cmp #16
+        bcs @miss
+        lda #0                  ; touché : les deux disparaissent
+        sta shot_y,y
+        jsr break_rock
+        jsr add_point
+        jmp @next
+@miss:  dey
+        bpl @shot
+@next:  dex
+        bpl @rock
+        rts</code></pre>
+    <p>Chaque test n'est qu'une soustraction et une comparaison non signée : le milieu du tir moins le coin du rocher n'est inférieur à 16 que s'il est à l'intérieur du rocher, puisqu'une différence négative est un grand nombre non signé.</p>
+
+    <h2 id="features">Fonctionnalités de WinASM65 utilisées</h2>
+    <p>Rock Patrol utilise l'essentiel de ce dont un petit projet NES a besoin de la part de l'assembleur. Où chaque fonctionnalité apparaît, et où elle est décrite :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Fonctionnalité</th><th>Où dans Rock Patrol</th><th>Référence</th></tr></thead>
+      <tbody>
+        <tr><td><code>.include</code></td><td><code>.include "nes.inc"</code> dans <code>game.asm</code> ; les exports du designer dans <code>data.asm</code> et <code>game.asm</code>.</td><td><a href="syntax.html#directives">Directives</a></td></tr>
+        <tr><td>Macros avec et sans paramètre</td><td><code>vblank_wait</code> (démarrage, <code>picture_on</code>) ; <code>set_ppu address</code> (<code>load_palettes</code>, <code>load_screen</code>, <code>draw_sky</code>).</td><td><a href="syntax.html#macros">Macros</a></td></tr>
+        <tr><td><code>.memarea</code> et <code>.res</code></td><td>Les variables en page zéro à partir de <code>$00</code>, et les tables des objets à partir de <code>$0300</code>, de <code>MAX_ROCKS</code>, <code>MAX_SHOTS</code> et <code>MAX_BURSTS</code> octets.</td><td><a href="syntax.html#directives">Directives</a></td></tr>
+        <tr><td><code>.org</code></td><td><code>$0000</code> dans <code>header.asm</code>, <code>$8000</code> dans <code>data.asm</code>, <code>$C000</code> dans <code>game.asm</code>, <code>$FFFA</code> dans <code>vectors.asm</code>.</td><td><a href="syntax.html#directives">Directives › Placement</a></td></tr>
+        <tr><td>Étiquettes locales <code>@name</code></td><td><code>@clear</code>, <code>@play</code>, <code>@over</code>, <code>@row</code>, <code>@attr</code>, <code>@tile</code>, <code>@frame</code>, <code>@shoot</code>, <code>@rock</code> dans plusieurs routines.</td><td><a href="syntax.html#labels">Étiquettes</a></td></tr>
+        <tr><td>Étiquettes anonymes <code>-</code>, <code>+</code> et <code>++</code></td><td><code>vblank_wait</code>, <code>wait_frame</code>, <code>read_pad</code>, <code>move_ship</code>, <code>scroll_sky</code> (avec <code>++</code>).</td><td><a href="syntax.html#labels">Étiquettes</a></td></tr>
+        <tr><td><code>.lobytes</code> / <code>.hibytes</code></td><td><code>spr_metasprites_lo</code> et <code>spr_metasprites_hi</code>, exportés par le designer.</td><td><a href="syntax.html#directives">Directives › Données</a></td></tr>
+        <tr><td>Chaînes dans <code>.byte</code></td><td><code>"NES"</code> dans l'en-tête.</td><td><a href="syntax.html#directives">Directives › Données</a></td></tr>
+        <tr><td><code>.incbin</code></td><td>Les écrans, <code>scr_title: .incbin "title.nam"</code> dans le <code>title.screen.asm</code> exporté.</td><td><a href="syntax.html#directives">Directives › Données</a></td></tr>
+        <tr><td><code>.word</code></td><td>Les trois vecteurs.</td><td><a href="syntax.html#directives">Directives › Données</a></td></tr>
+        <tr><td><code>.dsb</code></td><td><code>.dsb 8</code> : les huit octets à zéro qui terminent l'en-tête.</td><td><a href="syntax.html#directives">Directives › Données</a></td></tr>
+        <tr><td>Expressions avec <code>&lt;</code>, <code>&gt;</code>, <code>|</code>, <code>*</code>, <code>+</code>, <code>-</code> et parenthèses</td><td><code>#&lt;scr_title</code>, <code>#&gt;OAM</code>, <code>#CTRL_NMI|2</code>, <code>#&lt;(SKY_ROWS*16)</code>, <code>OAM+1,x</code>.</td><td><a href="syntax.html#expressions">Expressions</a></td></tr>
+        <tr><td>Constantes caractères, nombres binaires</td><td><code>adc #'0'</code> dans <code>draw_score</code> ; <code>%00001001</code>, les masques <code>PAD_</code>.</td><td><a href="syntax.html#numbers">Nombres et caractères</a></td></tr>
+        <tr><td>Constantes (<code>=</code>)</td><td>Les registres de <code>nes.inc</code>, le réglage du jeu (<code>SHOT_SPEED</code>, <code>FIRE_DELAY</code>, <code>HURT_FRAMES</code>…), les états, et les numéros exportés <code>SPR_MS_</code> et <code>PAL_</code>.</td><td><a href="syntax.html#constants">Constantes</a></td></tr>
+        <tr><td>Les noms qui ne diffèrent que par la casse sont le même nom</td><td>La raison pour laquelle chaque variable porte un nom distinct de toute constante : la variable <code>fire_wait</code> côtoie la constante <code>FIRE_DELAY</code>, jamais un <code>FIRE_WAIT</code>, qui serait le même nom.</td><td><a href="syntax.html#constants">Constantes</a>, <a href="assembler.html">Chaîne d'assemblage</a></td></tr>
+        <tr><td>Références en avant</td><td><code>jsr enter_title</code>, <code>jsr update_play</code> et les autres routines appelées avant d'être définies.</td><td><a href="syntax.html#constants">Constantes</a>, <a href="assembler.html">Chaîne d'assemblage</a></td></tr>
+        <tr><td>Adressage en page zéro choisi automatiquement</td><td><code>lda ship_x</code> et <code>inc score,x</code> prennent les formes page zéro sur deux octets ; <code>lda rock_y,x</code>, à <code>$0300</code> et au-delà, garde la forme absolue (<code>BD 06 03</code>).</td><td><a href="syntax.html#modes">Modes d'adressage</a></td></tr>
+        <tr><td>Unités, <code>Dependencies</code> et <code>.symb</code></td><td><code>vectors.asm</code> prend <code>NMI</code>, <code>RESET</code> et <code>IRQ</code> dans <code>game.symb</code> ; <code>game.asm</code> prend les écrans, la carte et les tables dans <code>data.symb</code>, y compris dans des expressions (<code>#&gt;scr_title</code>).</td><td><a href="segments.html#config-input">Input[]</a>, <a href="segments.html#order">Comment les unités sont résolues</a></td></tr>
+        <tr><td>Remplissage <code>Size</code> dans <code>Output</code></td><td><code>"$10"</code> pour l'en-tête, <code>"$4000"</code> et <code>"$3FFA"</code> pour les deux moitiés du programme ; <code>tiles.chr</code> pris tel quel, deux fois.</td><td><a href="segments.html#combine">Combinaison des fichiers</a></td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2 id="next">Pour aller plus loin</h2>
+    <div class="grid-2">
+      <a class="card" href="graphics.html"><h4>Graphics Designer</h4><p>Les éditeurs de chaque asset du jeu, les images au survol et l'aperçu en direct.</p></a>
+      <a class="card" href="vscode.html"><h4>VS Code</h4><p>Fiches au survol, colonne de listing et session de débogage, le tout sur Rock Patrol.</p></a>
+      <a class="card" href="segments.html"><h4>Projets et segments</h4><p>Chaque clé de <code>config.json</code>, avec un exemple complet construit à partir de ce jeu.</p></a>
+      <a class="card" href="monitor.html"><h4>Moniteur</h4><p>Le moniteur en terminal sur <code>rock_patrol.nes</code>, RAM et ROM en direct.</p></a>
+    </div>
+
+    <footer>
+      <p>Les adresses et les nombres d'octets de cette page proviennent de la construction du jeu avec la version Release de l'assembleur (<code>src/game.symb</code>).</p>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="Sur cette page"></aside>
+</div>
+</body>
+</html>

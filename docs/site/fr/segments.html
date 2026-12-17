@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projets et segments</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Assembleur</p>
+    <header class="page">
+      <h1>Projets et segments</h1>
+      <p class="lede">Un <code>config.json</code> décrit un programme composé de plusieurs sources : les unités à assembler et les noms que chacune peut prendre aux autres, les fichiers à mettre bout à bout dans l'image finale, et éventuellement la cible et l'émulateur. Cette page explique le fichier, la construction en deux phases qui le sous-tend, et les classes qui l'exécutent.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Fichiers source</h4>
+      <ul>
+        <li><a href="../../../WinASM65/src/Segments/SegmentModels.cs"><code>Segments/SegmentModels.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Segments/MultiSegmentOrchestrator.cs"><code>Segments/MultiSegmentOrchestrator.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Segments/BinaryCombiner.cs"><code>Segments/BinaryCombiner.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Segments/MemoryMap.cs"><code>Segments/MemoryMap.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Projects/ProjectSession.cs"><code>Projects/ProjectSession.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Core/SideFiles.cs"><code>Core/SideFiles.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Core/ConfigurationReader.cs"><code>Core/ConfigurationReader.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/CommandLineApplication.cs"><code>CommandLineApplication.cs</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/EmulatorLauncher.cs"><code>Monitor.Core/EmulatorLauncher.cs</code></a></li>
+        <li><a href="../../../WinASM65.Tooling/Dap/DebugEnvironment.cs"><code>Tooling/Dap/DebugEnvironment.cs</code></a></li>
+        <li><a href="../../../README.md"><code>README.md</code></a> (Assemble segments, Combine)</li>
+      </ul>
+    </aside>
+
+    <h2 id="overview">La construction en un coup d'œil</h2>
+    <p>La construction d'un projet comporte deux étapes qui ne savent rien l'une de l'autre. L'étape <strong>Input</strong> assemble chaque unité dans son propre fichier objet, déjà placé à son adresse réelle par son propre <code>.org</code> ; les noms passent d'une unité à l'autre par de petits fichiers annexes JSON. L'étape <strong>Output</strong> concatène ensuite les fichiers, fichiers objets comme binaires bruts, en complétant chacun jusqu'à une taille déclarée, et remet le résultat au format de la cible.</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 330" role="img" aria-label="Construction du projet example_rock_patrol : header.asm, data.asm, game.asm et vectors.asm sont assemblés dans l'ordre de déclaration en fichiers .o, data et game produisent aussi un .symb que game et vectors lisent ; header.o, data.o, game.o, vectors.o et les fichiers CHR sont concaténés avec bourrage en une seule charge utile, que le format de la cible écrit comme image">
+        <defs>
+          <marker id="sg-arrow1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <text x="20" y="22" class="muted" font-size="12.5">Input (MultiSegmentOrchestrator)</text>
+        <rect class="box-a" x="20" y="34" width="170" height="44" rx="8"/>
+        <text x="105" y="61" text-anchor="middle" font-weight="600">src/header.asm</text>
+        <rect class="box-a" x="20" y="90" width="170" height="44" rx="8"/>
+        <text x="105" y="117" text-anchor="middle" font-weight="600" font-size="12">src/data.asm, game.asm</text>
+        <rect class="box-a" x="20" y="146" width="170" height="44" rx="8"/>
+        <text x="105" y="173" text-anchor="middle" font-weight="600">src/vectors.asm</text>
+
+        <rect class="box-b" x="250" y="34" width="150" height="44" rx="8"/>
+        <text x="325" y="61" text-anchor="middle">.o</text>
+        <rect class="box-b" x="250" y="90" width="150" height="44" rx="8"/>
+        <text x="325" y="117" text-anchor="middle">.o + .symb</text>
+        <rect class="box-b" x="250" y="146" width="150" height="44" rx="8"/>
+        <text x="325" y="173" text-anchor="middle">.o</text>
+        <path class="line" d="M190,56 L250,56" marker-end="url(#sg-arrow1)"/>
+        <path class="line" d="M190,112 L250,112" marker-end="url(#sg-arrow1)"/>
+        <path class="line" d="M190,168 L250,168" marker-end="url(#sg-arrow1)"/>
+        <path class="line" d="M325,134 L325,146" stroke-dasharray="4 3" marker-end="url(#sg-arrow1)"/>
+        <text x="336" y="143" class="muted" font-size="12">noms</text>
+
+        <text x="480" y="22" class="muted" font-size="12.5">Output (BinaryCombiner)</text>
+        <rect class="frame" x="480" y="34" width="400" height="160" rx="8"/>
+        <rect class="box-b" x="495" y="48" width="40" height="130" rx="4"/>
+        <text x="515" y="118" text-anchor="middle" font-size="11" transform="rotate(-90 515 118)">header.o</text>
+        <rect class="box-b" x="540" y="48" width="92" height="130" rx="4"/>
+        <text x="586" y="108" text-anchor="middle" font-size="13">data.o</text>
+        <text x="586" y="126" text-anchor="middle" class="muted" font-size="12">bourrage → $4000</text>
+        <rect class="box-b" x="638" y="48" width="92" height="130" rx="4"/>
+        <text x="684" y="108" text-anchor="middle" font-size="13">game.o</text>
+        <text x="684" y="126" text-anchor="middle" class="muted" font-size="12">bourrage → $3FFA</text>
+        <rect class="box-b" x="735" y="48" width="20" height="130" rx="3"/>
+        <rect class="box-d" x="760" y="48" width="52" height="130" rx="4"/>
+        <rect class="box-d" x="813" y="48" width="52" height="130" rx="4" fill-opacity="0.6"/>
+        <text x="786" y="118" text-anchor="middle" font-size="11" transform="rotate(-90 786 118)">tiles.chr</text>
+        <text x="839" y="118" text-anchor="middle" font-size="11" transform="rotate(-90 839 118)">tiles.chr</text>
+        <path class="line" d="M400,168 L480,168" marker-end="url(#sg-arrow1)"/>
+        <path class="line" d="M400,112 L480,112" marker-end="url(#sg-arrow1)"/>
+        <path class="line" d="M400,56 L480,56" marker-end="url(#sg-arrow1)"/>
+
+        <rect class="box-c" x="560" y="240" width="240" height="56" rx="8"/>
+        <text x="680" y="264" text-anchor="middle" font-weight="600">ExecutablePublisher</text>
+        <text x="680" y="283" text-anchor="middle" class="muted" font-size="12">ou une simple écriture si le format est bin</text>
+        <path class="line" d="M680,194 L680,240" marker-end="url(#sg-arrow1)"/>
+        <text x="20" y="250" class="muted" font-size="12.5">Bleu : sources. Vert : fichiers assemblés. Violet : fichiers binaires</text>
+        <text x="20" y="268" class="muted" font-size="12.5">pris tels quels. header.o occupe $10 octets ; la case étroite est vectors.o (6 octets).</text>
+        <text x="20" y="300" class="muted" font-size="12.5">Flèche pointillée : vectors.asm lit NMI, RESET et IRQ dans game.symb ;</text>
+        <text x="20" y="318" class="muted" font-size="12.5">game.asm lit les noms des tables dans data.symb.</text>
+      </svg>
+    </div>
+
+    <p>La ligne de commande l'exécute par <code>WinASM65 -c config.json</code>, éventuellement avec <code>-l</code> pour les listings et <code>-t</code>, <code>-cpu</code>, <code>-format</code> pour remplacer la cible. Les outils de l'éditeur exécutent la même construction au moyen de <a href="#session"><code>ProjectSession</code></a>. Chaque clé du fichier est listée dans la <a href="#config">référence de config.json</a> ci-dessous.</p>
+
+    <h2 id="config">Référence de config.json</h2>
+    <p>Cette section liste chaque clé que le code lit dans <code>config.json</code>, avec son type, sa valeur par défaut et son effet. Deux lecteurs différents parcourent le fichier :</p>
+    <ul>
+      <li><strong><code>Target</code>, <code>Input</code> et <code>Output</code></strong> sont lus par <code>JsonConfigurationReader</code> avec Newtonsoft.Json dans un <code>ConfigFile</code> (<code>Segments/SegmentModels.cs</code>). Les noms de clés sont comparés <strong>sans tenir compte de la casse</strong> (<code>"input"</code> fonctionne), et une clé que les classes ne déclarent pas est <strong>ignorée en silence</strong> : une clé mal orthographiée (<code>"Sytem"</code>) n'est donc pas signalée, le champ garde simplement sa valeur par défaut. Une valeur du mauvais type arrête l'exécution, par exemple <code>Could not convert string to boolean: yes. Path 'Target.Ines.Battery'</code>.</li>
+      <li><strong><code>Emulator</code></strong> ne fait pas partie de <code>ConfigFile</code>. Le moniteur et l'adaptateur de débogage le lisent au moyen d'une seule classe, <code>EmulatorConfiguration.Read</code> (<code>Monitor.Core/Emulators</code>), avec <code>System.Text.Json</code> ; ses noms de clés sont eux aussi comparés <strong>sans tenir compte de la casse</strong>. La ligne de commande analyse tout de même le fichier entier, si bien qu'une erreur de syntaxe dans <code>Emulator</code> (un <code>\</code> non échappé dans un chemin Windows, par exemple) fait aussi échouer la construction.</li>
+    </ul>
+    <div class="callout">
+      <p><strong>Chemins relatifs.</strong> En ligne de commande (<code>WinASM65 -c config.json</code>), chaque chemin de <code>Input</code> et de <code>Output</code> est relatif au <strong>répertoire courant</strong> : lancez-la depuis le répertoire du projet, comme le fait <code>compile.bat</code>. Tout ce qui est construit au moyen de <a href="#session"><code>ProjectSession</code></a> (tâche de construction VS Code, adaptateur de débogage, serveur de langage, <code>BUILD</code> du moniteur) les résout par rapport au <strong>répertoire de <code>config.json</code></strong>. <code>Emulator.Path</code> est toujours relatif au répertoire de <code>config.json</code>.</p>
+    </div>
+
+    <h3 id="config-example">Un exemple complet</h3>
+    <p>Toutes les clés d'un projet NES, pour <a href="example.html">Rock Patrol</a> (<code>example_rock_patrol</code>). Cette configuration construit le même <code>rock_patrol.nes</code> de 40 976 octets que celui du dépôt (octet pour octet ; vérifié avec la construction Release), à cette différence près que l'en-tête iNES vient de la section <code>Ines</code> au lieu de <code>src/header.asm</code>, qui n'est plus une entrée. Les régions ne sont que des déclarations : les trois qui contiennent du code et des données (<code>DATA</code>, <code>PRG</code>, <code>VECTORS</code>) correspondent aux <code>.org</code> des sources, <code>ZEROPAGE</code> contient les variables du jeu (<code>.memarea $0000</code> et <code>.res</code>), <code>OAM</code> est la page que le jeu copie vers le PPU à chaque image, et <code>RAMCODE</code>, que le jeu n'utilise pas, illustre le type <code>rw</code> et la clé <code>Load</code>. JSON n'a pas de commentaires, les explications sont donc dans les tableaux ci-dessous.</p>
+<pre><code>{
+  "Target": {
+    "System": "nes",
+    "Cpu": "6502",
+    "Format": "ines",
+    "LoadAddress": "$8000",
+    "DefineHardwareSymbols": true,
+    "Ines": {
+      "PrgBanks": 2,
+      "ChrBanks": 1,
+      "Mapper": 0,
+      "Mirroring": "horizontal",
+      "Battery": false
+    },
+    "Hardware": {
+      "Model": "nes",
+      "VideoStandard": "ntsc"
+    },
+    "Regions": [
+      { "Name": "ZEROPAGE", "Address": "$0000", "Size": "$100",  "Type": "bss" },
+      { "Name": "OAM",      "Address": "$0200", "Size": "$100",  "Type": "bss" },
+      { "Name": "RAMCODE",  "Address": "$0600", "Size": "$80",   "Type": "rw", "Load": "$E000" },
+      { "Name": "DATA",     "Address": "$8000", "Size": "$4000", "Bank": 0, "Type": "ro" },
+      { "Name": "PRG",      "Address": "$C000", "Size": "$3FFA", "Bank": 1, "Type": "ro" },
+      { "Name": "VECTORS",  "Address": "$FFFA", "Size": "6",     "Type": "ro" }
+    ]
+  },
+  "Input": [
+    {
+      "FileName": "src/data.asm",
+      "Dependencies": []
+    },
+    {
+      "FileName": "src/game.asm",
+      "OutputFile": "src/game.o",
+      "Dependencies": ["src/data.asm"]
+    },
+    {
+      "FileName": "src/vectors.asm",
+      "Dependencies": ["src/game.asm"]
+    }
+  ],
+  "Output": {
+    "ObjectFile": "rock_patrol.nes",
+    "Files": [
+      { "FileName": "src/data.o", "Size": "$4000" },
+      { "FileName": "src/game.o", "Size": "$3FFA" },
+      { "FileName": "src/vectors.o" },
+      { "FileName": "chr/tiles.chr" },
+      { "FileName": "chr/tiles.chr" }
+    ]
+  },
+  "Emulator": {
+    "Name": "mesen2",
+    "Path": "C:\\Emulators\\Mesen2\\Mesen.exe"
+  }
+}</code></pre>
+    <p>Une grande partie de la section <code>Target</code> répète ce que <code>"System": "nes"</code> implique déjà (CPU, format, symboles matériels, NTSC) ; elle est détaillée ici pour montrer les clés. Les banques et le mapper sont propres au jeu : deux banques PRG de 16 Ko, une banque CHR de 8 Ko, mapper 0 (NROM). <code>Mirroring</code> est l'exception : la valeur par défaut de <code>nes</code> est verticale, et le jeu défile verticalement, ce qui exige un mirroring horizontal. Le système <code>nes</code> prédéfinit des symboles matériels (<code>PPUCTRL</code>, <code>OAMDMA</code>, <code>JOY1</code>…) avec les mêmes valeurs que les constantes de <code>src/nes.inc</code> ; les définitions propres à la source l'emportent sur eux. <code>Emulator</code> nomme l'émulateur avec lequel déboguer (voir <a href="#config-emulator">Emulator</a>).</p>
+
+    <h3 id="config-other">Clés pour d'autres systèmes</h3>
+    <p>Quelques clés de <code>Target</code> ne concernent que d'autres formats ou machines. Voici trois petites configurations, chacune complète et construite avec succès à partir d'une unité unique <code>main.asm</code> sans <code>.org</code>. Un fichier BBC Micro avec son en-tête de code :</p>
+<pre><code>{
+  "Target": {
+    "System": "bbc",
+    "LoadAddress": "$1900",
+    "RunAddress": "$1900",
+    "BbcFileType": "code",
+    "Title": "Demo",
+    "Author": "A. Programmer"
+  },
+  "Input": [ { "FileName": "main.asm" } ],
+  "Output": { "ObjectFile": "DEMO", "Files": [ { "FileName": "main.o" } ] }
+}</code></pre>
+    <p>Un Commodore 128 en 80 colonnes, avec toutes les clés de <code>Hardware</code> :</p>
+<pre><code>{
+  "Target": {
+    "System": "c128",
+    "Hardware": {
+      "Model": "c128",
+      "VideoStandard": "pal",
+      "VideoChip": "vdc",
+      "SoundChip": "8580"
+    }
+  },
+  "Input": [ { "FileName": "main.asm" } ],
+  "Output": { "ObjectFile": "demo.prg", "Files": [ { "FileName": "main.o" } ] }
+}</code></pre>
+    <p>Une cartouche Atari 2600 complétée à 4 Ko :</p>
+<pre><code>{
+  "Target": {
+    "System": "atari2600",
+    "LoadAddress": "$F000",
+    "RomSize": "$1000"
+  },
+  "Input": [ { "FileName": "main.asm" } ],
+  "Output": { "ObjectFile": "demo.a26", "Files": [ { "FileName": "main.o" } ] }
+}</code></pre>
+    <p>La première écrit <code>DEMO</code> avec un en-tête qui porte le titre, <code>(C) A. Programmer</code> et l'adresse de chargement <code>$1900</code> ; la deuxième un PRG dont l'adresse de chargement est <code>$1C01</code>, la valeur par défaut de <code>c128</code> ; la troisième une image de 4 096 octets.</p>
+
+    <h3 id="config-root">L'objet racine</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ</th><th>Type</th><th>Défaut</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>Target</code></td><td>objet</td><td>absent : la cible <code>raw</code> (6502, format <code>bin</code>, pas d'adresse de chargement, pas de symboles matériels)</td><td>La machine et le format de sortie. Lu par <code>TargetResolver</code> ; ses <code>Regions</code> par <code>MemoryMap</code>. Les options de ligne de commande <code>-t</code>, <code>-cpu</code> et <code>-format</code> remplacent <code>System</code>, <code>Cpu</code> et <code>Format</code>. Voir <a href="#config-target">Target</a>.</td></tr>
+        <tr><td><code>Input</code></td><td>tableau d'objets</td><td>absent : rien n'est assemblé</td><td>Les unités à assembler, lues par <code>MultiSegmentOrchestrator</code>. Sans lui, la ligne de commande exécute tout de même <code>Output</code> sur des fichiers déjà présents sur le disque ; <code>ProjectSession</code> refuse : <code>Nothing to build: the configuration declares no input.</code> Voir <a href="#config-input">Input</a>.</td></tr>
+        <tr><td><code>Output</code></td><td>objet</td><td>absent : pas d'image</td><td>L'image et les fichiers qui la composent, lus par <code>BinaryCombiner</code>, puis écrits par <code>ExecutablePublisher</code> dans le format de la cible. Voir <a href="#config-output">Output</a>.</td></tr>
+        <tr><td><code>Emulator</code></td><td>objet</td><td>absent : aucun émulateur configuré</td><td>L'émulateur que lancent l'action de lancement du moniteur et l'adaptateur de débogage. Ne fait pas partie de <code>ConfigFile</code>. Voir <a href="#config-emulator">Emulator</a>.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="config-target">Target</h3>
+    <p>Classe <code>TargetConf</code>. <code>TargetResolver.Resolve</code> part de l'entrée du catalogue nommée par <code>System</code> (ou par <code>-t</code>) et remplace chaque champ que la section définit ; <code>-cpu</code> et <code>-format</code> sont appliqués en dernier. « Nombre » signifie ci-dessous une <em>chaîne</em> lue par <code>NumericLiteral</code> : <code>"$C000"</code>, <code>"0xC000"</code> et <code>"49152"</code> sont la même valeur. Le processus est décrit sur la page <a href="targets.html#resolve">Cibles</a>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ</th><th>Type</th><th>Défaut</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>System</code></td><td>chaîne</td><td>aucun (<code>raw</code>)</td><td>Un identifiant du catalogue : <code>raw</code>, <code>nes</code>, <code>famicom</code>, <code>nes-pal</code>, <code>nes-ntsc</code>, <code>c64</code>, <code>c64c</code>, <code>c64-pal</code>, <code>c64-ntsc</code>, <code>c128</code>, <code>c128-vdc</code>, <code>c128d</code>, <code>vic20</code>, <code>vic20-pal</code>, <code>vic20-ntsc</code>, <code>plus4</code>, <code>c16</code>, <code>pet2001</code>, <code>pet</code>, <code>pet2001n</code>, <code>cbm2-80</code>, <code>cbm2-40</code>, <code>x16</code>, <code>apple2</code>, <code>apple2e</code>, <code>atari8</code>, <code>atari800</code>, <code>atari2600</code>, <code>vcs</code>, <code>bbc</code>, <code>bbcmicro</code>, <code>tube</code>, <code>bbc2p</code>, <code>tube65c02</code>, <code>electron</code>, <code>oric</code>, <code>lynx</code>. La casse, <code>-</code> et <code>_</code> sont ignorés. Il prédéfinit le CPU, le format, l'adresse de chargement, les symboles matériels et, pour certains systèmes, les valeurs iNES, matérielles, de taille de ROM et BBC. Un identifiant inconnu arrête l'exécution : <code>Unknown system 'spectrum'. Use -t list.</code> Voir le <a href="targets.html#catalog">catalogue</a>.</td></tr>
+        <tr><td><code>Cpu</code></td><td>chaîne</td><td>celui du système (<code>6502</code> pour <code>raw</code>)</td><td><code>6502</code>, <code>6502x</code>, <code>65c02</code>, <code>r65c02</code> ou <code>w65c02</code>, plus les alias <code>nmos</code>, <code>nmos6502</code>, <code>nmos6502x</code>, <code>6502illegal</code>, <code>cmos</code>, <code>rockwell</code>, <code>w65c02s</code>, <code>wdc65c02</code>. Inconnu : <code>Unknown CPU 'z80'. Use 6502, 6502x, 65c02, r65c02, w65c02.</code> Voir <a href="cpus.html">CPU</a>.</td></tr>
+        <tr><td><code>Format</code></td><td>chaîne</td><td>celui du système (<code>bin</code> pour <code>raw</code>)</td><td><code>bin</code>, <code>ines</code>, <code>prg</code>, <code>xex</code>, <code>a2bin</code>, <code>rom</code>, <code>o65</code>, <code>ihex</code>, <code>srec</code>, <code>bbc</code>, <code>tube</code>, <code>prodos</code>, <code>dos32</code>, <code>dos33</code>, sans tenir compte de la casse. Un nom inconnu n'est signalé qu'à l'écriture de l'image, après l'assemblage : <code>Unknown output format 'nes'</code>. <code>w65</code> ne fonctionne qu'avec <code>-f</code> ; dans un projet, c'est un format inconnu. Voir <a href="targets.html#formats">Formats</a>.</td></tr>
+        <tr><td><code>LoadAddress</code></td><td>nombre (chaîne)</td><td>celle du système (<code>$0801</code> pour <code>c64</code>, <code>$0E00</code> pour <code>bbc</code>… ; aucune pour <code>nes</code> et <code>raw</code>)</td><td>Deux usages. C'est l'origine de toute unité qui n'a pas de <code>.org</code>. Et c'est l'adresse que les formats porteurs d'adresse (<code>prg</code>, <code>xex</code>, <code>a2bin</code>, <code>o65</code>, <code>ihex</code>, <code>srec</code>, <code>bbc</code>, <code>prodos</code>, <code>dos32</code>/<code>dos33</code>) écrivent lors de la construction d'un projet : le <code>.org</code> des unités n'y est pas transmis au format (seul <code>-f</code> le fait), si bien qu'un projet <code>c64</code> dont le code est à <code>.org $C000</code> reçoit quand même un en-tête PRG <code>$0801</code> sauf si ce champ indique <code>$C000</code>. Une valeur illisible ou hors limites (au-delà de <code>$FFFF</code>) est ignorée sans message.</td></tr>
+        <tr><td><code>RunAddress</code></td><td>nombre (chaîne)</td><td>aucune</td><td>Le point d'entrée : <code>xex</code> ajoute un segment d'exécution en <code>$02E0</code>, <code>ihex</code> et <code>srec</code> l'écrivent comme enregistrement de démarrage (par défaut : l'adresse de chargement). <code>prg</code> et <code>bbc</code> l'utilisent, lorsqu'elle est définie, <em>avant</em> <code>LoadAddress</code> comme adresse qu'ils écrivent. Les autres formats l'ignorent. Les valeurs illisibles sont ignorées.</td></tr>
+        <tr><td><code>RomSize</code></td><td>nombre (chaîne)</td><td>4096 pour <code>atari2600</code> / <code>vcs</code>, sinon aucune</td><td>Format <code>rom</code> uniquement : l'image est complétée par des zéros jusqu'à cette taille ; sans elle, jusqu'à la puissance de deux suivante. Une charge utile plus grande échoue : <code>ROM size is smaller than the assembled payload.</code> Les valeurs nulles, négatives ou illisibles sont ignorées.</td></tr>
+        <tr><td><code>DefineHardwareSymbols</code></td><td>booléen</td><td>celui du système : vrai pour tous les systèmes du catalogue sauf <code>raw</code> et <code>lynx</code> ; faux sans système</td><td>Lorsqu'il est vrai, les noms de registres du système (<code>PPUSTATUS</code>, <code>OAMDMA</code>… pour la NES) sont prédéfinis dans chaque unité. À faux, ils ne sont pas définis.</td></tr>
+        <tr><td><code>Ines</code></td><td>objet</td><td>celui du système (pour <code>nes</code> : voir ci-dessous)</td><td>L'en-tête iNES, utilisé par le format <code>ines</code> uniquement. Voir <a href="#config-ines">Target.Ines</a>.</td></tr>
+        <tr><td><code>Hardware</code></td><td>objet</td><td>les options du système (pour <code>nes</code> : modèle <code>nes</code>, standard <code>ntsc</code>, ou <code>pal</code> pour <code>nes-pal</code>) ; aucune pour les machines sans variantes</td><td>Variante de la machine. Validée, mais elle ne modifie pas la table des symboles. Voir <a href="#config-hardware">Target.Hardware</a>.</td></tr>
+        <tr><td><code>Regions</code></td><td>tableau d'objets</td><td>vide : rien n'est vérifié</td><td>Régions mémoire déclarées, utilisées pour vérifier <code>.org</code> et <code>.res</code> et pour définir des symboles de région. Voir <a href="#config-regions">Target.Regions[]</a> et <a href="#memory-map">la carte mémoire</a>.</td></tr>
+        <tr><td><code>BbcFileType</code></td><td>chaîne</td><td><code>code</code> pour <code>bbc</code> / <code>bbcmicro</code>, sinon aucun</td><td>Format <code>bbc</code> uniquement. <code>code</code> : un en-tête de code, puis le code ; <code>text</code> : <code>$FF</code>, puis la charge utile ; <code>flat</code> (aussi <code>raw</code>, <code>bin</code>) : la charge utile seule. Toute autre valeur est prise pour <code>code</code>.</td></tr>
+        <tr><td><code>Title</code></td><td>chaîne</td><td><code>1.00</code></td><td>Format <code>bbc</code>, type <code>code</code> : le titre dans l'en-tête de code.</td></tr>
+        <tr><td><code>Author</code></td><td>chaîne</td><td><code>WinASM65</code></td><td>Format <code>bbc</code>, type <code>code</code> : écrit sous la forme <code>(C) Author</code> dans l'en-tête de code.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="config-ines">Target.Ines</h3>
+    <p>Classe <code>InesConf</code>, appliquée par <code>TargetResolver.ApplyInes</code> et écrite par <code>InesFormat</code>. Les valeurs par défaut ci-dessous sont celles de la famille <code>nes</code> ; une cible qui n'est pas une NES mais utilise <code>"Format": "ines"</code> part plutôt des valeurs par défaut de <code>ResolvedTarget</code>, qui ne diffèrent que par 0 banque CHR. <strong>Lorsque la charge utile commence déjà par <code>NES\x1A</code>, comme dans l'<code>example_rock_patrol</code> du dépôt dont l'en-tête est assemblé par <code>src/header.asm</code>, elle est écrite telle quelle et toute cette section est ignorée.</strong></p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ</th><th>Type</th><th>Défaut</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>PrgBanks</code></td><td>entier</td><td>1</td><td>Nombre de banques PRG de 16 Ko, octet 4 de l'en-tête. Zéro ou négatif compte pour 1.</td></tr>
+        <tr><td><code>ChrBanks</code></td><td>entier</td><td>1 (systèmes NES)</td><td>Nombre de banques CHR de 8 Ko, octet 5 de l'en-tête. Négatif compte pour 0. La charge utile doit tenir dans PRG + CHR (<code>Payload is larger than iNES PRG+CHR size.</code>) ; une charge plus courte est complétée par des zéros.</td></tr>
+        <tr><td><code>Mapper</code></td><td>entier</td><td>0</td><td>Numéro de mapper : quartet bas dans le quartet haut de l'octet 6, quartet haut dans l'octet 7. Seules les valeurs 0–255 sont exprimables.</td></tr>
+        <tr><td><code>Mirroring</code></td><td>chaîne</td><td><code>vertical</code></td><td><code>vertical</code> ou <code>v</code> met le bit <code>$01</code> de l'octet 6 ; <code>four</code>, <code>4</code> ou <code>fourscreen</code> met <code>$08</code> ; toute autre valeur (<code>horizontal</code>) n'en met aucun.</td></tr>
+        <tr><td><code>Battery</code></td><td>booléen</td><td>faux</td><td>Met le bit <code>$02</code> de l'octet 6 (RAM PRG sauvegardée par pile). Pas facultatif comme les autres : dès que la section <code>Ines</code> est présente, un <code>Battery</code> absent vaut faux.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="config-hardware">Target.Hardware</h3>
+    <p>Classe <code>HardwareConf</code>. Chaque clé définie remplace la valeur du préréglage (mise en minuscules), puis <code>HardwareRules.Reject</code> refuse les combinaisons que la machine ne peut pas avoir et l'exécution s'arrête avec la raison, par exemple <code>unknown video standard 'secam'. Use pal or ntsc. (Parameter 'config')</code>. Voir <a href="targets.html#hardware">Variantes matérielles</a>.</p>
+    <div class="callout">
+      <p>La section est <strong>validée et stockée, pas appliquée</strong> : la table des symboles matériels est celle que le catalogue a construite pour le <code>System</code> nommé. Choisir <code>"VideoChip": "vic"</code> sur un <code>cbm2-80</code> ne définit pas <code>VIC</code> ; choisissez plutôt l'identifiant du catalogue qui présélectionne la variante. Le seul autre effet concerne le format <code>prg</code> : une cible avec <code>Hardware</code> et sans adresse obtient une erreur au lieu d'un <code>$0801</code> deviné.</p>
+    </div>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ</th><th>Type</th><th>Défaut</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>Model</code></td><td>chaîne</td><td>celui du système</td><td>Modèles connus : <code>c64</code>, <code>c64c</code>, <code>c128</code>, <code>c128d</code>, <code>vic20</code>, <code>plus4</code>, <code>c16</code>, <code>pet2001</code>, <code>pet2001n</code>, <code>cbm2</code>, <code>nes</code>. Non vérifié par rapport à cette liste : un autre nom est accepté.</td></tr>
+        <tr><td><code>VideoStandard</code></td><td>chaîne</td><td>celui du système (<code>ntsc</code> pour <code>nes</code>, <code>pal</code> pour <code>nes-pal</code>…)</td><td><code>pal</code> ou <code>ntsc</code> ; toute autre valeur est refusée.</td></tr>
+        <tr><td><code>VideoChip</code></td><td>chaîne</td><td>celui du système</td><td><code>vic</code>, <code>vdc</code>, <code>ted</code> ou <code>crtc</code>. Refusés : toute puce sur <code>pet2001</code> / <code>pet2001n</code> ; <code>vdc</code> hors de <code>c128</code>, <code>c128d</code>, <code>cbm2</code> ; <code>ted</code> hors de <code>plus4</code>, <code>c16</code> ; <code>crtc</code> hors de <code>cbm2</code>.</td></tr>
+        <tr><td><code>SoundChip</code></td><td>chaîne</td><td>celui du système</td><td><code>6581</code>, <code>8580</code>, <code>ted</code> ou <code>vic</code> ; toute autre valeur est refusée, et un SID (<code>6581</code>, <code>8580</code>) est refusé sur <code>plus4</code> et <code>c16</code>.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="config-regions">Target.Regions[]</h3>
+    <p>Classe <code>RegionConf</code>, convertie en <code>MemoryMap</code> par <code>MemoryMap.TryBuild</code>. Les régions sont déclaratives : elles ne placent aucun octet. Ce qu'elles vérifient, et les symboles qu'elles définissent, sont décrits dans <a href="#memory-map">MemoryMap</a>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ</th><th>Type</th><th>Défaut</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>Name</code></td><td>chaîne</td><td><code>#</code> + indice</td><td>Utilisé dans les messages et, lorsque c'est un identifiant valide, pour nommer les symboles de la région (<code>OAM_START</code>, <code>OAM_SIZE</code>…). Les doublons (sans tenir compte de la casse) sont refusés.</td></tr>
+        <tr><td><code>Address</code></td><td>nombre (chaîne)</td><td>obligatoire</td><td>Base de la région, l'adresse à laquelle le code <em>s'exécute</em> : ce par rapport à quoi un <code>.org</code> est vérifié. Absente : <code>Region 'X' declares no Address.</code></td></tr>
+        <tr><td><code>Size</code></td><td>nombre (chaîne)</td><td>jusqu'à <code>$FFFF</code></td><td>Taille en octets, lue par <code>NumericLiteral</code> (donc <code>"6"</code> vaut six, contrairement à <code>Output.Files[].Size</code>). Ne doit pas dépasser <code>$FFFF</code>. Une région sans taille ne définit pas de symbole <code>_END</code> / <code>_SIZE</code> et n'est pas vérifiée pour les chevauchements.</td></tr>
+        <tr><td><code>Bank</code></td><td>entier</td><td>aucune</td><td>Numéro de banque, affiché dans les messages ; rien d'autre ne l'utilise. Un nombre JSON (<code>"$1"</code> n'est pas analysé) ; les valeurs négatives sont refusées.</td></tr>
+        <tr><td><code>Type</code></td><td>chaîne</td><td><code>ro</code></td><td><code>ro</code> (aussi <code>r</code>), <code>rw</code> (aussi <code>r/w</code>) ou <code>bss</code>. Un <code>.org</code> dans une région <code>bss</code> est une erreur ; un <code>.res</code> qui déborde d'une région <code>bss</code> dimensionnée est une erreur.</td></tr>
+        <tr><td><code>Load</code></td><td>nombre (chaîne)</td><td>l'<code>Address</code></td><td>Où les octets sont stockés lorsque cela diffère de l'endroit où ils s'exécutent. Son seul effet est le symbole <code>NAME_LOAD</code>.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="config-input">Input[]</h3>
+    <p>Classe <code>Segment</code>, une par unité, traitée par <code>MultiSegmentOrchestrator</code> dans l'ordre du tableau (voir <a href="#order">Comment les unités sont résolues</a>). Les fichiers <code>.include</code> ne sont pas des unités : ils sont lus comme partie de la source qui les inclut.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ</th><th>Type</th><th>Défaut</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>FileName</code></td><td>chaîne</td><td>obligatoire</td><td>La source de l'unité. Absent : <code>Segment source file is required.</code> ; introuvable : <code>File doesn't exist</code>. Son chemin sans extension est aussi le nom de base des fichiers annexes de l'unité (<code>.symb</code>, <code>.Unsolved</code>, <code>.UnsolvedExpr</code>, <code>.lst</code>), qui restent à côté de la source quoi que dise <code>OutputFile</code>.</td></tr>
+        <tr><td><code>OutputFile</code></td><td>chaîne</td><td>le chemin de la source avec <code>.o</code> à la place de son extension</td><td>Où va le fichier objet de l'unité. <code>Output.Files</code> doit alors nommer ce chemin.</td></tr>
+        <tr><td><code>Dependencies</code></td><td>tableau de chaînes</td><td><code>[]</code></td><td>Les sources (telles qu'écrites dans leur <code>FileName</code>) dont cette unité utilise les noms globaux. Pour chacune, l'unité lit le <code>.symb</code> situé à côté de cette source, et seulement s'il lui reste des noms à résoudre après la première phase. L'ordre de <code>Input</code> n'a pas d'importance et les cycles sont permis, mais les dépendances <strong>ne sont pas transitives</strong>. Un fichier manquant fait échouer la construction : <code>Dependency symbol file doesn't exist: src/game.symb</code>.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="config-output">Output</h3>
+    <p>Classe <code>CombineConf</code>, lue par <code>BinaryCombiner</code> (voir <a href="#combine">Combiner les fichiers</a>).</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ</th><th>Type</th><th>Défaut</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>ObjectFile</code></td><td>chaîne</td><td>ligne de commande : obligatoire (<code>An output object file is required.</code>) ; <code>ProjectSession</code> : <code>out.bin</code></td><td>L'image à écrire, dans le format de la cible. Son répertoire est créé s'il manque. C'est aussi la ROM que l'action de lancement du moniteur passe à l'émulateur.</td></tr>
+        <tr><td><code>Files</code></td><td>tableau d'objets</td><td><code>[]</code></td><td>Les fichiers à mettre bout à bout, dans l'ordre. Sans entrée, l'image est vide (la ligne de commande écrit un fichier de 0 octet) ; un <code>null</code> explicite échoue : <code>At least one input file is required.</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="config-files">Output.Files[]</h3>
+    <p>Classe <code>FileConf</code>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ</th><th>Type</th><th>Défaut</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>FileName</code></td><td>chaîne</td><td>obligatoire</td><td>N'importe quel fichier : le fichier objet d'une unité ou un binaire pris tel quel (<code>chr/tiles.chr</code>). Absent ou introuvable : <code>Input file doesn't exist: …</code></td></tr>
+        <tr><td><code>Size</code></td><td>chaîne</td><td>la longueur propre du fichier</td><td>La place que le fichier occupe dans l'image ; il est complété par des <code>$00</code> jusqu'à elle. Toujours lue en <strong>hexadécimal</strong>, avec ou sans <code>$</code> initial : <code>"10"</code> vaut 16 octets, et <code>"0x10"</code> n'est pas analysé. Un fichier plus grand que sa <code>Size</code>, ou une <code>Size</code> illisible, échoue : <code>Invalid target size for: …</code>. Ne tronque jamais.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="config-emulator">Emulator</h3>
+    <p>L'émulateur sur lequel un projet est débogué, lu par <code>EmulatorConfiguration.Read</code> à la fois pour le moniteur (<code>EmulatorLauncher.FromProjectConfiguration</code>, à partir du <code>config.json</code> de son répertoire courant lorsqu'il est lancé sans <code>--emulator-path</code>, avec la ROM que nomme <code>Output.ObjectFile</code>) et pour l'adaptateur de débogage (<code>DebugEnvironment.ConfiguredEmulator</code> ; <code>emulatorPath</code>, <code>emulator</code> et <code>bridge</code> de <code>launch.json</code> le remplacent, voir <a href="tooling.html#launch">l'adaptateur de débogage</a>). Les noms de clés sont comparés sans tenir compte de la casse ; une section sans <code>Path</code> compte comme absente. La façon dont chaque émulateur est lancé, et le contrat auquel répond son pont, sont décrits sur <a href="bridges.html">Ponts d'émulateur</a>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ</th><th>Type</th><th>Défaut</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>Name</code></td><td>chaîne</td><td><code>mesen2</code> pour un <code>Mesen.exe</code>, sinon personnalisé</td><td>L'adaptateur d'émulateur : <code>mesen2</code> (Mesen2 2.1.1, débogage complet), <code>mesence</code> (MesenCE, mémoire uniquement), ou tout autre nom pour un émulateur personnalisé lancé avec <code>Arguments</code>.</td></tr>
+        <tr><td><code>Path</code></td><td>chaîne</td><td>aucun : pas d'émulateur</td><td>L'exécutable de l'émulateur. Un chemin relatif est résolu par rapport au répertoire de <code>config.json</code>. En JSON, un chemin Windows demande des barres obliques inverses doublées.</td></tr>
+        <tr><td><code>Bridge</code></td><td>chaîne</td><td>celui de l'adaptateur</td><td>Le script de pont à charger à la place : un chemin (relatif à <code>config.json</code>), ou le nom de fichier d'un pont livré dans <code>Bridge/</code>.</td></tr>
+        <tr><td><code>Arguments</code></td><td>chaîne</td><td><code>{rom}</code></td><td>La ligne de commande d'un émulateur personnalisé, où <code>{rom}</code>, <code>{script}</code> et <code>{port}</code> sont remplacés ; découpée aux espaces hors guillemets doubles. Mesen2 et MesenCE construisent leur propre ligne de commande et ne la lisent pas.</td></tr>
+        <tr><td><code>Port</code></td><td>entier</td><td>45678</td><td>Le port du pont qu'utilise l'action de lancement du moniteur. L'adaptateur de débogage prend un port libre (ou le <code>port</code> de <code>launch.json</code>) et le passe dans <code>MACHINE_PORT</code>.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="config-committed">L'exemple du dépôt</h3>
+    <p><code>example_rock_patrol/config.json</code>, tel qu'il figure dans le dépôt, n'a pas de section <code>Target</code> : la cible est donc <code>raw</code> et le format <code>bin</code> ; l'image est écrite exactement telle que concaténée, et l'en-tête iNES est assemblé depuis la source :</p>
+<pre><code>{
+	"Input": [
+		{
+			"FileName": "src/header.asm",
+			"Dependencies": []
+		},
+		{
+			"FileName": "src/data.asm",
+			"Dependencies": []
+		},
+		{
+			"FileName": "src/game.asm",
+			"Dependencies": ["src/data.asm"]
+		},
+		{
+			"FileName": "src/vectors.asm",
+			"Dependencies": ["src/game.asm"]
+		}
+	],
+	"Output": {
+		"ObjectFile": "rock_patrol.nes",
+		"Files": [
+			{
+				"FileName": "src/header.o",
+				"Size": "$10"
+			},
+			{
+				"FileName": "src/data.o",
+				"Size": "$4000"
+			},
+			{
+				"FileName": "src/game.o",
+				"Size": "$3FFA"
+			},
+			{
+				"FileName": "src/vectors.o"
+			},
+			{
+				"FileName": "chr/tiles.chr"
+			},
+			{
+				"FileName": "chr/tiles.chr"
+			}
+		]
+	},
+	"Emulator": {
+		"Name": "mesen2",
+		"Path": "C:\\Emulators\\Mesen2\\Mesen.exe"
+	}
+}</code></pre>
+    <p><code>header.asm</code> émet tout l'en-tête de 16 octets à partir de <code>.org $0000</code> (<code>"NES", $1A</code>, deux banques PRG, une banque CHR, les drapeaux <code>$00</code> (mapper 0, mirroring horizontal) et <code>$00</code>, puis <code>.dsb 8</code> zéros), si bien que <code>"Size": "$10"</code> n'ajoute aucun bourrage : il fait seulement échouer la construction si l'en-tête grandit un jour. <code>data.asm</code> commence à <code>.org $8000</code> ; ses 2 643 octets (les palettes, les deux écrans de 1 024 octets et la carte du ciel de <code>gfx/</code>, et trois petites tables) sont complétés jusqu'à <code>$4000</code>, les 16 premiers Ko de PRG. <code>game.asm</code> commence à <code>.org $C000</code> ; ses 1 713 octets (les métasprites et le code) sont complétés jusqu'à <code>$3FFA</code>, de sorte que <code>vectors.asm</code>, à <code>.org $FFFA</code>, tombe sur les six derniers octets de PRG. <code>vectors.asm</code> écrit les adresses de <code>NMI</code>, <code>RESET</code> et <code>IRQ</code>, que <code>game.asm</code> définit, d'où sa dépendance ; <code>game.asm</code> dépend de <code>data.asm</code> pour les noms des tables. Le jeu de tuiles, dessiné par le script graphique et modifié dans le <a href="graphics.html">Graphics Designer</a>, est pris tel quel, deux fois : les deux tables de motifs de 4 Ko de l'unique banque CHR de 8 Ko. L'image fait 16 + 32 768 + 8 192 = 40 976 octets. <code>Emulator</code> ne sert qu'au débogage : Mesen2 à un chemin d'exemple, à remplacer par le vôtre (ou à remplacer par le réglage <code>winasm65.emulatorPath</code> dans VS Code). La page <a href="example.html#project">Jeu d'exemple</a> explique le même fichier du point de vue du jeu.</p>
+
+    <h2 id="order">Comment les unités sont résolues</h2>
+    <p>Le nom de la section, « dépendances », suggère un graphe de dépendances trié avant la construction. Il n'y en a pas. <code>MultiSegmentOrchestrator.AssembleSegments</code> travaille en deux phases, toutes deux dans l'ordre où le tableau <code>Input</code> liste les unités, et <code>Dependencies</code> dit seulement <em>quels</em> fichiers de symboles une unité a le droit de lire lors de la seconde phase.</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 360" role="img" aria-label="Deux phases. Phase 1 : chaque unité est assemblée dans l'ordre de déclaration, les noms inconnus deviennent des valeurs provisoires nulles, et chaque unité écrit .o, .symb, .Unsolved et .UnsolvedExpr. Phase 2 : pour chaque unité ayant un fichier .Unsolved, le .o est rechargé, les éléments en attente sont rechargés, le .symb de chaque dépendance déclarée est fusionné, les symboles en attente sont résolus, et le .o est enregistré tandis que les fichiers annexes sont supprimés">
+        <defs>
+          <marker id="sg-arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <text x="20" y="24" font-weight="600">Phase 1 : assembler chaque unité</text>
+        <rect class="box-a" x="20" y="40" width="180" height="56" rx="8"/>
+        <text x="110" y="64" text-anchor="middle" font-weight="600">unité (ordre de la liste)</text>
+        <text x="110" y="83" text-anchor="middle" class="muted" font-size="12">ReportUndefinedSymbols = false</text>
+        <rect class="box-b" x="250" y="40" width="200" height="56" rx="8"/>
+        <text x="350" y="64" text-anchor="middle" font-weight="600">AssemblerEngine</text>
+        <text x="350" y="83" text-anchor="middle" class="muted" font-size="12">nom inconnu → valeur provisoire $00</text>
+        <rect class="box-d" x="500" y="30" width="380" height="76" rx="8"/>
+        <text x="515" y="52" font-size="13"><tspan font-weight="600">.o</tspan>  octets, valeurs provisoires comprises</text>
+        <text x="515" y="70" font-size="13"><tspan font-weight="600">.symb</tspan>  noms qu'elle a définis</text>
+        <text x="515" y="88" font-size="13"><tspan font-weight="600">.Unsolved / .UnsolvedExpr</tspan>  ce qui lui manque encore</text>
+        <path class="line" d="M200,68 L250,68" marker-end="url(#sg-arrow2)"/>
+        <path class="line" d="M450,68 L500,68" marker-end="url(#sg-arrow2)"/>
+        <text x="20" y="128" class="muted" font-size="12.5">Tout diagnostic en phase 1 arrête la construction avant la phase 2.</text>
+
+        <text x="20" y="168" font-weight="600">Phase 2 : pour chaque unité ayant laissé un fichier .Unsolved (ResolveSegment)</text>
+        <rect class="box-c" x="20" y="186" width="160" height="66" rx="8"/>
+        <text x="100" y="212" text-anchor="middle" font-size="13">nouvel assembleur</text>
+        <text x="100" y="232" text-anchor="middle" font-size="13">réémet le .o</text>
+        <rect class="box-c" x="200" y="186" width="160" height="66" rx="8"/>
+        <text x="280" y="212" text-anchor="middle" font-size="13">recharge .Unsolved</text>
+        <text x="280" y="232" text-anchor="middle" font-size="13">et .UnsolvedExpr</text>
+        <rect class="box-c" x="380" y="186" width="190" height="66" rx="8"/>
+        <text x="475" y="212" text-anchor="middle" font-size="13">fusionne le .symb de chaque</text>
+        <text x="475" y="232" text-anchor="middle" font-size="13">dépendance, ResolvePendingSymbols</text>
+        <rect class="box-c" x="590" y="186" width="130" height="66" rx="8"/>
+        <text x="655" y="212" text-anchor="middle" font-size="13">reste-t-il quelque chose ?</text>
+        <text x="655" y="232" text-anchor="middle" class="muted" font-size="12">→ Undefined symbol</text>
+        <rect class="box-b" x="740" y="186" width="140" height="66" rx="8"/>
+        <text x="810" y="212" text-anchor="middle" font-size="13">enregistre le .o,</text>
+        <text x="810" y="232" text-anchor="middle" font-size="13">supprime les annexes</text>
+        <path class="line" d="M180,219 L200,219" marker-end="url(#sg-arrow2)"/>
+        <path class="line" d="M360,219 L380,219" marker-end="url(#sg-arrow2)"/>
+        <path class="line" d="M570,219 L590,219" marker-end="url(#sg-arrow2)"/>
+        <path class="line" d="M720,219 L740,219" marker-end="url(#sg-arrow2)"/>
+        <text x="20" y="290" class="muted" font-size="12.5">Une unité sans fichier .Unsolved est déjà complète après la phase 1 et est ignorée.</text>
+        <text x="20" y="310" class="muted" font-size="12.5">Une valeur provisoire est corrigée quand chaque nom de son expression est connu : la passe 2 de l'assembleur, entre fichiers.</text>
+        <text x="20" y="330" class="muted" font-size="12.5">La première unité qui échoue arrête la phase 2 ; ses .Unsolved et .UnsolvedExpr restent sur le disque.</text>
+      </svg>
+    </div>
+
+    <h3>Conséquences</h3>
+    <ul>
+      <li><strong>L'ordre de <code>Input</code> ne décide pas si les noms se résolvent.</strong> Chaque unité est assemblée avant qu'aucune ne soit résolue : une unité peut donc précéder l'unité dont elle dépend, et deux unités peuvent dépendre l'une de l'autre (l'exemple du README lui-même comporte un cycle).</li>
+      <li><strong>Chaque unité dont vous utilisez les noms doit être listée.</strong> Un nom trouvé dans aucune dépendance déclarée fait échouer la construction, signalé à la ligne 0 de l'unité : <code>Line 0 - File main.asm - Type Undefined symbol</code>. Une dépendance dont le <code>.symb</code> manque (parce qu'elle n'a défini aucun nom global) échoue avec <code>Dependency symbol file doesn't exist</code>.</li>
+      <li><strong>Les dépendances ne sont pas transitives, et un <code>.symb</code> n'est écrit qu'une fois.</strong> Il contient les noms que son unité a pu définir seule en phase 1. Une constante qu'une unité calcule à partir de l'étiquette d'une autre unité (<code>ALIAS = target + 1</code>) est en attente en phase 1 : elle n'atteint donc jamais le <code>.symb</code> de cette unité, et une troisième unité ne peut pas l'utiliser.</li>
+      <li><strong>Une valeur provisoire garde la largeur qui lui a été donnée.</strong> Un opérande inconnu en phase 1 est émis avec une valeur provisoire de deux octets, avant que sa valeur puisse être comparée à <code>$FF</code> : une référence au nom en page zéro d'une autre unité garde donc la forme absolue (trois octets) de l'instruction.</li>
+      <li><strong>L'adresse vient de <code>.org</code>.</strong> Chaque unité est placée par son propre <code>.org</code> (ou, à défaut, à l'adresse de chargement de la cible). Rien dans le projet ne déplace une unité ; l'ordre de <code>Output</code> doit seulement concorder avec les adresses.</li>
+    </ul>
+
+    <h3>Les fichiers annexes</h3>
+    <p>Le seul canal entre les unités est le disque. La règle de nommage se trouve dans <code>SideFiles</code> pour que l'écrivain (<code>AssemblerEngine.ExportSymbolFiles</code>) et le lecteur (l'orchestrateur) ne puissent pas diverger : le nom de base est le chemin de la source sans son extension (<code>Path.ChangeExtension(path, null)</code>), et <code>SideFiles.Locate</code> place le fichier à côté de la source, sauf si un répertoire de fichiers annexes a été donné, auquel cas il crée ce répertoire et y place le fichier sous son propre nom.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Fichier</th><th>Type en JSON</th><th>Contenu</th></tr></thead>
+      <tbody>
+        <tr><td><code>.symb</code></td><td><code>Dictionary&lt;string, long&gt;</code></td><td>Les noms globaux et leurs valeurs, sans les noms générés (étiquettes locales et anonymes). Écrit seulement s'il n'est pas vide.</td></tr>
+        <tr><td><code>.Unsolved</code></td><td><code>Dictionary&lt;string, UnresolvedSymbol&gt;</code></td><td>Les noms dont la valeur dépend d'un nom encore inconnu, avec le décompte de ce qui manque.</td></tr>
+        <tr><td><code>.UnsolvedExpr</code></td><td><code>Dictionary&lt;ushort, UnresolvedExpr&gt;</code></td><td>Les valeurs provisoires du fichier objet, indexées par leur position relative à l'origine de l'unité, avec l'expression à évaluer.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Chaque unité démarre aussi avec les mêmes noms prédéfinis : les symboles matériels de la cible (lorsque <code>DefineHardwareSymbols</code> est actif) et les symboles de région de la <a href="#memory-map">carte mémoire</a>. Ils sont connus partout sans dépendance. Comme ils se trouvent dans la table globale de l'unité, ils sont aussi écrits dans son <code>.symb</code> : avec l'exemple complet ci-dessus, même <code>src/vectors.asm</code>, qui ne définit rien, laisse un <code>vectors.symb</code> contenant <code>PPUCTRL</code>, <code>ZEROPAGE_START</code> et le reste.</p>
+
+    <h2 id="orchestrator">MultiSegmentOrchestrator</h2>
+    <p>La classe qui exécute l'étape <code>Input</code>. Elle n'assemble pas elle-même : elle reçoit une fabrique, <code>Func&lt;IAssembler&gt;</code>, qu'elle appelle une fois par unité en phase 1 et une fois de plus par unité résolue en phase 2.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Membre</th><th>Rôle</th></tr></thead>
+      <tbody>
+        <tr><td><code>MultiSegmentOrchestrator(Func&lt;IAssembler&gt;)</code></td><td>Fichiers annexes à côté de leurs sources (la ligne de commande).</td></tr>
+        <tr><td><code>MultiSegmentOrchestrator(Func&lt;IAssembler&gt;, string sideFileDirectory)</code></td><td>Fichiers annexes dans un répertoire choisi par l'appelant. Ce doit être le même répertoire que celui où les assembleurs ont reçu l'ordre d'écrire (<code>AssemblerOptions.SideFileDirectory</code>).</td></tr>
+        <tr><td><code>AssembleSegments(IReadOnlyList&lt;Segment&gt;)</code></td><td>Exécute les deux phases et renvoie un <code>MultiSegmentResult</code> (un <code>OperationResult</code> : succès et diagnostics).</td></tr>
+        <tr><td><code>ResolveSegment</code> (privé)</td><td>La phase 2 pour une unité, comme dans le schéma ci-dessus.</td></tr>
+        <tr><td><code>GetObjectFile</code> (privé)</td><td><code>OutputFile</code>, ou le chemin de la source avec <code>.o</code>.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>La fabrique que passe l'appelant définit <code>ReportUndefinedSymbols = false</code>. En mode fichier unique, un nom inconnu est une erreur à la fin du fichier, car aucun autre fichier ne peut le définir ; dans un projet, c'est le cas normal, et l'orchestrateur pose lui-même la question une fois les dépendances chargées. La fabrique transmet aussi le CPU, les symboles prédéfinis, l'activation du listing et l'origine par défaut de la cible résolue, de sorte que chaque unité est assemblée pour la même machine.</p>
+
+    <h2 id="combine">Combiner les fichiers en une image</h2>
+    <p><code>BinaryCombiner</code> implémente <code>IBinaryCombiner</code>, qui a deux méthodes :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Méthode</th><th>Fait</th><th>Utilisée par</th></tr></thead>
+      <tbody>
+        <tr><td><code>Concatenate(CombineConf, out byte[] payload)</code></td><td>Construit l'image en mémoire.</td><td>la ligne de commande lorsque le format n'est pas <code>bin</code> ; <code>ProjectSession</code> toujours</td></tr>
+        <tr><td><code>Combine(CombineConf)</code></td><td>Appelle <code>Concatenate</code>, crée le répertoire de sortie si nécessaire, et écrit <code>ObjectFile</code>.</td><td>la ligne de commande lorsque le format est <code>bin</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Pour chaque entrée de <code>Files</code>, dans l'ordre, elle lit le fichier entier et, si une <code>Size</code> est donnée, l'agrandit jusqu'à cette taille avec des octets nuls ; puis elle l'ajoute à l'image. C'est tout : pas d'alignement, pas de valeur de remplissage, pas de vérification de chevauchement.</p>
+
+    <h3>Le champ Size</h3>
+    <ul>
+      <li>Il est lu en <strong>hexadécimal, qu'il commence ou non par <code>$</code></strong> : le code retire un <code>$</code> initial et analyse avec <code>NumberStyles.HexNumber</code>. <code>"100"</code> signifie 256 octets, pas 100. Écrivez le <code>$</code> pour que cela se voie.</li>
+      <li>Un fichier plus grand que sa <code>Size</code>, ou une <code>Size</code> qui ne s'analyse pas, arrête la construction : <code>Invalid target size for: main.o</code>. Le combineur ne tronque jamais.</li>
+      <li>L'octet de bourrage est toujours <code>$00</code>.</li>
+      <li>Sans <code>Size</code>, le fichier occupe exactement sa propre longueur.</li>
+    </ul>
+    <p>Autres échecs : un fichier manquant (<code>Input file doesn't exist: …</code>), et un <code>ObjectFile</code> manquant (<code>An output object file is required.</code>).</p>
+
+    <h3>Pourquoi les tailles comptent</h3>
+    <p>Chaque fichier objet ne contient que les octets que son unité a émis, à partir de son premier <code>.org</code> ; les trous entre les unités n'existent pas sur le disque. <code>Size</code> les recrée. Dans l'image <code>rock_patrol.nes</code>, <code>header.o</code> est l'en-tête de 16 octets ; <code>data.o</code> contient 2 643 octets de <code>$8000</code> à <code>$8A52</code> et est complété jusqu'à <code>$4000</code>, de sorte que <code>game.o</code> commence au décalage de fichier qui correspond à <code>$C000</code> ; <code>game.o</code> contient 1 713 octets de code et de données de <code>$C000</code> à <code>$C6B0</code> et est complété jusqu'à <code>$3FFA</code>, de sorte que <code>vectors.o</code> commence au décalage de fichier qui correspond à <code>$FFFA</code> :</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 170" role="img" aria-label="L'image rock_patrol.nes : en-tête de 16 octets au décalage 0, data.o au décalage $10 correspondant à $8000–$BFFF, game.o au décalage $4010 correspondant à $C000–$FFF9, vectors.o en $800A correspondant à $FFFA–$FFFF, et 8 Ko de tuiles, tiles.chr deux fois, à partir de $8010">
+        <rect class="box-b" x="20" y="40" width="30" height="60" rx="3"/>
+        <rect class="box-b" x="50" y="40" width="210" height="60"/>
+        <rect class="box-b" x="260" y="40" width="210" height="60" fill-opacity="0.75"/>
+        <rect class="box-c" x="470" y="40" width="14" height="60"/>
+        <rect class="box-d" x="484" y="40" width="396" height="60" rx="3"/>
+        <text x="35" y="75" text-anchor="middle" font-size="11">H</text>
+        <text x="155" y="66" text-anchor="middle" font-weight="600">data.o</text>
+        <text x="155" y="86" text-anchor="middle" class="muted" font-size="12">$8000–$BFFF, complété à $4000</text>
+        <text x="365" y="66" text-anchor="middle" font-weight="600">game.o</text>
+        <text x="365" y="86" text-anchor="middle" class="muted" font-size="12">$C000–$FFF9, complété à $3FFA</text>
+        <text x="682" y="66" text-anchor="middle" font-weight="600">tiles.chr, tiles.chr</text>
+        <text x="682" y="86" text-anchor="middle" class="muted" font-size="12">une banque CHR de 8 Ko</text>
+        <text x="20" y="122" class="muted" font-size="12">0</text>
+        <text x="50" y="122" class="muted" font-size="12">$10</text>
+        <text x="260" y="122" class="muted" font-size="12">$4010</text>
+        <text x="380" y="140" class="muted" font-size="12">$800A : vectors.o ($FFFA–$FFFF)</text>
+        <text x="490" y="122" class="muted" font-size="12">$8010</text>
+        <text x="20" y="28" class="muted" font-size="12.5">Décalages de fichier sous la barre, adresses CPU à l'intérieur. L'en-tête et 32 Ko de PRG font 32 784 octets ; avec CHR, 40 976.</text>
+      </svg>
+    </div>
+
+    <h3>Après la combinaison : le format</h3>
+    <p>La ligne de commande décide d'après le nom du format. S'il vaut <code>bin</code> (ou est vide), <code>Combine</code> écrit la concaténation telle quelle. Sinon, <code>Concatenate</code> la construit en mémoire et <code>ExecutablePublisher.Publish</code> l'écrit dans le format de la cible : un projet avec <code>"Target": { "System": "c64" }</code> devient ainsi un PRG. Le format iNES, par exemple, reconnaît une charge utile qui commence déjà par <code>NES\x1A</code> et l'écrit telle quelle : l'<code>example_rock_patrol</code> du dépôt, dont l'en-tête est assemblé depuis la source, donne donc le même <code>rock_patrol.nes</code> avec <code>-t nes</code>. Lors de la construction d'un projet, le format ne voit pas le <code>.org</code> des unités : les formats qui écrivent une adresse la prennent dans <code>RunAddress</code> ou <code>LoadAddress</code> (voir <a href="#config-target">Target</a>). Voir <a href="targets.html#formats">Formats</a>.</p>
+
+    <h2 id="memory-map">MemoryMap : régions déclarées</h2>
+    <p>Une section <code>Target</code> peut déclarer des régions nommées de l'espace d'adressage. Elles sont <strong>déclaratives</strong> : une région ne place aucun octet et ne remplace aucun <code>.org</code>, et la sortie est identique octet pour octet avec ou sans elles. Ce qu'elles apportent, ce sont des vérifications, et des symboles.</p>
+    <p>Les régions de l'<a href="#config-example">exemple complet</a>, pour <code>example_rock_patrol</code> :</p>
+<pre><code>"Regions": [
+  { "Name": "ZEROPAGE", "Address": "$0000", "Size": "$100",  "Type": "bss" },
+  { "Name": "OAM",      "Address": "$0200", "Size": "$100",  "Type": "bss" },
+  { "Name": "RAMCODE",  "Address": "$0600", "Size": "$80",   "Type": "rw", "Load": "$E000" },
+  { "Name": "DATA",     "Address": "$8000", "Size": "$4000", "Bank": 0, "Type": "ro" },
+  { "Name": "PRG",      "Address": "$C000", "Size": "$3FFA", "Bank": 1, "Type": "ro" },
+  { "Name": "VECTORS",  "Address": "$FFFA", "Size": "6",     "Type": "ro" }
+]</code></pre>
+    <p>Les champs, leurs types et leurs valeurs par défaut sont dans <a href="#config-regions">Target.Regions[]</a>. Contrairement à <code>Output.Files[].Size</code>, ces adresses et tailles passent par <code>NumericLiteral</code>, l'analyseur de nombres de l'assembleur lui-même : <code>"$C000"</code> et <code>"49152"</code> sont donc la même valeur.</p>
+
+    <h3>Ce que la carte vérifie</h3>
+    <ul>
+      <li><strong>Au chargement</strong> (<code>MemoryMap.TryBuild</code>) : une <code>Address</code> manquante ou illisible, un <code>Type</code> inconnu, un nom en double, une région au-delà de <code>$FFFF</code>, et deux régions dimensionnées qui se chevauchent. Chacun est un diagnostic, signalé avant la lecture de toute source.</li>
+      <li><strong>Chaque <code>.org</code></strong> (<code>ValidateOrigin</code>) : une origine hors de toute région est une erreur qui nomme la région à laquelle elle appartient probablement (la dernière qui commence à l'adresse ou en dessous) et les liste toutes ; une origine dans une région <code>bss</code> est une erreur, puisque cet espace ne produit aucun octet de fichier.</li>
+      <li><strong>Chaque <code>.res</code></strong> (<code>ValidateReservation</code>) : une réservation qui commence dans une région <code>bss</code> dimensionnée et dépasse sa fin est une erreur qui indique combien d'octets tombent à l'extérieur. Les réservations dans les régions <code>ro</code> et <code>rw</code> ne sont pas vérifiées ; une réservation au-delà de <code>$FFFF</code> l'est toujours.</li>
+    </ul>
+<pre><code>Line 85  - File src/game.asm - Type $C000 lands outside every declared region. Expected region: DATA $8000-$BFFF bank 0 (ro). Declared regions: ZEROPAGE $0000-$00FF (bss), OAM $0200-$02FF (bss), RAMCODE $0600-$067F (rw), DATA $8000-$BFFF bank 0 (ro), VECTORS $FFFA-$FFFF (ro).</code></pre>
+    <p>C'est l'exemple ci-dessus sans la région <code>PRG</code> : le <code>.org $C000</code> de la ligne 85 de <code>game.asm</code> ne tombe dans aucune région, et la région attendue est la dernière qui commence en dessous. Réduisez plutôt <code>ZEROPAGE</code> à <code>"Size": "$6"</code> et les variables du jeu ne tiennent plus : <code>Line 49  - File src/game.asm - Type Reservation of 2 byte(s) at $0005 overflows region 'ZEROPAGE', which ends at $0005. 1 byte(s) fall outside every declared region.</code> (la ligne 49 est <code>ptr .res 2</code>).</p>
+    <p>Une écriture qui dépasse la fin d'une région (par opposition à un <code>.res</code>) n'est pas vérifiée.</p>
+
+    <h3>Symboles de région</h3>
+    <p><code>BuildPredefinedSymbols</code> donne à chaque région dont le nom est un identifiant valide les symboles <code>NAME_START</code>, <code>NAME_LOAD</code> et <code>NAME_RUN</code>, plus <code>NAME_END</code> (dernière adresse) et <code>NAME_SIZE</code> lorsqu'elle a une taille. Ils sont fusionnés par-dessus les symboles matériels, si bien qu'une source peut écrire :</p>
+<pre><code>        .memarea OAM_START
+sprites .res OAM_SIZE</code></pre>
+    <p>Avec les régions ci-dessus, cela place <code>sprites</code> en <code>$0200</code> ; demander <code>$101</code> octets à la place échoue avec <code>Reservation of 257 byte(s) at $0200 overflows region 'OAM', which ends at $02FF. 1 byte(s) fall outside every declared region.</code></p>
+
+    <h3>Comment la carte atteint l'assembleur</h3>
+    <p>Les directives <code>.org</code> et <code>.res</code> sont distribuées au plus profond d'<code>AssemblerEngine</code> : la carte ne leur est donc pas passée en paramètre. La construction l'installe avec <code>using (MemoryMapScope.Activate(map))</code> pendant la durée de l'assemblage, et les directives lisent <code>MemoryMapScope.Current</code>, un champ <code>[ThreadStatic]</code>. Une configuration sans <code>Regions</code> installe <code>null</code>, qui ne vérifie rien.</p>
+
+    <h2 id="session">ProjectSession : la construction comme appel de bibliothèque</h2>
+    <p>La ligne de commande résout chaque chemin par rapport au répertoire courant du processus et écrit tout sur le disque. C'est très bien dans un terminal et inadapté à un éditeur, dont le répertoire courant n'a rien à voir avec le projet. <code>WinASM65.Projects.ProjectSession</code> enveloppe les mêmes éléments (<code>TargetResolver</code>, <code>MemoryMap</code>, <code>MultiSegmentOrchestrator</code>, <code>BinaryCombiner</code>, <code>ExecutablePublisher</code>) derrière un répertoire de base explicite, et renvoie l'image et les résultats par unité en mémoire.</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 230" role="img" aria-label="ProjectSession est ouvert sur un config.json et utilisé par WinASM65.Tooling pour --build, l'adaptateur de débogage et le serveur de langage, ainsi que par le moniteur ; il appelle TargetResolver, MultiSegmentOrchestrator, BinaryCombiner et ExecutablePublisher">
+        <defs>
+          <marker id="sg-arrow3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <rect class="box-d" x="20" y="20" width="190" height="40" rx="8"/>
+        <text x="115" y="45" text-anchor="middle" font-size="13">Tooling --build</text>
+        <rect class="box-d" x="20" y="70" width="190" height="40" rx="8"/>
+        <text x="115" y="95" text-anchor="middle" font-size="13">Tooling --dap</text>
+        <rect class="box-d" x="20" y="120" width="190" height="40" rx="8"/>
+        <text x="115" y="145" text-anchor="middle" font-size="13">Tooling --lsp</text>
+        <rect class="box-d" x="20" y="170" width="190" height="40" rx="8"/>
+        <text x="115" y="195" text-anchor="middle" font-size="13">Moniteur (ProjectBuilder)</text>
+
+        <rect class="box-c" x="320" y="80" width="220" height="70" rx="8"/>
+        <text x="430" y="108" text-anchor="middle" font-weight="600">ProjectSession</text>
+        <text x="430" y="128" text-anchor="middle" class="muted" font-size="12">BaseDirectory = rép. de config</text>
+
+        <rect class="box-b" x="650" y="20" width="230" height="40" rx="8"/>
+        <text x="765" y="45" text-anchor="middle" font-size="13">TargetResolver + MemoryMap</text>
+        <rect class="box-b" x="650" y="70" width="230" height="40" rx="8"/>
+        <text x="765" y="95" text-anchor="middle" font-size="13">MultiSegmentOrchestrator</text>
+        <rect class="box-b" x="650" y="120" width="230" height="40" rx="8"/>
+        <text x="765" y="145" text-anchor="middle" font-size="13">BinaryCombiner.Concatenate</text>
+        <rect class="box-b" x="650" y="170" width="230" height="40" rx="8"/>
+        <text x="765" y="195" text-anchor="middle" font-size="13">ExecutablePublisher</text>
+
+        <path class="line" d="M210,40 L320,100" marker-end="url(#sg-arrow3)"/>
+        <path class="line" d="M210,90 L320,108" marker-end="url(#sg-arrow3)"/>
+        <path class="line" d="M210,140 L320,122" marker-end="url(#sg-arrow3)"/>
+        <path class="line" d="M210,190 L320,135" marker-end="url(#sg-arrow3)"/>
+        <path class="line" d="M540,100 L650,40" marker-end="url(#sg-arrow3)"/>
+        <path class="line" d="M540,108 L650,90" marker-end="url(#sg-arrow3)"/>
+        <path class="line" d="M540,122 L650,140" marker-end="url(#sg-arrow3)"/>
+        <path class="line" d="M540,135 L650,190" marker-end="url(#sg-arrow3)"/>
+      </svg>
+    </div>
+
+    <h3>Ouvrir une session</h3>
+    <ul>
+      <li><code>ProjectSession.Open(string configurationPath)</code> lit le fichier ; le répertoire de base est celui du fichier.</li>
+      <li><code>ProjectSession.Open(ConfigFile, string baseDirectory)</code> prend une configuration déjà en mémoire. Le serveur de langage l'utilise avec un <code>ConfigFile</code> vide pour une source qui n'appartient à aucun projet.</li>
+      <li><code>ProjectSession.Create(…)</code> prend chaque collaborateur (<code>IConfigurationReader</code>, <code>IAssemblerFactory</code>, <code>IBinaryCombiner</code>, <code>IExecutablePublisher</code>), pour les tests.</li>
+    </ul>
+    <p>Chaque nom de la configuration (sources, dépendances, fichiers de sortie, image) est rendu absolu par rapport à <code>BaseDirectory</code> avant que l'orchestrateur ne le voie. <code>SourceFiles</code> liste les unités, en chemins absolus, dans l'ordre de déclaration.</p>
+
+    <h3>Options de construction</h3>
+    <p><code>Build(ProjectBuildOptions)</code>. Avec toutes les options à leur valeur par défaut, les octets sont ceux de <code>WinASM65 -c config.json</code>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Option</th><th>Défaut</th><th>Effet</th></tr></thead>
+      <tbody>
+        <tr><td><code>EnableListing</code></td><td>false</td><td>Écrit un <code>.lst</code> par unité, comme <code>-l</code>.</td></tr>
+        <tr><td><code>SideFileDirectory</code></td><td>null (à côté des sources)</td><td>Où vont <code>.symb</code>, <code>.Unsolved</code> et <code>.UnsolvedExpr</code>. Les fichiers objets suivent toujours <code>OutputFile</code> ou leur source.</td></tr>
+        <tr><td><code>System</code>, <code>Cpu</code>, <code>Format</code></td><td>null</td><td>Les mêmes remplacements que <code>-t</code>, <code>-cpu</code>, <code>-format</code>.</td></tr>
+        <tr><td><code>WriteImage</code></td><td>false</td><td>Écrit l'image au moyen d'<code>ExecutablePublisher</code>. Désactivée, l'image n'existe que dans <code>ProjectBuildResult.Image</code>.</td></tr>
+        <tr><td><code>ImagePath</code></td><td>null</td><td>Où l'écrire ; par défaut <code>Output.ObjectFile</code>, ou <code>out.bin</code> sans lui.</td></tr>
+        <tr><td><code>CaptureListing</code></td><td>false</td><td>Garde en mémoire les lignes de listing et les origines de chaque unité (un <code>InMemoryListingService</code>) au lieu d'écrire des fichiers <code>.lst</code>, et calcule <code>Placements</code>.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>Ce que renvoie une construction</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Membre de <code>ProjectBuildResult</code></th><th>Contenu</th></tr></thead>
+      <tbody>
+        <tr><td><code>Success</code>, <code>Diagnostics</code></td><td>Si une image a été produite, et chaque message de la construction.</td></tr>
+        <tr><td><code>Image</code></td><td>La charge utile concaténée. Vide en cas d'échec.</td></tr>
+        <tr><td><code>ImagePath</code></td><td>Où elle a été écrite, lorsque <code>WriteImage</code> était défini.</td></tr>
+        <tr><td><code>Units</code></td><td>Un <code>ProjectUnitResult</code> par entrée : chemins de la source et de l'objet, dépendances, la table des symboles avec laquelle l'assembleur de l'unité a terminé, et (si capturés) ses lignes de listing, ses <code>EmitterOrigin</code> et sa longueur émise.</td></tr>
+        <tr><td><code>Placements</code></td><td>Si capturés : un <code>ImagePlacement</code> par fichier de <code>Output</code>, avec son décalage et sa longueur dans l'image, bourrage compris, calculés selon la même règle que le combineur.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Unités, origines et placements réunis permettent à un débogueur de convertir un compteur ordinal en décalage de fichier, en unité et en ligne source : voir <a href="tooling.html#dap">l'adaptateur de débogage</a>.</p>
+
+    <h3>Lister un fichier dans le contexte du projet</h3>
+    <p>Après une construction réussie, la session conserve <code>ProjectSymbols</code>, l'union des noms de toutes les unités (la première unité qui définit un nom l'emporte). <code>ListSourceFile(path)</code> et <code>ListSourceText(text, name)</code> assemblent une source en mémoire avec ces noms, le CPU, l'adresse de chargement et les symboles matériels de la cible prédéfinis. C'est ainsi qu'un éditeur affiche le listing d'un fichier d'un projet multifichier, et ses erreurs, sans signaler comme indéfini chaque nom qu'un autre fichier définit. Un nom défini par le fichier lui-même l'emporte toujours sur un nom prédéfini, et un nom qu'aucune unité ne définit est toujours signalé. Avant la première construction, <code>ProjectSymbols</code> est vide et le listing est celui du fichier seul.</p>
+
+    <h3>Qui l'utilise</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Appelant</th><th>Comment</th></tr></thead>
+      <tbody>
+        <tr><td><code>WinASM65.Tooling --build</code></td><td><code>Build(new ProjectBuildOptions { WriteImage = true })</code> : la tâche de construction VS Code.</td></tr>
+        <tr><td>Adaptateur de débogage (<code>DebugEnvironment.Build</code>)</td><td><code>CaptureListing = true</code>, et <code>WriteImage</code> selon ce que demande le lancement.</td></tr>
+        <tr><td>Serveur de langage</td><td>Une session par <code>config.json</code>, construite avec <code>CaptureListing = true</code> et un <code>SideFileDirectory</code> dans un répertoire temporaire propre à chaque projet, de sorte que ses constructions ne touchent jamais aux fichiers annexes d'une construction en ligne de commande.</td></tr>
+        <tr><td>Moniteur (<code>ProjectBuilder</code>, <code>ProjectConfigLocator</code>)</td><td><code>ProjectBuilder</code> construit la configuration nommée par la commande <code>BUILD</code>, résolue par rapport au répertoire de la session ; <code>ProjectConfigLocator</code> ouvre les configurations pour trouver celle qui régit une source.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <footer>
+      <p>Le comportement décrit ici a été vérifié dans le code et en exécutant la construction Debug sur de petits projets.</p>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="Sur cette page"></aside>
+</div>
+</body>
+</html>

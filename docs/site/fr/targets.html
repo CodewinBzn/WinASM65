@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cibles et formats</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Assembleur</p>
+    <header class="page">
+      <h1>Cibles et formats</h1>
+      <p class="lede">Une cible indique à quelle machine un programme est destiné : son CPU, où le code va par défaut, quels registres matériels sont prédéfinis, et quel fichier est écrit autour des octets. Cette page couvre le catalogue des systèmes, la façon dont une cible est résolue, chaque format de sortie, les applications GEOS sur disques D64, et le tokeniseur BASIC pour les systèmes qui n'exécutent pas du tout de code machine.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Fichiers source</h4>
+      <ul>
+        <li><a href="../../../WinASM65/src/Targets/SystemCatalog.cs"><code>Targets/SystemCatalog.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/TargetResolver.cs"><code>Targets/TargetResolver.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/ResolvedTarget.cs"><code>Targets/ResolvedTarget.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/HardwareOptions.cs"><code>Targets/HardwareOptions.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/HardwareProfile.cs"><code>Targets/HardwareProfile.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/ExecutablePublisher.cs"><code>Targets/ExecutablePublisher.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/IExecutableFormat.cs"><code>Targets/IExecutableFormat.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/ExecutableFile.cs"><code>Targets/ExecutableFile.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/InesFormat.cs"><code>Targets/InesFormat.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/CommodorePrgFormat.cs"><code>Targets/CommodorePrgFormat.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/BbcFormat.cs"><code>Targets/BbcFormat.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/ProDosImage.cs"><code>Targets/ProDosImage.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/AppleDosImage.cs"><code>Targets/AppleDosImage.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/D64Image.cs"><code>Targets/D64Image.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/GeosRelocation.cs"><code>Targets/GeosRelocation.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/Targets/GeosStub.cs"><code>Targets/GeosStub.cs</code></a>, <a href="../../../WinASM65/src/Targets/geos-stub.asm"><code>geos-stub.asm</code></a></li>
+        <li><a href="../../../WinASM65/src/TextFormat/BasicDialect.cs"><code>TextFormat/BasicDialect.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/TextFormat/TokenEncoder.cs"><code>TextFormat/TokenEncoder.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/TextFormat/TokenDecoder.cs"><code>TextFormat/TokenDecoder.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/TextFormat/WaterlooDialect.cs"><code>TextFormat/WaterlooDialect.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/TextFormat/BbcBasicDialect.cs"><code>TextFormat/BbcBasicDialect.cs</code></a></li>
+        <li><a href="../../../WinASM65/src/TextFormat/RuntimeBlock.cs"><code>TextFormat/RuntimeBlock.cs</code></a>, <a href="../../../WinASM65/src/TextFormat/runtime-stub.asm"><code>runtime-stub.asm</code></a></li>
+      </ul>
+    </aside>
+
+    <h2 id="families">Trois familles de cibles</h2>
+    <p>Les systèmes que connaît WinASM65 ne demandent pas tous la même chose, et le code est organisé autour de cette différence :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Famille</th><th>Systèmes</th><th>Le fichier est</th><th>Écrit par</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Exécutable plat</strong></td><td>NES, machines Commodore, Apple II, Atari 8 bits et 2600, BBC Micro et son second processeur, Electron, Oric, Lynx, Commander X16</td><td>Du code 6502 à une adresse fixe, dans un conteneur (iNES, PRG, XEX…)</td><td><code>ExecutablePublisher</code> et un <code>IExecutableFormat</code> par conteneur</td></tr>
+        <tr><td><strong>Exécutable segmenté</strong></td><td>GEOS sur Commodore 64</td><td>Un fichier d'application sur une image disque D64, qui se reloge lui-même lorsqu'il est chargé ailleurs</td><td>Le verbe <code>geos</code> : l'éditeur de liens, <code>GeosRelocationTable</code>, <code>GeosStub</code>, <code>D64Builder</code></td></tr>
+        <tr><td><strong>Texte tokenisé</strong></td><td>Applesoft (seul, sur DOS 3.2/3.3 ou ProDOS), Waterloo Structured BASIC, BBC BASIC</td><td>Un programme BASIC, tel que l'interpréteur le stocke</td><td>Le verbe <code>basic</code> : <code>TokenEncoder</code> et un <code>BasicDialect</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Les conteneurs <code>prodos</code>, <code>dos32</code> et <code>dos33</code> apparaissent dans deux familles : comme formats exécutables, ils placent du code machine sur une image disque sous forme de fichier binaire, et comme conteneurs BASIC, ils y placent un programme Applesoft.</p>
+
+    <h2 id="resolve">Comment une cible est résolue</h2>
+    <p>Tout ce qu'une construction doit savoir sur sa machine aboutit dans un seul objet, <code>ResolvedTarget</code>. <code>TargetResolver.Resolve(TargetConf config, string cliSystem, string cliCpu, string cliFormat)</code> le construit à partir de quatre sources, chacune remplaçant la précédente :</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 300" role="img" aria-label="Résolution de la cible : l'identifiant de système venant de -t ou de Target.System sélectionne une copie du préréglage dans SystemCatalog ; la section Target de config.json remplace ses champs ; -cpu et -format remplacent le CPU et le format ; le ResolvedTarget obtenu donne le CPU à CpuFactory, les symboles matériels et l'adresse de chargement à l'assembleur, et le nom du format à ExecutablePublisher">
+        <defs>
+          <marker id="tg-arrow1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <rect class="box-a" x="20" y="30" width="160" height="60" rx="8"/>
+        <text x="100" y="55" text-anchor="middle" font-weight="600">défauts</text>
+        <text x="100" y="75" text-anchor="middle" class="muted" font-size="12">raw, 6502, bin</text>
+        <rect class="box-a" x="210" y="30" width="170" height="60" rx="8"/>
+        <text x="295" y="55" text-anchor="middle" font-weight="600">SystemCatalog</text>
+        <text x="295" y="75" text-anchor="middle" class="muted" font-size="12">-t, sinon Target.System</text>
+        <rect class="box-a" x="410" y="30" width="170" height="60" rx="8"/>
+        <text x="495" y="55" text-anchor="middle" font-weight="600">Section Target</text>
+        <text x="495" y="75" text-anchor="middle" class="muted" font-size="12">champ par champ</text>
+        <rect class="box-a" x="610" y="30" width="120" height="60" rx="8"/>
+        <text x="670" y="55" text-anchor="middle" font-weight="600">-cpu</text>
+        <text x="670" y="75" text-anchor="middle" class="muted" font-size="12">CpuName</text>
+        <rect class="box-a" x="760" y="30" width="120" height="60" rx="8"/>
+        <text x="820" y="55" text-anchor="middle" font-weight="600">-format</text>
+        <text x="820" y="75" text-anchor="middle" class="muted" font-size="12">FormatName</text>
+        <path class="line" d="M180,60 L210,60" marker-end="url(#tg-arrow1)"/>
+        <path class="line" d="M380,60 L410,60" marker-end="url(#tg-arrow1)"/>
+        <path class="line" d="M580,60 L610,60" marker-end="url(#tg-arrow1)"/>
+        <path class="line" d="M730,60 L760,60" marker-end="url(#tg-arrow1)"/>
+
+        <rect class="box-c" x="330" y="140" width="240" height="56" rx="8"/>
+        <text x="450" y="164" text-anchor="middle" font-weight="600">ResolvedTarget</text>
+        <text x="450" y="183" text-anchor="middle" class="muted" font-size="12">+ OriginAddress après assemblage</text>
+        <path class="line" d="M820,90 Q 820 168 570 168" marker-end="url(#tg-arrow1)"/>
+
+        <rect class="box-b" x="20" y="230" width="250" height="56" rx="8"/>
+        <text x="145" y="254" text-anchor="middle" font-weight="600">CpuFactory.Create(CpuName)</text>
+        <text x="145" y="273" text-anchor="middle" class="muted" font-size="12">le jeu d'instructions</text>
+        <rect class="box-b" x="325" y="230" width="250" height="56" rx="8"/>
+        <text x="450" y="254" text-anchor="middle" font-weight="600">AssemblerOptions</text>
+        <text x="450" y="273" text-anchor="middle" class="muted" font-size="12">HardwareSymbols, LoadAddress</text>
+        <rect class="box-d" x="630" y="230" width="250" height="56" rx="8"/>
+        <text x="755" y="254" text-anchor="middle" font-weight="600">ExecutablePublisher</text>
+        <text x="755" y="273" text-anchor="middle" class="muted" font-size="12">FormatName → IExecutableFormat</text>
+        <path class="line" d="M380,196 L200,230" marker-end="url(#tg-arrow1)"/>
+        <path class="line" d="M450,196 L450,230" marker-end="url(#tg-arrow1)"/>
+        <path class="line" d="M520,196 L700,230" marker-end="url(#tg-arrow1)"/>
+      </svg>
+    </div>
+
+    <ol>
+      <li><strong>Défauts.</strong> Un nouveau <code>ResolvedTarget</code> vaut <code>raw</code>, CPU <code>6502</code>, format <code>bin</code>, sans adresses, une banque PRG, mirroring vertical.</li>
+      <li><strong>Préréglage.</strong> L'identifiant de système est <code>-t</code> s'il est donné, sinon <code>Target.System</code>. <code>SystemCatalog.TryGet</code> le normalise (casse, <code>-</code> et <code>_</code> ignorés) et renvoie une <em>copie</em> de l'entrée du catalogue, de sorte que les étapes suivantes ne modifient jamais le catalogue lui-même. Un identifiant inconnu lève <code>Unknown system 'zx81'. Use -t list.</code></li>
+      <li><strong>Section Target.</strong> Chaque champ défini remplace celui du préréglage : <code>Cpu</code>, <code>Format</code>, <code>LoadAddress</code>, <code>RunAddress</code>, <code>RomSize</code>, <code>DefineHardwareSymbols</code>, <code>Ines</code>, <code>Hardware</code>, <code>BbcFileType</code>, <code>Title</code>, <code>Author</code>. Les adresses passent par l'analyseur de nombres de l'assembleur : <code>"$0801"</code> et <code>"2049"</code> sont donc égales.</li>
+      <li><strong><code>-cpu</code></strong>, puis <strong><code>-format</code></strong>, remplacent le CPU et le format. Les options de ligne de commande l'emportent donc toujours sur le fichier, et un même <code>config.json</code> peut être construit pour plusieurs systèmes. <code>LoadAddress</code> et <code>RunAddress</code> n'ont pas d'option : une valeur dans le fichier s'applique toujours.</li>
+    </ol>
+    <p>Le même résolveur sert la ligne de commande, <code>ProjectSession</code> (dont les options <code>System</code>, <code>Cpu</code> et <code>Format</code> jouent le rôle des options de ligne de commande) et le verbe <code>link</code> (qui ne transmet que <code>-cpu</code> et <code>-format</code>).</p>
+
+    <h3>Ce que contient une cible résolue</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Propriété</th><th>Utilisée par</th></tr></thead>
+      <tbody>
+        <tr><td><code>SystemId</code>, <code>CpuName</code></td><td><code>CpuFactory.Create</code> ; un CPU inconnu arrête la construction.</td></tr>
+        <tr><td><code>LoadAddress</code></td><td>Le <code>DefaultOrigin</code> de l'assembleur : où commence le code lorsque la source n'a pas de <code>.org</code>. Aussi une adresse de repli pour les formats.</td></tr>
+        <tr><td><code>OriginAddress</code></td><td>Définie après l'assemblage à l'adresse à laquelle le code a réellement été assemblé. Les formats la préfèrent à <code>LoadAddress</code>.</td></tr>
+        <tr><td><code>RunAddress</code></td><td>Les formats qui enregistrent un point d'entrée (XEX, Intel HEX, S-record, PRG et BBC en repli).</td></tr>
+        <tr><td><code>DefineHardwareSymbols</code>, <code>HardwareSymbols</code></td><td>Si vrai, la table est donnée à l'assembleur comme symboles prédéfinis.</td></tr>
+        <tr><td><code>RomSize</code></td><td>Le format <code>rom</code>.</td></tr>
+        <tr><td><code>InesPrgBanks</code>, <code>InesChrBanks</code>, <code>InesMapper</code>, <code>InesMirroring</code>, <code>InesBattery</code></td><td>Le format <code>ines</code>.</td></tr>
+        <tr><td><code>BbcFileType</code>, <code>BbcCpuType</code>, <code>Title</code>, <code>Author</code></td><td>Le format <code>bbc</code>.</td></tr>
+        <tr><td><code>Hardware</code></td><td>Un <code>HardwareOptions</code> ; null pour les machines sans variantes. Le format <code>prg</code> l'utilise pour refuser de deviner une adresse de chargement.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2 id="catalog">Le catalogue des systèmes</h2>
+    <p><code>SystemCatalog</code> contient 37 entrées, listées par <code>WinASM65 -t list</code>. Plusieurs identifiants sont des alias ou des variantes d'une même machine ; ils sont regroupés ici.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Identifiants</th><th>CPU</th><th>Format</th><th>Chargement</th><th>Symboles prédéfinis</th></tr></thead>
+      <tbody>
+        <tr><td><code>raw</code></td><td>6502</td><td><code>bin</code></td><td>—</td><td>aucun (désactivés)</td></tr>
+        <tr><td><code>nes</code>, <code>famicom</code>, <code>nes-ntsc</code>, <code>nes-pal</code></td><td>6502</td><td><code>ines</code>, 1 banque PRG + 1 banque CHR</td><td>—</td><td><code>PPUCTRL</code>…<code>PPUDATA</code>, <code>OAMADDR</code>, <code>OAMDATA</code>, <code>OAMDMA</code>, <code>SQ1_VOL</code>, <code>DMC_FREQ</code>, <code>SND_CHN</code>, <code>JOY1</code>, <code>JOY2</code> ; plus <code>FRAME_LINES</code> (262/312), <code>VISIBLE_LINES</code> (224/240), <code>IS_PAL</code></td></tr>
+        <tr><td><code>c64</code>, <code>c64-pal</code>, <code>c64-ntsc</code>, <code>c64c</code></td><td>6502</td><td><code>prg</code></td><td><code>$0801</code></td><td><code>VIC</code>, <code>COLORRAM</code>, <code>SID</code>, <code>CIA1</code>, <code>CIA2</code>, <code>JOY1</code>, <code>JOY2</code>, <code>SCREEN</code> ; <code>c64c</code> ajoute <code>MODEL</code> = 1</td></tr>
+        <tr><td><code>c128</code>, <code>c128-vdc</code>, <code>c128d</code></td><td>6502</td><td><code>prg</code></td><td><code>$1C01</code></td><td>le jeu du C64 plus <code>MMU</code>, <code>VDC</code>, <code>VDCDATA</code>, <code>MODEL</code> = 2</td></tr>
+        <tr><td><code>vic20</code>, <code>vic20-pal</code>, <code>vic20-ntsc</code></td><td>6502</td><td><code>prg</code></td><td><code>$1001</code></td><td><code>VIC</code> ($9000), <code>VIA1</code>, <code>VIA2</code>, <code>COLORRAM</code>, <code>SCREEN</code>, <code>JOY1</code>, <code>JOY2</code></td></tr>
+        <tr><td><code>plus4</code>, <code>c16</code></td><td>6502</td><td><code>prg</code></td><td><code>$1001</code></td><td><code>TED</code> ($FF00), <code>TEDROM</code>, <code>TEDRAM</code>, <code>ACIA</code>, <code>USERPORT</code>, <code>SCREEN</code>, <code>ATTRIBUTES</code> ; pas de VIC-II, pas de SID</td></tr>
+        <tr><td><code>pet</code>, <code>pet2001</code>, <code>pet2001n</code></td><td>6502</td><td><code>prg</code></td><td><code>$0401</code></td><td><code>PIA1</code>, <code>PIA2</code>, <code>VIA</code>, <code>SCREEN</code></td></tr>
+        <tr><td><code>cbm2-80</code>, <code>cbm2-40</code></td><td>6502</td><td><code>prg</code></td><td>aucune</td><td><code>CRTC</code> ($D800, ou <code>VIC</code> et <code>COLORRAM</code> pour <code>cbm2-40</code>), <code>SID</code>, <code>CIA</code>, <code>ACIA</code>, <code>TPIKEY</code>, <code>TPIEEE</code>, <code>VIDEO</code>, <code>CHARROM</code>, <code>EXECBANK</code>, <code>INDBANK</code></td></tr>
+        <tr><td><code>x16</code></td><td>65c02</td><td><code>prg</code></td><td><code>$0801</code></td><td>aucun défini</td></tr>
+        <tr><td><code>apple2</code> / <code>apple2e</code></td><td>6502 / 65c02</td><td><code>a2bin</code></td><td><code>$0800</code></td><td><code>KBD</code>, <code>KBDSTRB</code>, <code>TXTCLR</code></td></tr>
+        <tr><td><code>atari8</code>, <code>atari800</code></td><td>6502</td><td><code>xex</code></td><td><code>$0600</code></td><td><code>DMACTL</code>, <code>COLBK</code>, <code>CONSOL</code></td></tr>
+        <tr><td><code>atari2600</code>, <code>vcs</code></td><td>6502</td><td><code>rom</code>, 4096 octets</td><td>—</td><td><code>VSYNC</code>, <code>VBLANK</code>, <code>WSYNC</code>, <code>COLUBK</code>, <code>GRP0</code>, <code>GRP1</code>, <code>INTIM</code>, <code>TIM64T</code></td></tr>
+        <tr><td><code>bbc</code>, <code>bbcmicro</code></td><td>6502</td><td><code>bbc</code> (en-tête de code)</td><td><code>$0E00</code></td><td>points d'entrée du système (<code>OSWRCH</code>, <code>OSBYTE</code>, <code>OSWORD</code>, <code>OSFILE</code>…), <code>CRTC</code>, <code>ACIA</code>, <code>VIDULA</code>, <code>PALETTE</code>, <code>ROMSEL</code>, les registres des VIA système et utilisateur (<code>SYSEOR_*</code>, <code>USROR_*</code>), <code>ADSTART</code>…, <code>TUBESTATUS</code>, <code>TUBEDATA3</code>, <code>FRED</code>, <code>JIM</code></td></tr>
+        <tr><td><code>tube</code>, <code>bbc2p</code> / <code>tube65c02</code></td><td>6502 / 65c02</td><td><code>tube</code></td><td>—</td><td>seulement les parties réservées de la carte mémoire : <code>PAGE</code>, <code>HIMEM</code>, <code>LANGUAGE</code>, <code>SPA_OS</code>, <code>ZP_FREE_END</code>, <code>OS_PAGE2</code>, <code>OS_ERRORS</code></td></tr>
+        <tr><td><code>electron</code></td><td>6502</td><td><code>bin</code></td><td><code>$0E00</code></td><td>aucun défini</td></tr>
+        <tr><td><code>oric</code></td><td>6502</td><td><code>bin</code></td><td><code>$0500</code></td><td>aucun défini</td></tr>
+        <tr><td><code>lynx</code></td><td>65c02</td><td><code>bin</code></td><td>—</td><td>aucun (désactivés)</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Le second processeur existe en deux variantes de CPU parce que les sources ne concordent pas : le guide de l'utilisateur indique 6502, le manuel de maintenance et les cartes survivantes indiquent 65C02. Le catalogue propose les deux plutôt que d'en choisir une.</p>
+
+    <h2 id="hardware">Les variantes matérielles comme options</h2>
+    <p>Les machines Commodore et la NES existent en plusieurs variantes : PAL ou NTSC, deux révisions du SID, VIC-II, VDC ou TED. Au lieu d'une entrée de catalogue avec sa propre table de symboles par combinaison, une machine est décrite par un objet <code>HardwareOptions</code> à quatre champs, et <code>HardwareProfile.Build(options)</code> en dérive la table des symboles : une table par famille, puis les différences appliquées.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Option</th><th>Valeurs</th><th>Ce qu'elle change</th></tr></thead>
+      <tbody>
+        <tr><td><code>Model</code></td><td><code>c64</code>, <code>c64c</code>, <code>c128</code>, <code>c128d</code>, <code>vic20</code>, <code>plus4</code>, <code>c16</code>, <code>pet2001</code>, <code>pet2001n</code>, <code>cbm2</code>, <code>nes</code></td><td>La table de la famille.</td></tr>
+        <tr><td><code>VideoStandard</code></td><td><code>pal</code>, <code>ntsc</code></td><td>Aucune adresse sur aucune machine Commodore. Sur la NES, elle ajoute <code>FRAME_LINES</code>, <code>VISIBLE_LINES</code> et <code>IS_PAL</code> ; sur les machines à TED, <code>IS_PAL</code>.</td></tr>
+        <tr><td><code>VideoChip</code></td><td><code>vic</code>, <code>vdc</code>, <code>ted</code>, <code>crtc</code></td><td>Quelle puce répond à quelle adresse (CBM-II : CRTC ou VIC-II en <code>$D800</code> ; C128 : VDC).</td></tr>
+        <tr><td><code>SoundChip</code></td><td><code>6581</code>, <code>8580</code>, <code>ted</code>, <code>vic</code></td><td>Une révision de puce, enregistrée mais sans déplacer aucun registre.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Les variantes nommées du catalogue (<code>c64-pal</code>, <code>c128-vdc</code>, <code>nes-pal</code>…) ne font que présélectionner des options ; <code>-t list</code> les affiche sous la forme <code>hw=…</code>, seule trace de la variante dans une construction, puisqu'une construction PAL et une construction NTSC du même programme Commodore donnent les mêmes octets.</p>
+    <p>Une section <code>Target.Hardware</code> dans <code>config.json</code> remplace les options du préréglage champ par champ. <code>HardwareRules.Reject</code> refuse ensuite les combinaisons que la machine ne peut pas avoir, et le résolveur lève une exception avec la raison :</p>
+<pre><code>{ "Target": { "System": "c64", "Hardware": { "VideoChip": "vdc" } } }
+
+the 8563 VDC exists on the C128 and the CBM-II, not on the c64. (Parameter 'config')</code></pre>
+    <p>Autres refus : une puce vidéo sur un PET 2001 (sa vidéo est en logique discrète), un SID sur un Plus/4 ou un C16, un TED hors du Plus/4 et du C16, un CRTC hors du CBM-II, un standard vidéo ou une puce sonore inconnus.</p>
+    <div class="callout">
+      <p>Dans le code actuel, la section <code>Hardware</code> est validée et stockée dans la cible, mais la table des symboles est celle que le catalogue a construite pour le système nommé : <code>HardwareProfile.Build</code> n'est appelé que par <code>SystemCatalog</code>. Une cible <code>cbm2-80</code> avec <code>"VideoChip": "vic"</code> est acceptée, et pourtant <code>VIC</code> reste indéfini. Pour obtenir les symboles d'une autre variante, choisissez l'identifiant du catalogue qui la présélectionne.</p>
+    </div>
+
+    <h2 id="formats">Formats exécutables</h2>
+    <p>Un format est une classe qui implémente <code>IExecutableFormat</code> :</p>
+<pre><code>public interface IExecutableFormat
+{
+    string Name { get; }
+    OperationResult Write(string path, byte[] payload, ResolvedTarget target);
+}</code></pre>
+    <p><code>ExecutablePublisher</code> enregistre une instance de chacun dans un dictionnaire insensible à la casse indexé par <code>Name</code>, et <code>Publish(path, payload, target)</code> recherche <code>target.FormatName</code> (vide signifie <code>bin</code>). Un nom inconnu renvoie un diagnostic qui liste les noms acceptés. Les formats écrivent au moyen de <code>ExecutableFile.WriteBytes</code> / <code>WriteText</code>, qui créent le répertoire de sortie si nécessaire.</p>
+
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Nom</th><th>Classe</th><th>Ce qui est écrit</th><th>Adresse utilisée</th><th>Refusé lorsque</th></tr></thead>
+      <tbody>
+        <tr><td><code>bin</code></td><td><code>RawBinaryFormat</code></td><td>La charge utile, rien d'autre.</td><td>—</td><td>—</td></tr>
+        <tr><td><code>ines</code></td><td><code>InesFormat</code></td><td>Une charge utile qui commence déjà par <code>NES\x1A</code> est écrite telle quelle. Sinon : un en-tête de 16 octets, puis la charge utile copiée dans PRG (16 Ko par banque) suivie de CHR (8 Ko par banque), complétée par des zéros.</td><td>—</td><td>La charge utile est plus grande que PRG + CHR.</td></tr>
+        <tr><td><code>prg</code></td><td><code>CommodorePrgFormat</code></td><td>L'adresse de chargement (2 octets, poids faible en premier), puis la charge utile.</td><td>origine, sinon exécution, sinon chargement, sinon <code>$0801</code></td><td>La machine a des options matérielles (elle utilise des banques, comme le CBM-II) et aucune adresse n'est connue.</td></tr>
+        <tr><td><code>xex</code></td><td><code>AtariXexFormat</code></td><td><code>$FF $FF</code>, début, fin, charge utile. Avec une <code>RunAddress</code>, un second segment l'écrit en <code>$02E0</code>–<code>$02E1</code>.</td><td>origine, sinon chargement, sinon <code>$0600</code></td><td>Le segment se termine au-delà de <code>$FFFF</code>.</td></tr>
+        <tr><td><code>a2bin</code></td><td><code>Apple2BinaryFormat</code></td><td>L'adresse de chargement et la longueur (2 octets chacune, poids faible en premier), puis la charge utile.</td><td>origine, sinon chargement, sinon <code>$0800</code></td><td>—</td></tr>
+        <tr><td><code>rom</code></td><td><code>PaddedRomFormat</code></td><td>La charge utile complétée par des zéros jusqu'à <code>RomSize</code>, ou jusqu'à la puissance de deux suivante à défaut.</td><td>—</td><td><code>RomSize</code> est plus petit que la charge utile.</td></tr>
+        <tr><td><code>o65</code></td><td><code>O65Format</code></td><td>Un en-tête de 12 octets (<code>o65</code>, octets de mode, adresse de chargement et longueur, poids fort en premier), puis la charge utile.</td><td>origine, sinon chargement, sinon 0</td><td>La charge utile dépasse 65 535 octets.</td></tr>
+        <tr><td><code>ihex</code></td><td><code>IntelHexFormat</code></td><td>Texte : un enregistrement d'adresse de démarrage de type <code>03</code>, des enregistrements de données de 16 octets, un enregistrement de type <code>04</code> lorsque les données franchissent une limite de 64 Ko, un enregistrement de fin de type <code>01</code>.</td><td>origine, sinon chargement, sinon 0 ; démarrage : exécution, sinon chargement</td><td>—</td></tr>
+        <tr><td><code>srec</code></td><td><code>MotorolaSrecFormat</code></td><td>Texte : un enregistrement <code>S0</code>, des enregistrements de données <code>S1</code> de 16 octets avec des adresses sur 16 bits, un enregistrement <code>S9</code> avec l'adresse de démarrage.</td><td>comme <code>ihex</code></td><td>—</td></tr>
+        <tr><td><code>bbc</code></td><td><code>BbcFormat</code></td><td>Selon <code>BbcFileType</code> : <code>code</code> (par défaut), un en-tête de code puis le code ; <code>text</code>, <code>$FF</code> puis la charge utile ; <code>flat</code> (aussi <code>raw</code>, <code>bin</code>), la charge utile seule.</td><td>origine, sinon exécution, sinon chargement, sinon <code>$0E00</code></td><td>—</td></tr>
+        <tr><td><code>tube</code></td><td><code>TubeFormat</code></td><td>La charge utile seule : le chargeur du second processeur connaît déjà la longueur et choisit l'adresse.</td><td>—</td><td>La charge utile dépasse 64 Ko.</td></tr>
+        <tr><td><code>prodos</code></td><td><code>ProDosFormat</code></td><td>Un volume ProDOS de 280 blocs (143 Ko) nommé <code>W65</code> contenant un fichier, <code>PROGRAM</code>, de type <code>$06</code> : un fichier de chargement ProDOS à un segment.</td><td>origine, sinon chargement, sinon <code>$2003</code></td><td>Le segment dépasse 65 535 octets (levé comme exception, pas signalé comme diagnostic).</td></tr>
+        <tr><td><code>dos32</code></td><td><code>AppleDosFormat(Dos32)</code></td><td>Une image disque de 35 pistes à 13 secteurs (116 480 octets) avec un fichier binaire <code>PROGRAM</code> : son adresse de chargement (2 octets), puis la charge utile.</td><td>origine, sinon chargement, sinon <code>$0803</code></td><td>Le fichier nécessite plus de 122 secteurs (levé comme exception).</td></tr>
+        <tr><td><code>dos33</code></td><td><code>AppleDosFormat(Dos33)</code></td><td>La même chose sur un disque à 16 secteurs (143 360 octets).</td><td>idem</td><td>idem</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>« Origine » est <code>ResolvedTarget.OriginAddress</code>, l'adresse à laquelle le code a réellement été assemblé : un <code>.org</code> dans la source l'emporte donc toujours sur la valeur par défaut de la cible. Le verbe <code>link</code>, qui n'a pas de source, définit plutôt <code>LoadAddress</code> à l'origine de l'image liée.</p>
+    <p>Absent du tableau : <code>w65</code>. <code>-format w65</code> est intercepté par <code>CommandLineApplication</code> avant le publieur et écrit un module relogeable avec <code>W65Format.Write</code> (voir <a href="modules.html">Modules</a>). Et l'image D64 n'est pas non plus un format : seul le verbe <code>geos</code> en écrit une.</p>
+
+    <h3>En-tête iNES</h3>
+    <p>L'en-tête se compose de <code>N E S $1A</code>, du nombre de banques PRG (au moins 1), du nombre de banques CHR, puis de deux octets de drapeaux. L'octet 6 contient le quartet bas du mapper dans son quartet haut, <code>$02</code> pour une pile, et le mirroring : <code>vertical</code> ou <code>v</code> met <code>$01</code>, <code>four</code>, <code>4</code> ou <code>fourscreen</code> met <code>$08</code>, toute autre valeur (horizontal) n'en met aucun. L'octet 7 contient le quartet haut du mapper. Tout cela vient de la section <code>Ines</code> :</p>
+<pre><code>{
+	"Target": {
+		"System": "nes",
+		"Ines": {
+			"PrgBanks": 2,
+			"ChrBanks": 1,
+			"Mapper": 0,
+			"Mirroring": "vertical",
+			"Battery": false
+		}
+	}
+}</code></pre>
+    <p>La charge utile est copiée d'un seul bloc après l'en-tête : elle doit donc déjà être disposée en banques PRG suivies des données CHR, ce que donne une <a href="segments.html#combine">image de projet combinée</a>.</p>
+    <p>Le jeu d'exemple, <a href="example.html">Rock Patrol</a>, prend l'autre chemin : son <code>src/header.asm</code> assemble lui-même les 16 octets de l'en-tête (<code>"NES", $1A</code>, <code>2</code>, <code>1</code>, <code>%00000000</code>, <code>0</code> et huit zéros), les mêmes octets que cette section produirait avec deux banques PRG, une banque CHR, le mapper 0 et <code>"Mirroring": "horizontal"</code>, dont son défilement vertical a besoin. Construit avec <code>-t nes</code>, son image commence par <code>NES\x1A</code> et est écrite telle quelle ; l'<a href="segments.html#config-example">exemple complet de config.json</a> retire <code>header.asm</code> et laisse cette section écrire l'en-tête, et la ROM est identique octet pour octet.</p>
+
+    <h3>En-tête de code BBC</h3>
+    <p>Le BBC n'a pas d'en-tête exécutable contenant une longueur. Le seul format autodescriptif que la machine accepte est l'en-tête de code, que <code>BbcFormat.BuildHeader</code> écrit :</p>
+<pre><code>+0   4C lo hi        JMP to the code, after the header
++3   EA EA EA        filler
++6   type            $60 (file, load address present) | CPU id (2 = 6502)
++7   offset          of the $00 that precedes the "(C)" marker
++8   title, $00      Target.Title, default "1.00"
+     $00 "(C) author" $00     Target.Author, default "WinASM65"
+     load address    4 bytes, low first
+     the code</code></pre>
+    <p>Une charge utile qui commence déjà par un <code>JMP</code> est considérée comme portant son propre point d'entrée : les trois octets du <code>JMP</code> sont retirés et sa cible devient l'adresse de chargement dans l'en-tête, de sorte que le code n'est pas décalé derrière un second point d'entrée.</p>
+
+    <h3>Images disque Apple II</h3>
+    <p><code>ProDosImage.cs</code> suit le ProDOS 8 Technical Reference : deux blocs réservés, quatre blocs de répertoire (l'en-tête de volume est la première entrée du bloc 2), une table de bits de 32 blocs, puis les données ; un fichier d'un bloc ou moins est un seedling, un fichier plus grand un sapling avec un bloc d'index ; les blocs sont écrits avec l'entrelacement <code>0, 8, 1, 9, 2, 10, …</code> dans chaque groupe de seize. Le fichier de chargement qu'il contient commence par un enregistrement d'en-tête (type, version, version minimale, point d'entrée sous forme de décalage dans le fichier), puis un enregistrement par segment (numéro, longueur, adresse de chargement, nom) suivi d'enregistrements de données d'au plus 512 octets, où un compte de zéro signifie un bloc plein.</p>
+    <p><code>AppleDosImage.cs</code> écrit dans l'ordre DOS : la VTOC en piste 17 secteur 0 (avec <code>$02</code> ou <code>$04</code> au décalage 0 pour 3.2 ou 3.3, et une table de bits des secteurs libres dans laquelle un bit à 1 signifie libre), une chaîne de catalogue sur la piste 17 (trois secteurs en 3.2, seize en 3.3, sept entrées de 35 octets chacun), et une liste piste/secteur d'au plus 122 paires. DOS 3.2 alloue les secteurs par paires, DOS 3.3 un par un. Le décalage des secteurs est une option et vaut l'identité par défaut : l'image est donc dans l'ordre logique des secteurs DOS.</p>
+
+    <h3>Ajouter un format ou un système</h3>
+    <ol>
+      <li>Écrivez une classe qui implémente <code>IExecutableFormat</code> ; renvoyez un <code>OperationResult</code> en échec avec un diagnostic plutôt que de lever une exception ou de tronquer.</li>
+      <li>Enregistrez-la dans le constructeur d'<code>ExecutablePublisher</code>, et ajoutez son nom au message « Unknown output format » et au texte d'aide de <code>CommandLineApplication.DisplayHelp</code>.</li>
+      <li>Pour un nouveau système, ajoutez une ligne <code>Add(…)</code> à <code>SystemCatalog.CreateSystems</code> avec son CPU, son format, son adresse de chargement et sa table de symboles ; une machine à variantes passe par <code>HardwareOptions</code> et <code>HardwareProfile</code>.</li>
+      <li>Couvrez-le par un test ; les formats existants sont fixés par des tests de sortie de référence dans <code>WinASM65.Tests</code>.</li>
+    </ol>
+
+    <h2 id="geos">Applications GEOS sur un D64</h2>
+    <p>GEOS charge une application à l'adresse écrite dans son bloc d'information, ou à une adresse fournie par l'appelant (<code>LOAD2</code> la lit en <code>$886C</code>–<code>$886D</code>), et copie les octets tels quels : le kernal ne fait aucune relocation. WinASM65 fait donc en sorte que l'application se reloge elle-même. Le verbe <code>geos</code> lie des modules <code>.w65</code> (ou des archives <code>.w65a</code>) et écrit une application sur une image D64 neuve :</p>
+<pre><code>WinASM65 geos main.w65 lib.w65 -o app.d64 -name "MY APP" -disk "WORK" -id 01 -author "Me"</code></pre>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Option</th><th>Défaut</th><th>Signification</th></tr></thead>
+      <tbody>
+        <tr><td><code>-o</code></td><td><code>out.d64</code></td><td>L'image disque.</td></tr>
+        <tr><td><code>-name</code></td><td><code>APPLICATION</code></td><td>Nom de fichier de l'application.</td></tr>
+        <tr><td><code>-disk</code>, <code>-id</code></td><td><code>GEOS DISK</code>, <code>01</code></td><td>Nom et identifiant du disque dans la BAM.</td></tr>
+        <tr><td><code>-author</code>, <code>-description</code></td><td>vide</td><td>Textes du bloc d'information.</td></tr>
+        <tr><td><code>-start</code></td><td>l'origine de l'image</td><td>Point d'entrée du programme, en <strong>décimal</strong> (lu avec <code>int.TryParse</code> ; <code>$0400</code> n'est pas compris et laisse la valeur par défaut).</td></tr>
+        <tr><td><code>-shift</code></td><td>0</td><td>Décalage d'adresse transmis à l'éditeur de liens, en décimal.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>L'enregistrement de l'application</h3>
+    <div class="figure">
+      <svg viewBox="0 0 900 220" role="img" aria-label="L'enregistrement 0 de l'application contient le stub, puis la table de relocation, puis le code. L'enregistrement est chargé à l'origine moins la taille du stub et de la table, de sorte que le code arrive là où il a été lié. Le kernal saute à l'adresse de chargement, qui est le stub ; le stub lit l'adresse de chargement en $886C, corrige chaque entrée de la table du biais, puis saute au point d'entrée">
+        <defs>
+          <marker id="tg-arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <text x="20" y="30" font-weight="600">enregistrement 0</text>
+        <rect class="box-c" x="110" y="45" width="150" height="56" rx="4"/>
+        <text x="185" y="70" text-anchor="middle" font-weight="600">stub</text>
+        <text x="185" y="88" text-anchor="middle" class="muted" font-size="12">geos-stub.asm</text>
+        <rect class="box-d" x="260" y="45" width="190" height="56" rx="4"/>
+        <text x="355" y="70" text-anchor="middle" font-weight="600">table de relocation</text>
+        <text x="355" y="88" text-anchor="middle" class="muted" font-size="12">"R65A", base, compte, entrée</text>
+        <rect class="box-b" x="450" y="45" width="420" height="56" rx="4"/>
+        <text x="660" y="70" text-anchor="middle" font-weight="600">code, exactement tel que lié</text>
+        <text x="660" y="88" text-anchor="middle" class="muted" font-size="12">assemblé pour l'origine de l'image</text>
+        <text x="110" y="122" class="muted" font-size="12">chargement = adresse de début</text>
+        <text x="450" y="122" class="muted" font-size="12">origine</text>
+        <path class="line" d="M185,150 L185,101" marker-end="url(#tg-arrow2)"/>
+        <text x="20" y="168" font-size="13">1. le kernal saute à l'adresse de chargement : le stub s'exécute en premier</text>
+        <path class="line" d="M260,140 Q 560 150 660 101" stroke-dasharray="5 4" marker-end="url(#tg-arrow2)"/>
+        <text x="20" y="188" font-size="13">2. il ajoute (chargement réel − chargement assemblé) à chaque adresse listée dans la table</text>
+        <text x="20" y="208" font-size="13">3. il saute au point d'entrée, déplacé du même biais</text>
+      </svg>
+    </div>
+    <p>Les étapes de <code>RunGeos</code> :</p>
+    <ol>
+      <li>Lire les modules (en développant les archives) et les lier avec <code>Linker</code>.</li>
+      <li><code>GeosRelocationTable.Build(image, entry)</code> liste chaque référence absolue de l'image liée. Une référence à l'<em>octet de poids fort</em> d'une adresse (<code>lda #&gt;Table</code>) est refusée par une exception qui nomme le site (le verbe ne l'intercepte pas, elle met donc fin au programme) : l'octet de poids fort d'une adresse déplacée dépend de la retenue issue de l'octet de poids faible, que la table ne porte pas. Les octets de poids faible ne posent pas de problème, car ajouter un biais modulo 256 commute avec l'extraction de l'octet de poids faible. Les branchements relatifs, les opérandes en page zéro et les immédiats qui ne sont pas des adresses ne figurent pas dans la table.</li>
+      <li><code>GeosStub.Assemble(origin, tableLength)</code> assemble <code>geos-stub.asm</code> (une ressource embarquée) avec l'assembleur même de WinASM65, deux fois : une fois pour le mesurer, une fois avec les distances réelles, et vérifie que les deux passes ont la même longueur. Le stub ne contient aucune adresse absolue qui lui soit propre : il lit l'adresse de chargement en <code>$886C</code>, atteint la table et le code par des décalages fixes à partir de celle-ci, n'utilise que des branchements relatifs, et utilise la page zéro <code>$70</code>–<code>$7F</code>.</li>
+      <li>L'enregistrement est chargé <code>stub + table</code> octets sous l'origine, de sorte que le code arrive exactement là où il a été lié ; si cela descendait sous <code>$0000</code>, le verbe s'arrête avec une erreur.</li>
+      <li><code>D64Builder</code> écrit le disque : une application VLIR avec cet unique enregistrement, un bloc d'information, l'entrée de répertoire et la BAM.</li>
+    </ol>
+    <p>La table, en tête de l'enregistrement après le stub :</p>
+<pre><code>$00-$03  "R65A"
+$04-$05  l'adresse pour laquelle l'image a été assemblée
+$06-$07  nombre d'entrées
+$08-$09  point d'entrée du programme
+$0A-     entrées de 3 octets : adresse poids faible, adresse poids fort, largeur</code></pre>
+    <p>La zone d'application du bloc d'information (<code>$89</code>–<code>$9F</code>) porte un résumé : <code>"R65A"</code> en <code>$89</code>, l'adresse de base en <code>$8D</code>, l'adresse de la table en <code>$8F</code> et le nombre d'entrées après elle. Un kernal qui ignore cette zone charge le fichier comme d'habitude.</p>
+
+    <h3>Disposition du D64</h3>
+    <p>D'après l'en-tête de <code>D64Image.cs</code>, tiré du GEOS Programmer's Reference Guide. Le disque compte 35 pistes (21, 19, 18 et 17 secteurs par piste selon la zone) ; seul le secteur 0 de la piste 18 est réservé à l'avance, et le prochain secteur libre est cherché avec un entrelacement de 10.</p>
+    <div class="grid-2">
+      <div>
+        <div class="table-wrap">
+        <table>
+          <thead><tr><th colspan="2">Entrée de répertoire (32 octets)</th></tr></thead>
+          <tbody>
+            <tr><td><code>$02</code></td><td>type de fichier C64 (3 bits bas à 0, 1 ou 2)</td></tr>
+            <tr><td><code>$03-$04</code></td><td>piste/secteur du fichier, ou du secteur d'enregistrements VLIR</td></tr>
+            <tr><td><code>$05-$14</code></td><td>nom, complété par des <code>$A0</code></td></tr>
+            <tr><td><code>$15-$16</code></td><td>piste/secteur du bloc d'information</td></tr>
+            <tr><td><code>$17</code></td><td>structure : <code>$00</code> séquentielle, <code>$01</code> VLIR</td></tr>
+            <tr><td><code>$18</code></td><td>type GEOS, <code>$06</code> application</td></tr>
+            <tr><td><code>$19-$1D</code></td><td>date et heure (année − 1900)</td></tr>
+            <tr><td><code>$1E-$1F</code></td><td>taille en secteurs</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+      <div>
+        <div class="table-wrap">
+        <table>
+          <thead><tr><th colspan="2">Bloc d'information (un secteur)</th></tr></thead>
+          <tbody>
+            <tr><td><code>$02-$43</code></td><td>icône : <code>$03</code>, <code>$15</code>, <code>$BF</code>, 63 octets de bitmap</td></tr>
+            <tr><td><code>$44-$46</code></td><td>type C64, type GEOS, structure</td></tr>
+            <tr><td><code>$47-$4C</code></td><td>adresses de chargement, de fin et de démarrage</td></tr>
+            <tr><td><code>$4D-$60</code></td><td>texte de classe</td></tr>
+            <tr><td><code>$61-$74</code></td><td>auteur</td></tr>
+            <tr><td><code>$89-$9F</code></td><td>zone d'application (résumé de relocation)</td></tr>
+            <tr><td><code>$A0-$FF</code></td><td>description</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+    <p>La BAM (piste 18 secteur 0) porte le nom du disque en <code>$90</code>, l'identifiant en <code>$A2</code>, et la signature <code>GEOS format V1.0</code> en <code>$AD</code>, grâce à laquelle GEOS reconnaît un disque GEOS. Les tests vérifient l'image champ par champ et vérifient qu'appliquer la table donne les mêmes octets qu'une édition des liens à la nouvelle adresse ; ils n'exécutent pas GEOS.</p>
+
+    <h2 id="text">Cibles texte et tokeniseur BASIC</h2>
+    <p>Applesoft sous DOS ou ProDOS, Waterloo Structured BASIC et BBC BASIC ne chargent pas un binaire : ils exécutent un interpréteur qui lit un programme de <em>tokens</em>, où chaque mot-clé occupe un octet. Le verbe <code>basic</code> écrit ce fichier à partir d'un programme en texte brut :</p>
+<pre><code>WinASM65 basic -f game.bas -o game.bin                      # le programme tel qu'il est en mémoire
+WinASM65 basic -f game.bas -o game.po  -format prodos       # sur un volume ProDOS
+WinASM65 basic -f game.bas -o game.dsk -format dos33        # sur une image disque DOS 3.3
+WinASM65 basic -f game.bas -o game.bin -dialect waterloo
+WinASM65 basic -f game.bas -o game.bin -dialect bbc -list game.lst</code></pre>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 200" role="img" aria-label="Le verbe basic : BasicSource.Read transforme le texte en lignes numérotées, TokenEncoder avec un BasicDialect les transforme en programme tokenisé, TryWrap le place dans un conteneur (bin, prodos, dos32, dos33). Avec -list, TokenDecoder relit le programme et BasicSource.Render l'écrit sous forme de texte">
+        <defs>
+          <marker id="tg-arrow3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <rect class="box-a" x="20" y="30" width="120" height="56" rx="8"/>
+        <text x="80" y="55" text-anchor="middle" font-weight="600">texte .bas</text>
+        <text x="80" y="74" text-anchor="middle" class="muted" font-size="12">-f</text>
+        <rect class="box-b" x="180" y="30" width="160" height="56" rx="8"/>
+        <text x="260" y="55" text-anchor="middle" font-weight="600">BasicSource.Read</text>
+        <text x="260" y="74" text-anchor="middle" class="muted" font-size="12">lignes numérotées</text>
+        <rect class="box-b" x="380" y="30" width="180" height="56" rx="8"/>
+        <text x="470" y="55" text-anchor="middle" font-weight="600">TokenEncoder</text>
+        <text x="470" y="74" text-anchor="middle" class="muted" font-size="12">+ BasicDialect (-dialect)</text>
+        <rect class="box-c" x="600" y="30" width="130" height="56" rx="8"/>
+        <text x="665" y="55" text-anchor="middle" font-weight="600">TryWrap</text>
+        <text x="665" y="74" text-anchor="middle" class="muted" font-size="12">-format</text>
+        <rect class="box-d" x="770" y="30" width="110" height="56" rx="8"/>
+        <text x="825" y="62" text-anchor="middle" font-weight="600">fichier -o</text>
+        <path class="line" d="M140,58 L180,58" marker-end="url(#tg-arrow3)"/>
+        <path class="line" d="M340,58 L380,58" marker-end="url(#tg-arrow3)"/>
+        <path class="line" d="M560,58 L600,58" marker-end="url(#tg-arrow3)"/>
+        <path class="line" d="M730,58 L770,58" marker-end="url(#tg-arrow3)"/>
+        <rect class="box-b" x="380" y="126" width="180" height="56" rx="8"/>
+        <text x="470" y="151" text-anchor="middle" font-weight="600">TokenDecoder</text>
+        <text x="470" y="170" text-anchor="middle" class="muted" font-size="12">relit le programme</text>
+        <rect class="box-d" x="600" y="126" width="200" height="56" rx="8"/>
+        <text x="700" y="151" text-anchor="middle" font-weight="600">BasicSource.Render</text>
+        <text x="700" y="170" text-anchor="middle" class="muted" font-size="12">fichier -list</text>
+        <path class="line" d="M470,86 L470,126" marker-end="url(#tg-arrow3)"/>
+        <path class="line" d="M560,154 L600,154" marker-end="url(#tg-arrow3)"/>
+        <text x="20" y="150" class="muted" font-size="12.5">-list décode le programme,</text>
+        <text x="20" y="168" class="muted" font-size="12.5">pas le conteneur qui l'entoure.</text>
+      </svg>
+    </div>
+
+    <h3>Lecture de la source</h3>
+    <p><code>BasicSource.Read</code> découpe les lignes sur le retour chariot et le saut de ligne uniquement (<code>$0B</code>, <code>$0C</code> sont légitimes dans les chaînes), supprime les lignes vides, et garde tel quel le texte qui suit le numéro de ligne. Un programme sans aucun numéro de ligne est numéroté 10, 20, 30… ; un programme où seules certaines lignes sont numérotées est une erreur. Un numéro qui recule est signalé et les lignes restent dans l'ordre du fichier, car l'interpréteur les exécute dans l'ordre où elles sont stockées.</p>
+
+    <h3>Dialectes</h3>
+    <p>Un <code>BasicDialect</code> est une table de tokens plus quelques règles (où commence le programme, le numéro de ligne maximal, si les chaînes portent une longueur, comment s'écrit une référence de ligne, comment est encadré un enregistrement de ligne). Un seul encodeur et un seul décodeur servent tous les dialectes. <code>BasicDialects.ByName</code> associe les noms que l'on tape :</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th><code>-dialect</code></th><th>Dialecte</th><th>Enregistrement de ligne</th><th>Tokens</th><th>Chaînes</th></tr></thead>
+      <tbody>
+        <tr><td><code>applesoft</code> (par défaut), <code>apple2</code></td><td>Applesoft, programme en <code>$0801</code>, lignes jusqu'à 63999</td><td>adresse de la ligne suivante (2 octets), numéro de ligne (2 octets), tokens, <code>$00</code> ; le programme se termine par deux octets nuls</td><td><code>$80</code>–<code>$EA</code> d'après la table de la ROM ; <code>$EB</code>–<code>$FF</code> refusés. Une ligne qui commence par <code>$96</code> porte des octets bruts.</td><td>écrites sous la forme d'un octet de longueur et des caractères</td></tr>
+        <tr><td><code>waterloo</code>, <code>cbm-basic-v2</code></td><td>Waterloo Structured BASIC sur Commodore BASIC V2, en <code>$0801</code>, lignes jusqu'à 63999, enregistrements jusqu'à 255 octets</td><td>même chaîne d'enregistrements liés</td><td>BASIC V2 <code>$80</code>–<code>$CB</code> (sans le <code>IF</code> de l'hôte), plus les <code>IF CALL LOOP ENDLOOP UNTIL WHILE ELSEIF ELSE ENDIF PROC ENDPROC QUIT</code> de la cartouche sous la forme <code>$FF $FF</code> + <code>$F3</code>–<code>$FE</code></td><td>avec leurs guillemets</td></tr>
+        <tr><td><code>bbc</code>, <code>bbc-basic-v</code></td><td>BBC BASIC V, lignes jusqu'à 65279 (<code>$FEFF</code>), enregistrements jusqu'à 251 octets</td><td><code>$0D</code>, numéro de ligne (poids fort en premier), longueur de l'enregistrement, tokens ; le programme se termine par <code>$0D $FF</code></td><td>à partir de <code>$7F</code> ; <code>$C6</code>, <code>$C7</code>, <code>$C8</code> sont des échappements suivis d'un second octet</td><td>avec leurs guillemets, un guillemet doublé valant un guillemet</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>BBC BASIC stocke un numéro de ligne après <code>GOTO</code>, <code>GOSUB</code>, <code>THEN</code>, <code>ELSE</code>, <code>RESTORE</code> ou <code>ON</code> sous la forme <code>$8D</code> et trois octets : les deux bits de poids fort de chaque octet du numéro sont combinés et soumis à un OU exclusif avec <code>$54</code>, et les six bits restants de chaque octet sont stockés avec le bit 6 à 1, de sorte qu'aucun octet d'une référence ne puisse être pris pour un token. La version Apple II de Waterloo BASIC n'est pas implémentée : aucune source consultée ne décrit la disposition de ses fichiers.</p>
+    <p>Le même programme de deux lignes dans chaque dialecte, tel qu'écrit par la construction Debug :</p>
+<pre><code>10 PRINT "HELLO"
+20 GOTO 10
+
+applesoft  0D 08 0A 00 BA 05 48 45 4C 4C 4F 00 15 08 14 00 AB 31 30 00 00 00
+waterloo   0E 08 0A 00 99 22 48 45 4C 4C 4F 22 00 16 08 14 00 89 31 30 00 00 00
+bbc        0D 00 0A 0C F1 22 48 45 4C 4C 4F 22 0D 00 14 09 E5 8D 54 4A 40 0D FF</code></pre>
+
+    <h3>Conteneurs</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th><code>-format</code></th><th>Résultat</th><th>Dialectes</th></tr></thead>
+      <tbody>
+        <tr><td><code>bin</code> (par défaut)</td><td>Le programme seul, tel qu'il est en mémoire.</td><td>tous</td></tr>
+        <tr><td><code>prodos</code></td><td>Un volume ProDOS contenant le programme sous forme de fichier de chargement à un segment, à la base de programme du dialecte.</td><td>Applesoft uniquement</td></tr>
+        <tr><td><code>dos32</code>, <code>dos33</code></td><td>Une image disque DOS avec un fichier Applesoft (type A) : sa longueur sur deux octets, puis le programme.</td><td>Applesoft uniquement</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Un conteneur pour un autre dialecte est refusé plutôt qu'écrit : <code>The container 'prodos' holds an Applesoft program, and this one is BBC BASIC V.</code></p>
+
+    <h3>L'aller-retour</h3>
+    <p><code>-list</code> décode le programme qui vient d'être écrit avec <code>TokenDecoder</code>, un lecteur écrit à partir du format plutôt qu'à partir de l'encodeur, et le restitue sous forme de texte. Le listing vise l'exactitude octet pour octet plutôt que la lisibilité : un octet qui n'est pas un token revient sous la forme <code>\xNN</code>, et tout ce qui serait relu comme de la syntaxe est échappé, de sorte que le listing se réencode en un fichier identique :</p>
+<pre><code>10 PRINT \x05 \x48 \x45 \x4C \x4C \x4F
+20 GOTO 1 0</code></pre>
+
+    <h3>Le stub d'exécution pour les routines partagées</h3>
+    <p>Un programme tokenisé n'a pas d'adresse fixe : une routine en code machine partagée entre deux tels programmes ne peut donc être liée dans aucun des deux. <code>RuntimeBlock.Build(LinkedImage, RuntimeBlockOptions, diagnostics)</code> empaquette une routine liée sous forme d'une charge utile qui ne porte aucune adresse absolue :</p>
+<pre><code>the stub        runtime-stub.asm, assembled at StubAddress (default $2000)
+header, 10 B    destination, shift, entry offset, block length, site count
+coded block     runs of three or more equal bytes coded as runs, the rest copied
+site table      3 bytes per site: offset low, offset high, width</code></pre>
+    <p>À l'exécution, le programme fait un <code>JSR</code> vers le stub, qui décompresse le bloc en <code>BlockAddress</code> (par défaut <code>$4000</code>), ajoute le décalage à chaque site listé, appelle la routine et revient. Une référence absolue sur un octet est refusée, puisqu'un octet ne peut pas contenir une adresse qui a été déplacée. Comme le stub GEOS, il est assemblé deux fois pour que l'en-tête arrive exactement après le code. Il s'agit d'une API de bibliothèque utilisée par les tests (<code>RuntimeStubTests</code> exécute le stub sur le cœur 6502 du dépôt, <code>Execution/Cpu6502Core.cs</code>) ; aucun verbe de ligne de commande ne l'appelle encore.</p>
+
+    <div class="callout">
+      <p><code>TextFormat/AssemblyLexer.cs</code> partage l'espace de noms mais pas le sujet : c'est le classificateur de tokens qu'utilise l'éditeur de source du moniteur pour colorer le source assembleur.</p>
+    </div>
+
+    <footer>
+      <p>Les tableaux de cette page ont été relevés dans les classes nommées à chaque ligne, et les sorties d'exemple produites avec la construction Debug.</p>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="Sur cette page"></aside>
+</div>
+</body>
+</html>

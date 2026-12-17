@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ponts d'émulateur</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav class="site-nav" aria-label="Pages"></nav>
+
+  <main>
+    <p class="breadcrumb"><a href="index.html">WinASM65</a> › Débogage</p>
+    <header class="page">
+      <h1>Ponts d'émulateur</h1>
+      <p class="lede">Comment WinASM65 communique avec un émulateur, quel que soit l'émulateur et quelle que soit la machine : un petit script dans l'émulateur (le pont) répond à un protocole par lignes sur un port TCP, et un adaptateur sait comment démarrer cet émulateur avec ce script. Cette page décrit le contrat qu'implémente un pont et la manière dont un projet choisit son émulateur.</p>
+    </header>
+
+    <aside class="sources">
+      <h4>Fichiers source</h4>
+      <ul>
+        <li><a href="../../../WinASM65.Monitor.Core/Bridge/bridge_mesen2.lua"><code>Bridge/bridge_mesen2.lua</code></a> (Mesen2, contrat 2)</li>
+        <li><a href="../../../WinASM65.Monitor.Core/Bridge/bridge.lua"><code>Bridge/bridge.lua</code></a> (MesenCE, contrat 1)</li>
+        <li><a href="../../../WinASM65.Monitor.Core/Protocol/BridgeHello.cs"><code>Protocol/BridgeHello.cs</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/Protocol/MonitorProtocol.cs"><code>Protocol/MonitorProtocol.cs</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/BridgeMemoryBackend.cs"><code>BridgeMemoryBackend.cs</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/Emulators/EmulatorConfiguration.cs"><code>Emulators/EmulatorConfiguration.cs</code></a></li>
+        <li><a href="../../../WinASM65.Monitor.Core/Emulators/EmulatorAdapters.cs"><code>Emulators/EmulatorAdapters.cs</code></a></li>
+        <li><a href="../../../WinASM65.Systems/SystemDefinition.cs"><code>WinASM65.Systems</code></a></li>
+      </ul>
+    </aside>
+
+    <h2 id="overview">Les éléments</h2>
+    <div class="figure">
+      <svg viewBox="0 0 900 230" role="img" aria-label="Le débogueur démarre l'émulateur via un adaptateur, qui charge le script du pont ; le pont écoute sur un port TCP et le débogueur s'y connecte ; la définition du système indique au débogueur ce que possède la machine">
+        <defs>
+          <marker id="b-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <rect class="box-d" x="20" y="30" width="230" height="70" rx="8"/>
+        <text x="135" y="58" text-anchor="middle" font-weight="600">Débogueur</text>
+        <text x="135" y="80" text-anchor="middle" class="muted" font-size="13">DAP, moniteur terminal, MCP</text>
+        <rect class="box-c" x="330" y="30" width="230" height="70" rx="8"/>
+        <text x="445" y="58" text-anchor="middle" font-weight="600">Adaptateur d'émulateur</text>
+        <text x="445" y="80" text-anchor="middle" class="muted" font-size="13">mesen2, mesence, custom</text>
+        <rect class="frame" x="640" y="20" width="240" height="190" rx="8"/>
+        <text x="760" y="44" text-anchor="middle" font-weight="600">Processus de l'émulateur</text>
+        <rect class="box-b" x="665" y="120" width="190" height="64" rx="8"/>
+        <text x="760" y="146" text-anchor="middle" font-weight="600">Script du pont</text>
+        <text x="760" y="166" text-anchor="middle" class="muted" font-size="13">écoute sur MACHINE_PORT</text>
+        <rect class="box-a" x="20" y="140" width="230" height="64" rx="8"/>
+        <text x="135" y="166" text-anchor="middle" font-weight="600">Définition du système</text>
+        <text x="135" y="186" text-anchor="middle" class="muted" font-size="13">mémoires, démarrage, en-tête d'image</text>
+        <path class="line" d="M250,65 L330,65" marker-end="url(#b-arrow)"/>
+        <text x="290" y="56" text-anchor="middle" class="muted" font-size="12">démarre</text>
+        <path class="line" d="M560,65 L640,65" marker-end="url(#b-arrow)"/>
+        <text x="600" y="56" text-anchor="middle" class="muted" font-size="12">ligne de commande</text>
+        <path class="line" d="M250,100 Q 470 150 665 152" marker-end="url(#b-arrow)"/>
+        <text x="455" y="150" text-anchor="middle" class="muted" font-size="12">TCP, une ligne par commande</text>
+        <path class="line" d="M135,140 L135,100" marker-end="url(#b-arrow)"/>
+      </svg>
+    </div>
+    <ul>
+      <li><strong>Le pont</strong> est un script exécuté par l'émulateur (Lua pour Mesen2). C'est la seule partie qui connaît l'API de l'émulateur.</li>
+      <li><strong>L'adaptateur</strong> sait comment démarrer cet émulateur avec ce script : ligne de commande, réglages à préparer. Un projet peut aussi décrire lui-même une ligne de commande (l'adaptateur <em>custom</em>).</li>
+      <li><strong>La définition du système</strong> (<a href="../../../WinASM65.Systems/NesSystem.cs"><code>NesSystem</code></a>, …) indique ce que possède la machine : sa carte mémoire, les mémoires derrière sa puce vidéo, la manière dont un programme démarre. Elle est choisie d'après le <code>Target.System</code> du projet, sinon d'après ce que signale le pont, sinon d'après l'en-tête de l'image.</li>
+    </ul>
+
+    <h2 id="config">Choisir un émulateur dans config.json</h2>
+<pre><code>"Emulator": {
+    "Name": "mesen2",
+    "Path": "C:\\Emulators\\Mesen2\\Mesen.exe",
+    "Bridge": "bridges/my_bridge.lua",
+    "Arguments": "{rom} {script}",
+    "Port": 45678
+}</code></pre>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Clé</th><th>Obligatoire</th><th>Signification</th></tr></thead>
+      <tbody>
+        <tr><td><code>Path</code></td><td>oui</td><td>L'exécutable de l'émulateur. Relatif à config.json.</td></tr>
+        <tr><td><code>Name</code></td><td>non</td><td>L'adaptateur : <code>mesen2</code>, <code>mesence</code>, <code>applewin</code> (démarre l'image disque avec <code>-d1</code>), <code>vice</code> (VICE 3.5 ou ultérieur : <code>-autostart</code>, débogué via son moniteur binaire, aucun script nécessaire), ou tout autre nom pour un émulateur personnalisé. AppleWin ne peut pas être piloté de l'extérieur : une session de débogage écrit les étiquettes du programme et les points d'arrêt posés dans VS Code dans <code>DebuggerAutoRun.txt</code> à côté de AppleWin.exe (entre deux lignes <code>// WinASM65</code> ; vos propres lignes sont conservées), démarre AppleWin et dure jusqu'à sa fermeture ; un point d'arrêt ouvre le débogueur propre à AppleWin. Sans nom, un <code>Mesen.exe</code> est considéré comme Mesen2, un <code>AppleWin.exe</code> comme AppleWin, un <code>x64sc.exe</code> ou <code>x64.exe</code> comme VICE, et tout le reste comme personnalisé.</td></tr>
+        <tr><td><code>Bridge</code></td><td>non</td><td>Le script du pont, qui remplace celui de l'adaptateur : un chemin (relatif à config.json) ou le nom de fichier d'un pont livré avec WinASM65.</td></tr>
+        <tr><td><code>Arguments</code></td><td>personnalisé uniquement</td><td>La ligne de commande d'un émulateur personnalisé. <code>{rom}</code>, <code>{script}</code> et <code>{port}</code> sont remplacés ; les guillemets doubles regroupent des mots. Sans elle, seule la ROM est passée.</td></tr>
+        <tr><td><code>Port</code></td><td>non</td><td>Le port qu'utilise le moniteur terminal pour un émulateur qu'il démarre (l'adaptateur de débogage en choisit un libre).</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Les noms de clés ne tiennent pas compte de la casse. La même section est lue par le débogueur VS Code, le moniteur terminal et le serveur MCP ; dans VS Code, le réglage <code>winasm65.emulatorPath</code> et les attributs <code>emulatorPath</code>/<code>emulator</code> d'une configuration de lancement la remplacent.</p>
+    <p>Chaque pont reçoit aussi son port dans la variable d'environnement <code>MACHINE_PORT</code>, car tous les émulateurs ne peuvent pas passer d'arguments à un script.</p>
+
+    <h2 id="protocol">Le protocole par lignes</h2>
+    <p>Le débogueur se connecte au pont sur <code>127.0.0.1:&lt;port&gt;</code> et envoie une commande par ligne. Chaque commande reçoit exactement une ligne de réponse, commençant par <code>OK</code> ou par <code>ERR</code> suivi d'une raison. Les nombres sont en hexadécimal avec <code>$</code> sauf indication contraire ; les chaînes d'octets sont en hexadécimal sans séparateur.</p>
+
+    <h3 id="hello">Poignée de main : PING et HELLO</h3>
+<pre><code>&gt; PING
+OK Mesen2 2.1.1
+&gt; HELLO
+OK protocol=2 name=Mesen2 version=2.1.1 system=nes caps=memory,cpu,pause,resume,reset,step,break,watchread,watchwrite,state,status spaces=PPU,PAL,OAM,CHR</code></pre>
+    <p><code>PING</code> répond le nom et la version de l'émulateur. <code>HELLO</code> correspond à la version 2 du contrat : le pont dit ce qu'il est et ce qu'il sait faire, et le débogueur le croit. Un pont qui répond à <code>HELLO</code> par une erreur est un pont de version 1 ; ses capacités proviennent alors de la table des émulateurs sur lesquels WinASM65 a été mesuré (<a href="../../../WinASM65.Monitor.Core/ExecutionCapabilities.cs"><code>ExecutionCapabilities</code></a>), et il n'a pas d'espace mémoire.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Champ de HELLO</th><th>Signification</th></tr></thead>
+      <tbody>
+        <tr><td><code>protocol</code></td><td>Version du contrat, 2 ou plus.</td></tr>
+        <tr><td><code>name</code>, <code>version</code></td><td>L'émulateur, affiché à l'utilisateur et dans les refus.</td></tr>
+        <tr><td><code>system</code></td><td>La machine en cours d'exécution, sous forme d'identifiant de système WinASM65 (<code>nes</code>, <code>c64</code>, …). Utilisé lorsque le projet n'en nomme aucun.</td></tr>
+        <tr><td><code>caps</code></td><td>Ce qui fonctionne, séparé par des virgules : <code>memory</code> (ou <code>read</code>, <code>write</code>), <code>cpu</code>, <code>pause</code>, <code>resume</code>, <code>reset</code>, <code>step</code>, <code>break</code>, <code>watchread</code>, <code>watchwrite</code>, <code>state</code>. Les mots inconnus sont ignorés. Une commande dont la capacité manque est refusée par le débogueur, avec le nom du pont, avant d'être envoyée.</td></tr>
+        <tr><td><code>spaces</code></td><td>Les mémoires autres que celle du CPU que <code>READ</code> et <code>WRITE</code> acceptent sous la forme <code>SPACE:address</code>. Leurs noms sont ceux de la définition du système (NES : <code>PPU</code>, <code>PAL</code>, <code>OAM</code>, <code>CHR</code>).</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="commands">Commandes</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Commande</th><th>Réponse</th><th>Capacité</th></tr></thead>
+      <tbody>
+        <tr><td><code>READ [space:]$addr n</code></td><td><code>OK &lt;hex&gt;</code>, n octets (4096 au plus). Sans espace, le bus du CPU. Les lectures ne doivent pas avoir d'effet de bord (aucun indicateur effacé).</td><td>memory</td></tr>
+        <tr><td><code>WRITE [space:]$addr &lt;hex&gt;</code></td><td><code>OK</code> une fois que les octets se relisent tels qu'écrits ; sinon une erreur qui nomme l'adresse (mémoire en lecture seule). 4096 octets au plus.</td><td>memory</td></tr>
+        <tr><td><code>CPU</code></td><td><code>OK pc=$C000 a=00 x=00 y=00 sp=FD ps=24 cycles=7</code> (cycles en décimal).</td><td>cpu</td></tr>
+        <tr><td><code>CPU SET pc=$C000 a=05 …</code></td><td><code>OK</code> : les registres nommés (en hexadécimal) sont écrits, la machine étant arrêtée. La console en a besoin pour appeler un extrait de code. Mesen2 n'accepte proprement un PC écrit qu'après un pas complet ; la console fait donc un pas d'abord.</td><td>setcpu</td></tr>
+        <tr><td><code>STATUS</code></td><td><code>OK running</code>, ou <code>OK stopped reason=&lt;breakpoint|step|pause&gt; pc=$C06E prg=$0006E</code>. <code>prg</code> est le décalage dans la mémoire programme, ou <code>-</code>.</td><td>status</td></tr>
+        <tr><td><code>PAUSE</code>, <code>RESUME</code>, <code>STEP</code>, <code>RESET</code></td><td><code>OK</code> ; l'arrêt ou la reprise est ensuite poussé.</td><td>pause, resume, step, reset</td></tr>
+        <tr><td><code>BREAK SET|REMOVE &lt;exec|read|write&gt; $addr</code>, <code>BREAK LIST</code>, <code>BREAK CLEAR</code></td><td><code>OK</code> ; LIST répond les points d'arrêt ou <code>none</code>.</td><td>break</td></tr>
+        <tr><td><code>ROM</code>, <code>ROM LOAD &lt;path&gt;</code></td><td>La description de l'image chargée sous forme key=value ; remplace l'image lorsque l'émulateur le peut.</td><td>—</td></tr>
+        <tr><td><code>STATE SAVE</code>, <code>STATE LOAD &lt;hex&gt;</code></td><td>Un instantané opaque, de 128 Ko au plus, et sa restauration.</td><td>state</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="push">Lignes que le pont envoie de lui-même</h3>
+    <ul>
+      <li><code>PUSH STOPPED reason=breakpoint pc=$C06E prg=$0006E</code> lorsque la machine s'arrête (point d'arrêt, pas à pas, pause). Un point d'arrêt arrête la machine <em>avant</em> son instruction.</li>
+      <li><code>PUSH RESUMED</code> lorsqu'elle repart.</li>
+      <li><code>PUSH RAM $0010:42 $0011:00 …</code> pendant l'exécution, les octets écrits depuis le dernier envoi (4096 au plus par ligne).</li>
+    </ul>
+
+    <h2 id="new-bridge">Écrire un pont pour un autre émulateur</h2>
+    <ol>
+      <li>Écoutez sur le port indiqué dans <code>MACHINE_PORT</code> et répondez une ligne par commande, sans bloquer l'émulation longtemps : répondez entre les images, et par morceaux (le débogueur ne demande jamais plus de 256 octets à la fois).</li>
+      <li>Répondez à <code>PING</code> et <code>HELLO</code> ; n'annoncez que les capacités qui fonctionnent vraiment, et les espaces mémoire avec les noms de la définition du système de la machine.</li>
+      <li>Implémentez <code>READ</code>/<code>WRITE</code>, puis <code>CPU</code> et <code>STATUS</code> ; ensuite les commandes d'exécution que permet le langage de script de votre émulateur. Une commande absente doit répondre <code>ERR</code> avec la raison, jamais un <code>OK</code> erroné.</li>
+      <li>Décrivez l'émulateur dans config.json avec un <code>Name</code>, son <code>Path</code>, le <code>Bridge</code> et les <code>Arguments</code> qui chargent le programme et le script. Aucun code de WinASM65 ne change ; une classe d'adaptateur n'est nécessaire que pour un émulateur qui demande une préparation (comme les réglages du bac à sable de scripts de Mesen2).</li>
+      <li>Si la machine n'a pas encore de définition, elle se débogue comme un 6502 générique (64 Ko à plat, aucune autre mémoire). Ajoutez une classe à <a href="../../../WinASM65.Systems/SystemRegistry.cs"><code>WinASM65.Systems</code></a> pour lui donner ses mémoires et son démarrage.</li>
+    </ol>
+
+    <h2 id="check">Vérifier un pont</h2>
+    <p>Un pont se vérifie face à l'émulateur réel, commande par commande : HELLO et les espaces mémoire, puis un point d'arrêt qui arrête la machine avant son instruction, un pas, une suppression, la pause et la reprise. Le pont Mesen2 donne :</p>
+<pre><code>PASS HELLO describes the bridge: OK protocol=2 name=Mesen2 version=2.1.1 system=nes caps=… spaces=PPU,PAL,OAM,CHR
+PASS READ PAL reads the 32 palette bytes
+PASS WRITE PAL changes a colour
+PASS WRITE CHR changes a tile
+PASS PPU:$3F00 is palette entry 0 through the PPU bus
+PASS a breakpoint stops before its instruction: PUSH STOPPED reason=breakpoint pc=$C06E prg=$0006E
+PASS STEP stops one instruction later: PUSH STOPPED reason=step pc=$C06F prg=$0006F</code></pre>
+
+    <footer>
+      <p>Contrat version 2. Les ponts de version 1 (MesenCE) continuent de fonctionner avec les capacités mesurées pour eux.</p>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="Sur cette page"></aside>
+</div>
+</body>
+</html>
