@@ -146,6 +146,9 @@ namespace WinASM65.Graphics.Export
             IGraphicsSystem system = SystemOf(palette.System);
             byte[] ram = system.EncodePalettes(palette.ColorLists());
             AsmWriter asm = new AsmWriter(sourceName);
+            asm.Comment("The palette memory as the machine holds it: one row per palette, each value a colour number of the master palette.");
+            if (system.Id == NesGraphics.SystemId)
+                asm.Comment("  Copy the 32 bytes to $3F00. Colour 0 is the shared background colour (transparent in sprites). PAL_<NAME> = row number (sprites: subtract 4 for the attribute bits).");
             asm.Blank();
             asm.Label(AsmNames.Label(palette.Prefix, "palettes"));
             int per = system.ColorsPerPalette;
@@ -167,6 +170,7 @@ namespace WinASM65.Graphics.Export
             if (palette.Cycles != null && palette.Cycles.Count > 0)
             {
                 asm.Blank();
+                asm.Comment("Colour cycles, one row each: offset of the first colour in palette memory, how many colours turn, frames between two steps.");
                 asm.Label(AsmNames.Label(palette.Prefix, "palette_cycles"));
                 foreach (PaletteCycle cycle in palette.Cycles)
                     asm.HexBytes(new[] { cycle.Palette * per + cycle.First, cycle.Last - cycle.First + 1, cycle.Frames }, cycle.Name);
@@ -202,6 +206,13 @@ namespace WinASM65.Graphics.Export
         {
             IGraphicsSystem system = SystemOf(asset.System);
             AsmWriter asm = new AsmWriter(sourceName);
+            asm.Comment("Each metasprite is a list of hardware sprites, one row each: dy, tile, attributes, dx.");
+            asm.Comment("  dy, dx: offset from the origin (signed: $F8 is -8); tile: tile number;");
+            if (system.Id == NesGraphics.SystemId)
+                asm.Comment("  attributes: bits 1-0 sprite palette, bit 5 behind the background, bit 6 flip H, bit 7 flip V.");
+            asm.Comment("  $80 ends the list. metasprites_lo/_hi: the address of metasprite number MS_<NAME>.");
+            if (asset.Animations != null && asset.Animations.Count > 0)
+                asm.Comment("Animations (_anim): rows of metasprite number, duration in frames (1/60 s); $FF ends, then 1 = loop, 0 = stay.");
             List<string> labels = new List<string>();
             foreach (Metasprite sprite in asset.Metasprites)
             {
@@ -255,6 +266,7 @@ namespace WinASM65.Graphics.Export
                 if (sprite.Hitbox == null)
                     continue;
                 asm.Blank();
+                asm.Comment("x, y from the origin (signed), width, height");
                 asm.Label(AsmNames.Label(asset.Prefix, AsmNames.Snake(sprite.Name) + "_hitbox"));
                 asm.HexBytes(new[] { sprite.Hitbox.X, sprite.Hitbox.Y, sprite.Hitbox.Width, sprite.Hitbox.Height });
             }
@@ -362,6 +374,10 @@ namespace WinASM65.Graphics.Export
         public static string ScreenSource(ScreenAsset screen, string sourceName, string dataFileName, int size)
         {
             AsmWriter asm = new AsmWriter(sourceName);
+            IGraphicsSystem system = SystemOf(screen.System);
+            if (system.Id == NesGraphics.SystemId)
+                asm.Comment("The nametable as the PPU holds it: 960 tile numbers (32 a row, 30 rows), then 64 attribute bytes"
+                    + " (8 a row; each covers 32x32 pixels, 2 bits a 16x16 block: 1-0 top left, 3-2 top right, 5-4 bottom left, 7-6 bottom right).");
             if (IsRle(screen))
                 asm.Comment("Run-length encoded: pairs of count (1-255) and value, ended by a count of 0.");
             asm.Blank();
@@ -390,6 +406,22 @@ namespace WinASM65.Graphics.Export
         {
             AsmWriter asm = new AsmWriter(sourceName);
             int size = map.Size;
+            string tables = size == 2 ? "metatile_tl, _tr, _bl, _br (top left, top right, bottom left, bottom right)"
+                : size == 1 ? "metatile_tile" : "metatile_t0 to _t15 (row by row)";
+            asm.Comment("Blocks (metatiles) of " + size + "x" + size + " tiles. Block n is entry n of every table:");
+            asm.Comment("  " + tables + ": its tile numbers" + (string.IsNullOrEmpty(map.Chr) ? "" : " in " + map.Chr) + ";");
+            asm.Comment(size == 4
+                ? "  metatile_pal: its attribute byte (2 bits a 2x2 quarter: 1-0 top left, 3-2 top right, 5-4 bottom left, 7-6 bottom right)."
+                : "  metatile_pal: its background palette (0-3).");
+            for (int m = 0; m < map.Metatiles.Count; m++)
+            {
+                Metatile metatile = map.Metatiles[m];
+                string tiles = string.Join(" ", metatile.Tiles.Select(t => "$" + t.ToString("X2", System.Globalization.CultureInfo.InvariantCulture)));
+                string palette = size == 4 && metatile.Palettes != null ? "palettes " + string.Join(" ", metatile.Palettes) : "palette " + metatile.Palette;
+                asm.Comment("  block " + m + (string.IsNullOrWhiteSpace(metatile.Name) ? "" : " \"" + metatile.Name + "\"") + ": tiles " + tiles + ", " + palette);
+            }
+            asm.Comment("The map, " + AsmNames.Label(map.Prefix, AsmNames.Snake(map.Name) + "_map") + ": " + map.Width + " x " + map.Height + " blocks, one row of block numbers per map row;");
+            asm.Comment("  the block at column x, row y is byte y * " + map.Width + " + x.");
             string[] corners = size == 2 ? new[] { "tl", "tr", "bl", "br" }
                 : size == 1 ? new[] { "tile" }
                 : Enumerable.Range(0, size * size).Select(i => "t" + i).ToArray();
