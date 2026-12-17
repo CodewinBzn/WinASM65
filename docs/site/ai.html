@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Tools</p>
     <header class="page">
       <h1>Tools for AI assistants</h1>
-      <p class="lede">WinASM65's assembler, debugger and graphics tools are offered to AI assistants through the Model Context Protocol (MCP). An assistant such as Claude Code, Claude Desktop, GitHub Copilot or Cursor can then build a project, read its errors and listings, run it in the emulator, stop on a breakpoint, inspect registers and memory, and edit graphics, the way a person does in VS Code.</p>
+      <p class="lede">An AI assistant such as Claude Code, Claude Desktop, GitHub Copilot or Cursor can work on your WinASM65 project the way you do in VS Code. It can build the project and read its errors, run the game in the emulator, stop on a breakpoint, look at registers and memory, and edit graphics. WinASM65 offers these abilities as “tools” through the Model Context Protocol (MCP), the standard way AI assistants call outside programs. This page shows how to connect an assistant and what each tool does.</p>
     </header>
 
     <aside class="sources">
@@ -31,17 +31,18 @@
     </aside>
 
     <h2 id="connect">Connecting an assistant</h2>
-    <p>The server is a mode of <code>WinASM65.Tooling</code>, the same program the VS Code extension runs for its debugger and language server: <code>WinASM65.Tooling.exe --mcp</code>. It speaks MCP over its standard input and output.</p>
+    <p>The tools are served by a program you already have: <code>WinASM65.Tooling</code>, the same program the VS Code extension runs for its debugger and language server. Started as <code>WinASM65.Tooling.exe --mcp</code>, it becomes an <em>MCP server</em>: the assistant starts it, sends it requests on its standard input, and reads the answers on its standard output. You only have to tell your assistant how to start it.</p>
 
     <h3 id="vscode">In VS Code</h3>
-    <p>Nothing to do: with VS Code 1.101 or later, the WinASM65 extension offers the server to the editor's agents (Copilot's agent mode and others). It appears as <strong>WinASM65</strong> in <em>MCP: List Servers</em> and starts when an agent first uses one of its tools.</p>
+    <p>Nothing to do. With VS Code 1.101 or later, the WinASM65 extension offers the server to the editor's agents (Copilot's agent mode and others). It appears as <strong>WinASM65</strong> in the command <em>MCP: List Servers</em>, and starts the first time an agent uses one of its tools.</p>
 
     <h3 id="claude-code">Claude Code</h3>
-<pre><code>claude mcp add winasm65 -- "C:\Users\you\.vscode\extensions\codewinbzn.winasm65-0.4.0-win32-x64\bin\WinASM65.Tooling.exe" --mcp</code></pre>
-    <p>Any copy of <code>WinASM65.Tooling.exe</code> works: the one shipped in the extension's <code>bin</code> folder, or a build of the repository (<code>dotnet run --project WinASM65.Tooling -- --mcp</code>).</p>
+    <p>Run this once in a terminal, with the path of your copy of the program:</p>
+<pre><code>claude mcp add winasm65 -- "C:\Users\you\.vscode\extensions\codewinbzn.winasm65-0.6.0-win32-x64\bin\WinASM65.Tooling.exe" --mcp</code></pre>
+    <p><code>winasm65</code> is the name the server gets in Claude Code. Everything after <code>--</code> is the command that starts it. Any copy of <code>WinASM65.Tooling.exe</code> works: the one shipped in the extension's <code>bin</code> folder (as above, with your user name and the installed version in the path), or a build of the repository (<code>dotnet run --project WinASM65.Tooling -- --mcp</code>).</p>
 
     <h3 id="other-clients">Claude Desktop, Cursor and other clients</h3>
-    <p>Clients configured with a JSON file take the same command:</p>
+    <p>Clients configured with a JSON file take the same command. Add an entry like this to their configuration file:</p>
 <pre><code>{
   "mcpServers": {
     "winasm65": {
@@ -50,80 +51,89 @@
     }
   }
 }</code></pre>
+    <p><code>command</code> is the program to start (in JSON, each backslash of a Windows path is written twice) and <code>args</code> its arguments.</p>
 
     <h2 id="tools">The tools</h2>
-    <p>Every tool states what it may do in its MCP annotations: <em>read-only</em> tools only look; the others write files, start an emulator or change its memory. Asking you before a tool runs is the assistant's job, under its own permission settings. A tool that fails returns the reason as text the assistant can act on (a build error with its file and line, a breakpoint on a line with no code, a memory the emulator does not offer).</p>
+    <p>The tools are grouped below by subject. In each table, the last column says what a tool may do: <em>read-only</em> tools only look; <em>writes</em> tools write files, start an emulator or change its state; <em>destructive</em> tools overwrite data. Each tool declares this to the assistant (in its MCP “annotations”). Asking for your permission before a tool runs is the assistant's job, according to its own permission settings.</p>
+    <p>When a tool fails, it returns the reason as text the assistant can act on: a build error with its file and line, a breakpoint on a line with no code, a memory the emulator does not offer.</p>
 
     <h3 id="code-tools">Code</h3>
+    <p>Tools to build and understand code. The table gives each tool, what it does and its effect:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Tool</th><th>What it does</th><th>Effect</th></tr></thead>
       <tbody>
-        <tr><td><code>build_project</code></td><td>Builds a project (its config.json) and writes the image; returns success, the image path and size, the target, and every diagnostic as <code>file:line: message</code>.</td><td>writes</td></tr>
-        <tr><td><code>assemble</code></td><td>Assembles a fragment of source text, without a project: listing (address, bytes, line) and diagnostics. Optional CPU.</td><td>read-only</td></tr>
-        <tr><td><code>get_listing</code></td><td>The listing of one source file of a project, optionally a range of lines.</td><td>read-only</td></tr>
-        <tr><td><code>find_symbol</code></td><td>Labels and constants matching a regular expression, with their values and the unit defining them.</td><td>read-only</td></tr>
-        <tr><td><code>describe_instruction</code></td><td>What a mnemonic does, the flags it changes, and every addressing mode with opcode, length and cycles, for a CPU.</td><td>read-only</td></tr>
-        <tr><td><code>list_systems</code></td><td>The target systems, CPUs and emulator adapters.</td><td>read-only</td></tr>
-        <tr><td><code>get_config_schema</code></td><td>The keys of config.json, with an example.</td><td>read-only</td></tr>
+        <tr><td><code>build_project</code></td><td>Builds a project (from its <code>config.json</code>) and writes the output file. Returns whether it succeeded, the output's path and size, the target, and every error or warning as <code>file:line: message</code>.</td><td>writes</td></tr>
+        <tr><td><code>assemble</code></td><td>Assembles a piece of source text, without a project. Returns the listing (address, bytes, line) and any errors. The CPU can be chosen.</td><td>read-only</td></tr>
+        <tr><td><code>get_listing</code></td><td>The listing (address and bytes of each line) of one source file of a project, optionally only some lines.</td><td>read-only</td></tr>
+        <tr><td><code>find_symbol</code></td><td>The labels and constants whose name matches a regular expression, with their values and the unit that defines them.</td><td>read-only</td></tr>
+        <tr><td><code>describe_instruction</code></td><td>What an instruction does, the flags it changes, and every addressing mode with its opcode, length and cycles, for a given CPU.</td><td>read-only</td></tr>
+        <tr><td><code>list_systems</code></td><td>The target systems, CPUs and emulators WinASM65 supports.</td><td>read-only</td></tr>
+        <tr><td><code>get_config_schema</code></td><td>The keys of <code>config.json</code>, with an example.</td><td>read-only</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3 id="debug-tools">Debugging</h3>
-    <p>The debug tools drive the same debugger VS Code uses (<a href="tooling.html#dap">the debug adapter</a>), inside the server process: launching, breakpoints and stops behave and fail exactly as in the editor. The emulator is the one the project's config.json names (<a href="bridges.html#config">Emulator section</a>), or the one given to <code>debug_launch</code>.</p>
+    <p>The debug tools drive the same debugger VS Code uses (<a href="tooling.html#dap">the debug adapter</a>), inside the server. So launching, breakpoints and stops behave, and fail, exactly as in the editor. The emulator is the one the project's <code>config.json</code> names (<a href="bridges.html#config">Emulator section</a>), or the one given to <code>debug_launch</code>. The table lists the tools:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Tool</th><th>What it does</th><th>Effect</th></tr></thead>
       <tbody>
-        <tr><td><code>debug_launch</code></td><td>Builds, starts the emulator with its bridge, sets breakpoints given as <code>file:line</code>, runs, and returns the state if it stopped within <code>waitSeconds</code>.</td><td>writes</td></tr>
-        <tr><td><code>debug_attach</code></td><td>Connects to an emulator already running a bridge.</td><td>writes</td></tr>
-        <tr><td><code>set_breakpoints</code></td><td>Replaces a file's breakpoints; says where each landed or why it could not.</td><td>writes</td></tr>
-        <tr><td><code>continue</code>, <code>step</code>, <code>pause</code></td><td>Run, step (over, into, out) or stop; return the new state.</td><td>writes</td></tr>
-        <tr><td><code>get_state</code></td><td>Where and why the program stopped (file, line, its text, routine), registers and flags, and the debug console's output.</td><td>read-only</td></tr>
-        <tr><td><code>read_memory</code></td><td>A hex dump of the CPU's memory or of another memory space of the machine (on the NES: <code>PPU</code>, <code>PAL</code>, <code>OAM</code>, <code>CHR</code>).</td><td>read-only</td></tr>
-        <tr><td><code>write_memory</code></td><td>Writes bytes into a memory space.</td><td>destructive</td></tr>
-        <tr><td><code>evaluate</code></td><td>A register, a symbol or <code>$address</code>; a line starting with <code>&gt;</code> is a monitor command.</td><td>read-only</td></tr>
-        <tr><td><code>describe_machine</code></td><td>The system, its memories and views, and the emulator with its capabilities.</td><td>read-only</td></tr>
+        <tr><td><code>debug_launch</code></td><td>Builds the project, starts the emulator with its bridge, sets breakpoints given as <code>file:line</code>, runs, and returns the state if the program stopped within <code>waitSeconds</code>.</td><td>writes</td></tr>
+        <tr><td><code>debug_attach</code></td><td>Connects to an emulator that is already running a bridge.</td><td>writes</td></tr>
+        <tr><td><code>set_breakpoints</code></td><td>Replaces a file's breakpoints, and says where each one landed or why it could not be set.</td><td>writes</td></tr>
+        <tr><td><code>continue</code>, <code>step</code>, <code>pause</code></td><td>Run, step (over, into, out) or stop; each returns the new state.</td><td>writes</td></tr>
+        <tr><td><code>get_state</code></td><td>Where and why the program stopped (file, line, its text, routine), the registers and flags, and the debug console's output.</td><td>read-only</td></tr>
+        <tr><td><code>read_memory</code></td><td>A hex dump of the CPU's memory, or of another memory of the machine (on the NES: <code>PPU</code> video memory, <code>PAL</code> palettes, <code>OAM</code> sprites, <code>CHR</code> tiles).</td><td>read-only</td></tr>
+        <tr><td><code>write_memory</code></td><td>Writes bytes into a memory.</td><td>destructive</td></tr>
+        <tr><td><code>evaluate</code></td><td>The value of a register, a symbol or an <code>$address</code>. A line starting with <code>&gt;</code> is sent as a monitor command.</td><td>read-only</td></tr>
+        <tr><td><code>describe_machine</code></td><td>The system, its memories and views, and the emulator with what it can do.</td><td>read-only</td></tr>
         <tr><td><code>debug_stop</code></td><td>Ends the session and closes the emulator it started.</td><td>writes</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3 id="graphics-tools">Graphics</h3>
-    <p>The graphics tools work on the same asset files as the <a href="graphics.html">graphics designer</a> in VS Code, with the same validation and the same file format: an assistant and a person can take turns on one asset.</p>
+    <p>The graphics tools work on the same asset files as the <a href="graphics.html">Graphics Designer</a> in VS Code, with the same checks and the same file format. So you and an assistant can take turns on one asset. The table lists them (their parameters are in the <a href="graphics-reference.html#mcp">Designer Reference</a>):</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Tool</th><th>What it does</th><th>Effect</th></tr></thead>
       <tbody>
-        <tr><td><code>list_assets</code></td><td>The assets under a folder with their kind, size and problems.</td><td>read-only</td></tr>
-        <tr><td><code>render_asset</code></td><td>Draws an asset as a PNG image the assistant sees: tiles with a palette, palettes, a screen, a map, a metasprite or an animation frame.</td><td>read-only</td></tr>
+        <tr><td><code>list_assets</code></td><td>The assets under a folder, with their kind, size and problems.</td><td>read-only</td></tr>
+        <tr><td><code>render_asset</code></td><td>Draws an asset as a PNG picture the assistant can see: tiles with a palette, palettes, a screen, a map, a metasprite or an animation frame.</td><td>read-only</td></tr>
         <tr><td><code>get_asset</code></td><td>An asset's JSON and its problems.</td><td>read-only</td></tr>
-        <tr><td><code>update_asset</code></td><td>Replaces a JSON asset after validating it; nothing is written when it has errors, which are returned with their JSON path.</td><td>writes</td></tr>
-        <tr><td><code>get_tiles</code>, <code>edit_tiles</code></td><td>Tile pixels as rows of colour digits, read or drawn.</td><td>read-only, writes</td></tr>
-        <tr><td><code>import_png</code></td><td>A PNG into tiles, palettes and a screen or a metasprite, within the machine's colour limits.</td><td>writes</td></tr>
-        <tr><td><code>export_assets</code></td><td>The files the assembler includes (.bin, .nam, .rle, .asm with labels) for an asset or a folder.</td><td>writes</td></tr>
-        <tr><td><code>describe_graphics_system</code></td><td>The machine's graphics rules and master palette.</td><td>read-only</td></tr>
+        <tr><td><code>update_asset</code></td><td>Replaces a JSON asset after checking it. Nothing is written if it has errors; the errors are returned with their place in the JSON.</td><td>writes</td></tr>
+        <tr><td><code>get_tiles</code>, <code>edit_tiles</code></td><td>Read or draw tile pixels, given as rows of colour digits (<code>0</code>–<code>3</code> on the NES).</td><td>read-only, writes</td></tr>
+        <tr><td><code>import_png</code></td><td>Turns a PNG into tiles, palettes and a screen or a metasprite, within the machine's colour limits.</td><td>writes</td></tr>
+        <tr><td><code>export_assets</code></td><td>Writes the files the assembler includes (<code>.bin</code>, <code>.nam</code>, <code>.rle</code>, <code>.asm</code> with labels) for an asset or a folder.</td><td>writes</td></tr>
+        <tr><td><code>describe_graphics_system</code></td><td>A machine's graphics rules and master palette.</td><td>read-only</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3 id="knowledge-tools">NES knowledge</h3>
-    <p>A small assistant, such as a local model, knows little of the NES and invents what it does not know. These tools give it checked facts and tested code from <code>knowledge/nes</code>, shipped next to the server (or the folder <code>WINASM65_KNOWLEDGE</code> names): twelve pages (memory map, PPU registers and memory, sprites, timing, controllers, sound, NROM, palettes, WinASM65 syntax and projects, the graphics workflow), nineteen routines that the tests assemble and partly run on the CPU core, and a template game that builds.</p>
+    <p>A small assistant, such as a model running on your own computer, knows little about the NES and tends to invent what it does not know. These tools give it checked facts and tested code instead. They read the folder <code>knowledge/nes</code>, shipped next to the server (or the folder named by the environment variable <code>WINASM65_KNOWLEDGE</code>), which holds:</p>
+    <ul>
+      <li>twelve pages: memory map, PPU registers and memory, sprites, timing, controllers, sound, NROM (the simplest cartridge type), palettes, WinASM65 syntax and projects, and the graphics workflow;</li>
+      <li>nineteen routines, which the tests assemble and partly run on the CPU core;</li>
+      <li>a template game that builds.</li>
+    </ul>
+    <p>The table lists the tools:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Tool</th><th>What it does</th><th>Effect</th></tr></thead>
       <tbody>
-        <tr><td><code>nes_reference</code></td><td>A page by name or keyword; an unknown topic lists the pages and routines.</td><td>read-only</td></tr>
-        <tr><td><code>nes_search</code></td><td>The three sections that best match a query, with their file and heading.</td><td>read-only</td></tr>
-        <tr><td><code>nes_snippet</code></td><td>A routine with its header: purpose, inputs, outputs, registers changed, the variables and constants it needs.</td><td>read-only</td></tr>
-        <tr><td><code>new_nes_project</code></td><td>A new NROM game from the template (palettes, a text, a sprite, the joypad) in an empty folder.</td><td>writes</td></tr>
+        <tr><td><code>nes_reference</code></td><td>A page, by name or keyword. An unknown topic returns the list of pages and routines.</td><td>read-only</td></tr>
+        <tr><td><code>nes_search</code></td><td>The three sections that best match a question, with their file and heading.</td><td>read-only</td></tr>
+        <tr><td><code>nes_snippet</code></td><td>A routine with its header: what it is for, its inputs and outputs, the registers it changes, and the variables and constants it needs.</td><td>read-only</td></tr>
+        <tr><td><code>new_nes_project</code></td><td>Creates a new NROM game from the template (palettes, a text, a sprite, the joypad) in an empty folder.</td><td>writes</td></tr>
       </tbody>
     </table>
     </div>
 
     <h2 id="example">An example session</h2>
-    <p>What an assistant sees when it debugs the <a href="example.html">example game</a> (against the real Mesen2):</p>
+    <p>This is what an assistant sends and receives when it debugs the <a href="example.html">example game</a> with the real Mesen2. Each block starts with the tool called and its arguments, followed by the answer:</p>
 <pre><code>build_project {"config": "example_rock_patrol/config.json"}
   Build succeeded.
   Image: …\example_rock_patrol\rock_patrol.nes (40976 bytes)
@@ -139,20 +149,27 @@ read_memory {"space": "PAL", "address": "$00", "length": 32}
   PAL $0000-$001F:
   $0000  0F 30 10 00 0F 00 10 30  0F 07 17 27 0F 30 10 00
   $0010  0F 30 21 11 0F 16 27 38  0F 07 17 27 0F 16 27 37</code></pre>
+    <p>Step by step:</p>
+    <ol>
+      <li><code>build_project</code> builds the game: it succeeded and wrote a 40976-byte <code>.nes</code> file.</li>
+      <li><code>debug_launch</code> starts Mesen2 with a breakpoint on line 139 of <code>game.asm</code>, and waits up to 20 seconds. The program stopped there, in the NMI routine (the one the NES calls at each frame), at address <code>$C0DF</code>, on the instruction <code>pha</code>. The registers follow. In <code>nv-bdIZC</code>, an upper-case letter is a flag that is set: here I (interrupts disabled), Z (zero) and C (carry).</li>
+      <li><code>read_memory</code> reads the 32 bytes of palette memory (<code>PAL</code>). They are the game's palettes: the first row holds the four background palettes, the second the four sprite palettes, the same values as <a href="graphics.html#export-palettes"><code>game.pal.asm</code></a>.</li>
+    </ol>
 
     <h2 id="protocol">Protocol details</h2>
+    <p>For people writing their own client or checking compatibility:</p>
     <ul>
-      <li>Transport: stdio, one JSON-RPC 2.0 message per line (MCP's stdio transport). Diagnostics of the server go to standard error.</li>
-      <li>Versions: <code>2025-06-18</code>, <code>2025-03-26</code> and <code>2024-11-05</code>; the client's version is used when the server speaks it.</li>
+      <li>Transport: standard input and output, one JSON-RPC 2.0 message per line (MCP's “stdio” transport). The server's own diagnostic messages go to standard error.</li>
+      <li>Protocol versions: <code>2025-06-18</code>, <code>2025-03-26</code> and <code>2024-11-05</code>. The client's version is used when the server speaks it.</li>
       <li>Methods: <code>initialize</code>, <code>ping</code>, <code>tools/list</code>, <code>tools/call</code>. Notifications are accepted and not answered.</li>
-      <li>One debug session at a time; <code>debug_launch</code> ends the previous one.</li>
+      <li>One debug session at a time: <code>debug_launch</code> ends the previous one.</li>
     </ul>
 
     <h2 id="checking">Checking the server</h2>
-    <p><code>McpServerTests</code> covers the protocol and every tool against a fake machine.</p>
+    <p>The test class <code>McpServerTests</code> covers the protocol and every tool, against a fake machine.</p>
 
     <footer>
-      <p>The asset formats are described on the <a href="graphics.html">graphics designer</a> page.</p>
+      <p>The asset formats are described on the <a href="graphics.html">Graphics Designer</a> page.</p>
     </footer>
   </main>
 

@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Project</p>
     <header class="page">
       <h1>Tests and tools</h1>
-      <p class="lede">Five MSTest projects with 1,302 test methods: the assembler and its formats, the monitor, the plugin contract, the VS Code tooling, and the graphics designer. Add to that an integration test of the VS Code extension and a few scripts that check the debugger against a real Mesen2 and retake the documentation's screenshots.</p>
+      <p class="lede">This page is about the tests of WinASM65 itself, not the tests you write for your own routines (those are on <a href="routines.html">Routine tests and the simulator</a>). If you change WinASM65's code, these tests tell you whether you broke something. The page shows how to run them first, then what each group checks and the techniques they use.</p>
     </header>
 
     <aside class="sources">
@@ -30,82 +30,95 @@
       </ul>
     </aside>
 
+    <p><strong>In short.</strong> There are five test projects with 1,356 tests in all. They cover the assembler and its file formats, the monitor, the plugin contract, the VS Code tooling, and the graphics designer. On top of that there is one test that runs inside a real VS Code, and a few scripts that check the debugger against a real Mesen2 and retake the screenshots of this documentation.</p>
+    <p>A <em>test</em> here is a small C# method that runs a piece of WinASM65 and checks the result. It is marked <code>[TestMethod]</code>, the marker of the MSTest framework.</p>
+
+    <h2 id="running">Running them</h2>
+    <p>You need the .NET SDK. From the folder of the repository:</p>
+    <pre><code>dotnet test WinASM65.sln
+dotnet test WinASM65.Monitor.Tests                     # one project
+dotnet test WinASM65.sln --filter "FullyQualifiedName~ProjectSession"</code></pre>
+    <ol>
+      <li>The first line runs every test of the solution.</li>
+      <li>The second runs one project only.</li>
+      <li>The third runs only the tests whose full name contains <code>ProjectSession</code>.</li>
+    </ol>
+    <p>The suite needs no emulator. A few tests use an outside program or a build output when it is there. When it is missing, they end as <strong>Inconclusive</strong>, never as a pass, so a missing tool never hides a problem. The table lists them, what each needs, and where it looks for it.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Test</th><th>Needs</th><th>How it finds it</th></tr></thead>
+      <tbody>
+        <tr><td><code>NesEmulatorTests</code> (2 of its 3)</td><td>Mesen, run with <code>--testrunner</code></td><td>The <code>WINASM65_MESEN</code> environment variable, then a few fixed paths</td></tr>
+        <tr><td><code>MameCapabilityTests</code></td><td>MAME and <code>probe_mame.lua</code></td><td><code>WINASM65_MAME</code>, then <code>C:\Mame289\mame.exe</code>, <code>C:\Mame\mame.exe</code>, <code>C:\Program Files\MAME\mame.exe</code>. The ROM comes from <code>WINASM65_NES_ROM</code>, or else <code>example_rock_patrol</code> is built into a temporary folder</td></tr>
+        <tr><td><code>HexRecordFormatTests</code> (one test)</td><td><code>objcopy</code></td><td>the <code>PATH</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+
     <h2 id="projects">The test projects</h2>
-    <p>All five target <code>net8.0</code> and use MSTest 3.6.1 (<code>MSTest.TestFramework</code>, <code>MSTest.TestAdapter</code>) with <code>Microsoft.NET.Test.Sdk</code> 17.11.1. Each references the project it tests (<code>WinASM65.Graphics.Tests</code> also references <code>WinASM65.Designer</code>, and the assembler to check that what the exporters write assembles). The counts are <code>[TestMethod]</code> attributes; there are no data-driven <code>[DataTestMethod]</code>s.</p>
+    <p>All five projects target <code>net8.0</code> and use MSTest 3.6.1 (<code>MSTest.TestFramework</code>, <code>MSTest.TestAdapter</code>) with <code>Microsoft.NET.Test.Sdk</code> 17.11.1. Each one references the project it tests. <code>WinASM65.Graphics.Tests</code> also references <code>WinASM65.Designer</code>, and the assembler, to check that what the exporters write really assembles. The counts are <code>[TestMethod]</code> markers; there are no data-driven <code>[DataTestMethod]</code>s.</p>
+    <p>The table gives, for each project, its number of tests, its number of files, what it references and what it covers.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Project</th><th>Tests</th><th>Files</th><th>References</th><th>Covers</th></tr></thead>
       <tbody>
-        <tr><td><code>WinASM65.Tests</code></td><td>703</td><td>54</td><td><code>WinASM65</code></td><td>Syntax, CPUs and the execution core, listings and projects, modules and the linker, targets and file formats, BASIC tokenizers, golden images, routine tests (<code>.test</code>, <code>.expect</code>, <code>.log</code>, <code>.bench</code>, profiling), the NES knowledge base (every snippet assembled, several run on the CPU core, the template built).</td></tr>
-        <tr><td><code>WinASM65.Monitor.Tests</code></td><td>454</td><td>38</td><td><code>WinASM65.Monitor</code> (and through it Core, Systems and Abstractions)</td><td>Protocol, bridge contract and emulator configuration, system definitions, bridge backend, session, units, listings, source map, the terminal shell, the simulator.</td></tr>
+        <tr><td><code>WinASM65.Tests</code></td><td>721</td><td>53</td><td><code>WinASM65</code></td><td>Syntax, processors and the execution core, listings and projects, modules and the linker, targets and file formats, BASIC tokenizers, golden images, routine tests (<code>.test</code>, <code>.expect</code>, <code>.log</code>, <code>.bench</code>, profiling), the NES knowledge base (every snippet assembled, several run on the CPU core, the template built).</td></tr>
+        <tr><td><code>WinASM65.Monitor.Tests</code></td><td>469</td><td>39</td><td><code>WinASM65.Monitor</code> (and through it Core, Systems and Abstractions)</td><td>Protocol, bridge contract and emulator configuration, system definitions, bridge backend, session, snippets, units, listings, source map, the terminal shell, the simulator.</td></tr>
         <tr><td><code>WinASM65.Monitor.Abstractions.Tests</code></td><td>20</td><td>4</td><td><code>WinASM65.Monitor.Abstractions</code></td><td>The plugin contract: no references, capability flags, plugin loading.</td></tr>
-        <tr><td><code>WinASM65.Tooling.Tests</code></td><td>61</td><td>8</td><td><code>WinASM65.Tooling</code></td><td>Debug adapter, language server, MCP server and its knowledge tools, <code>--build</code> output, message framing, the TextMate grammar.</td></tr>
-        <tr><td><code>WinASM65.Graphics.Tests</code></td><td>64</td><td>10</td><td><code>WinASM65.Graphics</code>, <code>WinASM65.Designer</code>, <code>WinASM65</code></td><td>Tile encoding, validation, exporters, PNG reading and writing, the renderer, the PNG importer, the designer's command line and server, the example game's assets.</td></tr>
-        <tr><td><strong>Total</strong></td><td><strong>1,302</strong></td><td>115</td><td></td><td></td></tr>
+        <tr><td><code>WinASM65.Tooling.Tests</code></td><td>62</td><td>7</td><td><code>WinASM65.Tooling</code></td><td>Debug adapter, language server, MCP server and its knowledge tools, <code>--build</code> output, message framing, the TextMate grammar.</td></tr>
+        <tr><td><code>WinASM65.Graphics.Tests</code></td><td>84</td><td>10</td><td><code>WinASM65.Graphics</code>, <code>WinASM65.Designer</code>, <code>WinASM65</code></td><td>Tile encoding, validation, exporters, entity tables, system descriptions, PNG reading and writing, the renderer, the PNG importer, the designer's command line and server, the example game's assets.</td></tr>
+        <tr><td><strong>Total</strong></td><td><strong>1,356</strong></td><td>113</td><td></td><td></td></tr>
       </tbody>
     </table>
     </div>
+    <p>The bar below shows the same counts as shares of the whole:</p>
     <div class="figure">
-      <svg viewBox="0 0 900 140" role="img" aria-label="Share of test methods: WinASM65.Tests 703, Monitor.Tests 454, Graphics.Tests 64, Tooling.Tests 61, Abstractions.Tests 20">
-        <rect class="box-a" x="0" y="20" width="486" height="40"/>
-        <rect class="box-b" x="486" y="20" width="314" height="40"/>
-        <rect class="box-d" x="800" y="20" width="42" height="40"/>
-        <rect class="box-a" x="842" y="20" width="44" height="40"/>
-        <rect class="box-c" x="886" y="20" width="14" height="40"/>
-        <text x="243" y="45" text-anchor="middle" font-weight="600">WinASM65.Tests · 703</text>
-        <text x="643" y="45" text-anchor="middle" font-weight="600">Monitor.Tests · 454</text>
-        <path class="line" d="M821,60 L821,82"/>
-        <text x="815" y="98" text-anchor="end" class="muted" font-size="12.5">Tooling.Tests · 61</text>
-        <path class="line" d="M864,60 L864,106"/>
-        <text x="858" y="118" text-anchor="end" class="muted" font-size="12.5">Graphics.Tests · 64</text>
+      <svg viewBox="0 0 900 140" role="img" aria-label="Share of test methods: WinASM65.Tests 721, Monitor.Tests 469, Graphics.Tests 84, Tooling.Tests 62, Abstractions.Tests 20">
+        <rect class="box-a" x="0" y="20" width="479" height="40"/>
+        <rect class="box-b" x="479" y="20" width="311" height="40"/>
+        <rect class="box-d" x="790" y="20" width="41" height="40"/>
+        <rect class="box-a" x="831" y="20" width="56" height="40"/>
+        <rect class="box-c" x="887" y="20" width="13" height="40"/>
+        <text x="240" y="45" text-anchor="middle" font-weight="600">WinASM65.Tests · 721</text>
+        <text x="634" y="45" text-anchor="middle" font-weight="600">Monitor.Tests · 469</text>
+        <path class="line" d="M810,60 L810,82"/>
+        <text x="804" y="98" text-anchor="end" class="muted" font-size="12.5">Tooling.Tests · 62</text>
+        <path class="line" d="M859,60 L859,106"/>
+        <text x="853" y="118" text-anchor="end" class="muted" font-size="12.5">Graphics.Tests · 84</text>
         <path class="line" d="M893,60 L893,126"/>
         <text x="887" y="138" text-anchor="end" class="muted" font-size="12.5">Abstractions.Tests · 20</text>
       </svg>
     </div>
 
-    <h2 id="running">Running them</h2>
-    <pre><code>dotnet test WinASM65.sln
-dotnet test WinASM65.Monitor.Tests                     # one project
-dotnet test WinASM65.sln --filter "FullyQualifiedName~ProjectSession"</code></pre>
-    <p>The suite needs no emulator. A few tests use external programs or build outputs when they are present and end as <strong>Inconclusive</strong> when they are not, never as a pass:</p>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Test</th><th>Needs</th><th>How it finds it</th></tr></thead>
-      <tbody>
-        <tr><td><code>NesEmulatorTests</code> (2 of its 3)</td><td>Mesen, run with <code>--testrunner</code></td><td><code>WINASM65_MESEN</code>, then a few fixed paths</td></tr>
-        <tr><td><code>MameCapabilityTests</code></td><td>MAME and <code>probe_mame.lua</code></td><td><code>WINASM65_MAME</code>, then <code>C:\Mame289\mame.exe</code>, <code>C:\Mame\mame.exe</code>, <code>C:\Program Files\MAME\mame.exe</code>; the ROM from <code>WINASM65_NES_ROM</code>, or else <code>example_rock_patrol</code> built into a temporary directory</td></tr>
-        <tr><td><code>HexRecordFormatTests</code> (one test)</td><td><code>objcopy</code></td><td><code>PATH</code></td></tr>
-      </tbody>
-    </table>
-    </div>
-
     <h2 id="assembler">WinASM65.Tests by area</h2>
-    <p>Several of the older files have French comments and test names (<code>NesEmulatorTests</code>, <code>RegionTests</code>, <code>HardwareVariantTests</code> …).</p>
+    <p>The table groups the assembler's test files by area. The last column lists each file with its number of tests. Several of the older files have French comments and test names (<code>NesEmulatorTests</code>, <code>RegionTests</code>, <code>HardwareVariantTests</code> …).</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Area</th><th>Tests</th><th>Files (tests)</th></tr></thead>
       <tbody>
-        <tr><td>Syntax, diagnostics, front end</td><td>158</td><td><code>AssemblyLexerTests</code> 16, <code>LexicalSyntaxTests</code> 20, <code>DialectSyntaxTests</code> 17, <code>LabelSyntaxTests</code> 13, <code>LabelDirectiveLineTests</code> 12, <code>DataDirectiveTests</code> 15, <code>OperandRangeTests</code> 11, <code>UndefinedSymbolAndRangeTests</code> 30, <code>InstructionDiagnosticsTests</code> 11, <code>AssemblyIntegrationTests</code> 8, <code>CoreTests</code> 3, <code>SyntaxDocumentationTests</code> 2</td></tr>
-        <tr><td>CPUs, instruction docs, execution core</td><td>100</td><td><code>ExecutionCoreTests</code> 45, <code>CpuVariantTests</code> 14, <code>TestCpu6502Tests</code> 13, <code>InstructionDocsTests</code> 11, <code>DisassemblerTests</code> 10, <code>CycleTimingsTests</code> 5, <code>InstructionDescriptionsTests</code> 2</td></tr>
-        <tr><td>Listings, projects, memory regions</td><td>63</td><td><code>RegionTests</code> 26, <code>ProjectSessionTests</code> 18, <code>SourceListingTests</code> 12, <code>MultiSegmentUnitTests</code> 7</td></tr>
+        <tr><td>Syntax, diagnostics, front end</td><td>180</td><td><code>AssemblyLexerTests</code> 18, <code>LexicalSyntaxTests</code> 20, <code>DialectSyntaxTests</code> 17, <code>LabelSyntaxTests</code> 19, <code>LabelDirectiveLineTests</code> 12, <code>DataDirectiveTests</code> 15, <code>OperandRangeTests</code> 11, <code>UndefinedSymbolAndRangeTests</code> 30, <code>InstructionDiagnosticsTests</code> 11, <code>AssemblyIntegrationTests</code> 8, <code>BlockCommentTests</code> 8, <code>CpuDirectiveTests</code> 3, <code>ForwardReferenceAcrossOrgTests</code> 3, <code>CoreTests</code> 3, <code>SyntaxDocumentationTests</code> 2</td></tr>
+        <tr><td>Processors, instruction docs, execution core</td><td>100</td><td><code>ExecutionCoreTests</code> 45, <code>CpuVariantTests</code> 14, <code>TestCpu6502Tests</code> 13, <code>InstructionDocsTests</code> 11, <code>DisassemblerTests</code> 10, <code>CycleTimingsTests</code> 5, <code>InstructionDescriptionsTests</code> 2</td></tr>
+        <tr><td>Listings, projects, memory regions</td><td>66</td><td><code>RegionTests</code> 26, <code>ProjectSessionTests</code> 19, <code>SourceListingTests</code> 14, <code>MultiSegmentUnitTests</code> 7</td></tr>
         <tr><td>Modules, archives, linker, relocation</td><td>116</td><td><code>RelocationTests</code> 48, <code>LinkerTests</code> 21, <code>ArchiveTests</code> 15, <code>ModuleFormatTests</code> 13, <code>ModuleViewerTests</code> 10, <code>NesSharedRoutineTests</code> 6, <code>NesEmulatorTests</code> 3</td></tr>
-        <tr><td>Targets and file formats</td><td>153</td><td><code>TargetTests</code> 30, <code>HardwareVariantTests</code> 19, <code>GeosD64Tests</code> 18, <code>BbcTargetTests</code> 15, <code>AppleDosImageTests</code> 14, <code>ProDosContainerTests</code> 14, <code>GeosRelocationTests</code> 12, <code>RuntimeStubTests</code> 12, <code>DirectBurnGoldenTests</code> 10, <code>HexRecordFormatTests</code> 5, <code>GeosStubTests</code> 4</td></tr>
+        <tr><td>Targets and file formats</td><td>156</td><td><code>TargetTests</code> 30, <code>HardwareVariantTests</code> 19, <code>GeosD64Tests</code> 18, <code>BbcTargetTests</code> 15, <code>AppleDosImageTests</code> 14, <code>ProDosContainerTests</code> 14, <code>GeosRelocationTests</code> 12, <code>RuntimeStubTests</code> 12, <code>DirectBurnGoldenTests</code> 10, <code>HexRecordFormatTests</code> 5, <code>GeosStubTests</code> 4, <code>C64AssemblerTests</code> 3</td></tr>
         <tr><td>BASIC tokenizers</td><td>68</td><td><code>ApplesoftTokenTests</code> 21, <code>BasicSourceTests</code> 19, <code>BbcBasicTokenTests</code> 15, <code>WaterlooBasicTokenTests</code> 13</td></tr>
         <tr><td>Golden outputs</td><td>4</td><td><code>GoldenOutputTests</code> 4</td></tr>
-        <tr><td>Routine tests, built names</td><td>19</td><td><code>RoutineTestTests</code> 14, <code>NameInterpolationTests</code> 5</td></tr>
+        <tr><td>Routine tests, built names</td><td>20</td><td><code>RoutineTestTests</code> 15, <code>NameInterpolationTests</code> 5</td></tr>
+        <tr><td>NES knowledge base</td><td>11</td><td><code>KnowledgeBaseTests</code> 11: every snippet assembles, the template builds an NROM ROM, several snippets (16-bit add and compare, the random-number generator, the score, box collisions) run and compute the right answer</td></tr>
       </tbody>
     </table>
     </div>
 
     <h2 id="monitor">The monitor's tests</h2>
+    <p>The same kind of table for <code>WinASM65.Monitor.Tests</code>:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Area</th><th>Tests</th><th>Files (tests)</th></tr></thead>
       <tbody>
-        <tr><td>Protocol, bridge backend, capabilities</td><td>84</td><td><code>ProtocolTests</code> 20, <code>AdapterCapabilityTests</code> 14, <code>BreakpointSetTests</code> 12, <code>BridgeMemoryBackendTests</code> 11, <code>MemoryBackendTests</code> 11, <code>ExecutionEventsTests</code> 10, <code>MameCapabilityTests</code> 6</td></tr>
-        <tr><td>Bridge contract 2, emulators, systems</td><td>15</td><td><code>BridgeContractTests</code> 9 (the <code>HELLO</code> line and the v1 fallback, the <code>Emulator</code> section of <code>config.json</code>, the choice of adapter, a custom emulator's command line, Mesen2's), <code>SystemDefinitionTests</code> 6 (the NES by id and by header, its memories and colours, any other system as a generic 6502, which source wins)</td></tr>
-        <tr><td>Session, executable, units, builds</td><td>76</td><td><code>MonitorSessionTests</code> 29, <code>RelocatableUnitTests</code> 16, <code>ProjectBuildVerbTests</code> 12, <code>StateCommandsTests</code> 12, <code>MonitorProgramTests</code> 7</td></tr>
-        <tr><td>Listings and source map</td><td>48</td><td><code>AssemblerListingSourceTests</code> 25, <code>ListingSeamTests</code> 13, <code>NesSourceReachabilityTests</code> 6, <code>SourceMapTests</code> 4</td></tr>
+        <tr><td>Protocol, bridge backend, capabilities</td><td>85</td><td><code>ProtocolTests</code> 21, <code>AdapterCapabilityTests</code> 14, <code>BreakpointSetTests</code> 12, <code>BridgeMemoryBackendTests</code> 11, <code>MemoryBackendTests</code> 11, <code>ExecutionEventsTests</code> 10, <code>MameCapabilityTests</code> 6</td></tr>
+        <tr><td>Bridge contract 2, emulators, systems</td><td>24</td><td><code>BridgeContractTests</code> 11 (the <code>HELLO</code> line and the v1 fallback, the <code>Emulator</code> section of <code>config.json</code>, the choice of adapter, a custom emulator's command line, Mesen2's), <code>SystemDefinitionTests</code> 7 (the NES by id and by header, its memories and colours, any other system as a generic 6502, which source wins), <code>MesenSettingsTests</code> 4 (Mesen2's <code>settings.json</code>: created when missing, a short timeout raised with the rest kept, a correct file not rewritten, invalid JSON left alone and reported), <code>AppleWinScriptTests</code> 2 (labels then breakpoints in AppleWin's syntax, the user's own lines kept)</td></tr>
+        <tr><td>Session, executable, snippets, units, builds, simulator</td><td>94</td><td><code>MonitorSessionTests</code> 29, <code>RelocatableUnitTests</code> 16, <code>ProjectBuildVerbTests</code> 12, <code>StateCommandsTests</code> 12, <code>SimulatorBackendTests</code> 9, <code>SnippetRunnerTests</code> 9 (<code>ASM</code> and <code>CALL</code>: a snippet runs and the program goes on where it was, labels, a running program paused and resumed, errors with their line, an endless snippet stopped after the timeout), <code>MonitorProgramTests</code> 7</td></tr>
+        <tr><td>Listings and source map</td><td>52</td><td><code>AssemblerListingSourceTests</code> 25, <code>ListingSeamTests</code> 13, <code>NesSourceReachabilityTests</code> 6, <code>SourceMapTests</code> 4, <code>ProjectConfigLocatorTests</code> 4</td></tr>
         <tr><td>Terminal shell</td><td>150</td><td><code>ShellCapabilityGatingTests</code> 20, <code>ShellChromeRenderTests</code> 19, <code>ShellThemeTests</code> 19, <code>ShellEditorKeyTests</code> 17, <code>ShellLifecycleTests</code> 17, <code>ShellProjectBuildTests</code> 15, <code>ShellStatusTests</code> 14, <code>ShellLayoutTests</code> 13, <code>ShellStateSlotTests</code> 9, <code>ShellInitialSourceTests</code> 7</td></tr>
         <tr><td>Panes and editor</td><td>64</td><td><code>RamEditingTests</code> 19, <code>RamDumpTests</code> 16, <code>FileTreeModelTests</code> 10, <code>SourceDocumentTests</code> 9, <code>SourceEditorPaneTests</code> 9, <code>SourceEditorTabsTests</code> 1</td></tr>
       </tbody>
@@ -113,6 +126,7 @@ dotnet test WinASM65.sln --filter "FullyQualifiedName~ProjectSession"</code></pr
     </div>
 
     <h3>WinASM65.Monitor.Abstractions.Tests</h3>
+    <p>These tests hold the plugin contract (the rules an emulator plugin must follow) in place. One row per file:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>File</th><th>Tests</th><th>What it holds the contract to</th></tr></thead>
@@ -126,31 +140,36 @@ dotnet test WinASM65.sln --filter "FullyQualifiedName~ProjectSession"</code></pr
     </div>
 
     <h3>WinASM65.Tooling.Tests</h3>
+    <p>The tests of the editor side (see <a href="tooling.html">Tooling</a>), one row per file:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>File</th><th>Tests</th><th>What it checks</th></tr></thead>
       <tbody>
-        <tr><td><code>DebugSessionTests</code></td><td>20</td><td>The debug adapter end to end, minus the emulator: launch, breakpoints on labels, stops with registers, <code>next</code> over a <code>JSR</code>, bank disambiguation, memory reads and writes, the Memory panel (<code>winasm65.system</code>, memory spaces by name), a loaded program started from its load address, the emulator and bridge chosen in launch.json, the debug console, build errors, disconnect.</td></tr>
+        <tr><td><code>DebugSessionTests</code></td><td>22</td><td>The debug adapter end to end, minus the emulator: launch, breakpoints on labels, stops with registers, <code>next</code> over a <code>JSR</code>, bank disambiguation, memory reads and writes, the Memory panel (<code>winasm65.system</code>, memory spaces by name), a loaded program started from its load address, the emulator and bridge chosen in launch.json, the debug console, build errors, disconnect.</td></tr>
+        <tr><td><code>LanguageServerTests</code></td><td>15</td><td>Diagnostics appear and clear, names from other units are not errors, errors in included files, hovers, the listing column on unsaved text, URI ↔ path.</td></tr>
         <tr><td><code>McpServerTests</code></td><td>9</td><td>The MCP server: version negotiation and the tool list, notifications and unknown methods, the code tools, a tool given wrong arguments, the debugger from launch to a stop on the fake machine, the graphics tools (tiles drawn, read, rendered and exported; bad rows refused with their place).</td></tr>
-        <tr><td><code>LanguageServerTests</code></td><td>9</td><td>Diagnostics appear and clear, names from other units are not errors, errors in included files, hovers, the listing column on unsaved text, URI ↔ path.</td></tr>
+        <tr><td><code>KnowledgeToolsTests</code></td><td>6</td><td>The MCP knowledge tools: listed and pointed at by the instructions, reference pages found by name or keyword, search results with their file, snippets, a new project copied from the template that builds.</td></tr>
         <tr><td><code>MessageStreamTests</code></td><td>4</td><td>The <code>Content-Length</code> framing shared by DAP and LSP.</td></tr>
-        <tr><td><code>GrammarTests</code></td><td>3</td><td>The VS Code grammar against the assembler's own tables.</td></tr>
+        <tr><td><code>GrammarTests</code></td><td>4</td><td>The VS Code grammar against the assembler's own tables.</td></tr>
         <tr><td><code>BuildModeTests</code></td><td>2</td><td><code>--build</code> output matches the problem matcher regex read from <code>vscode-extension/package.json</code>.</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3 id="graphics">WinASM65.Graphics.Tests</h3>
+    <p>The tests of the graphics library and the designer (see <a href="graphics.html">Graphics</a>), one row per file:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>File</th><th>Tests</th><th>Checks</th></tr></thead>
       <tbody>
-        <tr><td><code>ExportTests</code></td><td>11</td><td>Each exporter byte for byte, and that each exported source assembles with the real assembler to what it should (the palette source to the palette binary); attribute packing, RLE, snake-case names, nothing exported from an asset with errors.</td></tr>
+        <tr><td><code>ExportTests</code></td><td>18</td><td>Each exporter byte for byte, and that each exported source assembles with the real assembler to what it should (the palette source to the palette binary); attribute packing, RLE, snake-case names, nothing exported from an asset with errors.</td></tr>
+        <tr><td><code>SystemDescriptionTests</code></td><td>17</td><td>Machines described by a file: the NES description has the reference shape and encodes as the reference, every layout round-trips, bits land where the hardware reads them, the C64's characters, screen and colour RAM.</td></tr>
+        <tr><td><code>EntityTests</code></td><td>11</td><td>Entity tables: a grouped table with the game's names reproduced byte for byte, pointer tables split into low and high bytes, narrow columns packed most significant bit first, a name in a narrow column masked and shifted by the assembler, a name across two bytes refused, templates stored once per combination.</td></tr>
         <tr><td><code>ImporterTests</code></td><td>8</td><td>PNG import: nearest master colours, too many colours in a block or too many palettes reduced with a warning, repeated tiles stored once, tiles of an existing set reused, sprite tiles matched with their flips.</td></tr>
+        <tr><td><code>ValidationTests</code></td><td>7</td><td>Problems reported at their JSON path, broken JSON as a diagnostic, tiles checked against the named tile set, stable saved JSON.</td></tr>
         <tr><td><code>DesignerTests</code></td><td>6</td><td>The designer executable, its command line and its JSON-RPC server, in memory.</td></tr>
         <tr><td><code>PngTests</code></td><td>6</td><td>The PNG writer and reader: round trip, CRC, every filter type, grey and grey-alpha, indexed with transparency, unsupported files refused.</td></tr>
         <tr><td><code>TileTests</code></td><td>5</td><td>The two bit planes of a known tile, encode and decode of every tile and of the example game's <code>tiles.chr</code>.</td></tr>
-        <tr><td><code>ValidationTests</code></td><td>5</td><td>Problems reported at their JSON path, broken JSON as a diagnostic, tiles checked against the named tile set, stable saved JSON.</td></tr>
         <tr><td><code>RendererTests</code></td><td>4</td><td>Tile sheets, screens with their attributes, metasprites around their origin, palette swatches, pixel by pixel.</td></tr>
         <tr><td><code>ExampleAssetsTests</code></td><td>2</td><td>Every asset of <code>example_rock_patrol/gfx</code> is valid, and the committed exports are what an export of the assets gives today.</td></tr>
       </tbody>
@@ -158,14 +177,15 @@ dotnet test WinASM65.sln --filter "FullyQualifiedName~ProjectSession"</code></pr
     </div>
 
     <h2 id="techniques">Notable techniques</h2>
+    <p>This part explains how some tests manage to check things that are hard to check: whole output files, code that really runs, and the monitor without an emulator.</p>
 
     <h3>Golden SHA-256 hashes</h3>
-    <p>Whole outputs are pinned by their SHA-256, so a parser change that alters a single byte fails a test:</p>
+    <p>A SHA-256 hash is a 64-character fingerprint of a file: if a single byte of the file changes, the fingerprint changes completely. Some tests keep the fingerprint of a whole output (a "golden" value). So a change in the assembler that alters even one byte of a known program makes a test fail. The table lists what is pinned this way.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>What</th><th>Where</th><th>How</th></tr></thead>
       <tbody>
-        <tr><td>The <code>example_nes_game</code> image</td><td><code>GoldenOutputTests</code></td><td>Copies the example to a temporary directory, builds it with <code>ProjectSession</code>, hashes the image.</td></tr>
+        <tr><td>The <code>example_nes_game</code> image</td><td><code>GoldenOutputTests</code></td><td>Copies the example to a temporary folder, builds it with <code>ProjectSession</code>, hashes the image.</td></tr>
         <tr><td>The <a href="example.html">Rock Patrol</a> image (<code>F99BB587…76EE0B25</code>)</td><td><code>GoldenOutputTests.TheExampleGameImageIsUnchanged</code>; also <code>ProjectSessionTests</code>, <code>ProjectBuildVerbTests</code> (through the monitor's <code>BUILD</code>) and <code>NesEmulatorTests</code></td><td>The same for <code>example_rock_patrol</code>, the documentation's example game: four units, a CHR file, the designer's exported graphics and most of the syntax the pages show. It also checks the length, 40,976 bytes (a 16-byte header, 32 KB of program, 8 KB of tiles).</td></tr>
         <tr><td>The GEOS relocation stub, the runtime stub</td><td><code>GoldenOutputTests</code></td><td><code>GeosStub.Assemble(0x4000, 32, …)</code> and <code>RuntimeBlock.Build</code> on a one-byte module.</td></tr>
         <tr><td>The eight direct-burn output formats</td><td><code>DirectBurnGoldenTests</code></td><td>Byte-for-byte expectations derived from the format specifications (headers, endianness, bank sizes), not from observed output.</td></tr>
@@ -175,7 +195,7 @@ dotnet test WinASM65.sln --filter "FullyQualifiedName~ProjectSession"</code></pr
 
     <h3>Code that really runs</h3>
     <ul>
-      <li><strong>On the built-in 6502 core.</strong> <code>TestCpu6502Tests</code> checks the interpreter against known answers; <code>ExecutionCoreTests</code> and <code>RuntimeStubTests</code> run assembled code on it. <code>RoutineTestTests</code> runs <code>.test</code> blocks on it and checks the cycle counts, the profiler and that the stack lives in page one; <code>SimulatorBackendTests</code> runs the debugger's simulator (breakpoints, steps, watchpoints, the NES vertical blank and NMI).</li>
+      <li><strong>On the built-in 6502 core.</strong> <code>TestCpu6502Tests</code> checks the interpreter against known answers. <code>ExecutionCoreTests</code> and <code>RuntimeStubTests</code> run assembled code on it. <code>RoutineTestTests</code> runs <code>.test</code> blocks on it and checks the cycle counts, the profiler and that the stack lives in page one. <code>SimulatorBackendTests</code> runs the debugger's simulator (breakpoints, steps, watchpoints, the NES vertical blank and NMI).</li>
       <li><strong>On Mesen.</strong> <code>NesEmulatorTests</code> links a shared routine at two addresses, wraps each image in an iNES ROM, runs it in Mesen's test-runner mode, and reads back marker bytes the routine writes to RAM. Byte $11 must be $80 for the unshifted image and $90 for the shifted one, which proves the relocations were rewritten.</li>
     </ul>
 
@@ -183,7 +203,7 @@ dotnet test WinASM65.sln --filter "FullyQualifiedName~ProjectSession"</code></pr
     <ul>
       <li><strong>A real socket.</strong> <code>ProtocolServer</code> serves the bridge protocol on top of any <code>IMemoryBackend</code>. <code>BridgeMemoryBackendTests</code>, <code>ProtocolTests</code>, <code>BreakpointSetTests</code>, <code>RelocatableUnitTests</code>, <code>AdapterCapabilityTests</code> and <code>MonitorProgramTests</code> put the real <code>BridgeMemoryBackend</code> and <code>ProtocolClient</code> against it over TCP, including the 256-byte chunking and the rule that an <code>ERR</code> reaches the user with its reason intact.</li>
       <li><strong>The real executable.</strong> <code>MonitorProgramTests</code> starts <code>WinASM65.Monitor</code>, writes commands to its standard input and checks what it prints: argument parsing, the handshake, the prompt, and that a typo does not end the process.</li>
-      <li><strong>A headless terminal.</strong> The shell tests build the real <code>ShellWindow</code> on SharpConsoleUI's <code>HeadlessConsoleDriver</code>; the lifecycle tests go through <code>ShellRunner.Run</code>'s overload that stops after a given number of frames. <code>ShellChromeRenderTests</code> reads the screen buffer the driver was left holding. <code>ShellLifecycleTests</code> also starts a real child process to check that no emulator is left orphaned.</li>
+      <li><strong>A headless terminal.</strong> The shell tests build the real <code>ShellWindow</code> on SharpConsoleUI's <code>HeadlessConsoleDriver</code> (a terminal that draws into memory instead of a screen). The lifecycle tests go through <code>ShellRunner.Run</code>'s overload that stops after a given number of frames. <code>ShellChromeRenderTests</code> reads the screen buffer the driver was left holding. <code>ShellLifecycleTests</code> also starts a real child process to check that no emulator is left orphaned.</li>
       <li><strong>Pure functions where a UI would be.</strong> <code>ShellLayout</code>, <code>ShellStatus</code>, <code>ShellCapabilities</code>, <code>EditorCommands</code> and <code>StateCommands</code> contain no UI types, so the tests assert exact widths, status lines, refusal wording and the command line each key sends.</li>
       <li><strong>The real workload.</strong> <code>NesSourceReachabilityTests</code> opens a project written the way older NES homebrew is (<code>.nas</code> sources, a label without its colon) in the editor's listing. It found two real defects: <code>.nas</code> was not a recognised source extension, and a source that failed to assemble showed an empty pane with a misleading reason.</li>
     </ul>
@@ -192,18 +212,24 @@ dotnet test WinASM65.sln --filter "FullyQualifiedName~ProjectSession"</code></pr
     <p><code>DebugSessionTests</code> runs the real <code>DebugSession</code> on its own thread with a <code>FakeEnvironment</code>: the real assembler, a <code>FakeEmulator</code>, and a <code>FakeDebugMachine</code>. The fake machine implements <code>IMemoryBackend</code>, <code>ICpuStateSource</code>, <code>IExecutionEvents</code> and <code>IBreakpointRemoval</code> over a 64 KiB array, records every call, and stops when the test says so. Its stops and resumes are raised on a separate thread, in order, as the bridge's receiver thread would raise them. The builds and the source map are real. <code>TheSimulatorRunsTheProgramWithoutAnEmulator</code> launches on the real <code>SimulatorBackend</code> instead, with no emulator at all.</p>
 
     <h3>LSP tests</h3>
-    <p><code>LanguageServerTests</code> runs <code>LanguageServer</code> in-process on a thread, sends JSON-RPC messages through <code>Dispatch</code>, and collects what the server publishes into a queue. Each test writes its sources to a temporary directory, sends <code>initialize</code> with that directory as the root, and waits up to 10 s for the expected message, such as <code>textDocument/publishDiagnostics</code> for a given URI.</p>
+    <p><code>LanguageServerTests</code> runs <code>LanguageServer</code> in-process on a thread, sends JSON-RPC messages through <code>Dispatch</code>, and collects what the server publishes into a queue. Each test writes its sources to a temporary folder, sends <code>initialize</code> with that folder as the root, and waits up to 10 s for the expected message, such as <code>textDocument/publishDiagnostics</code> for a given URI.</p>
 
     <h3>The grammar against the assembler</h3>
-    <p><code>GrammarTests</code> reads <code>vscode-extension/syntaxes/winasm65.tmLanguage.json</code>, takes the longest alternation in the relevant patterns, and compares it with what the assembler accepts: every mnemonic of every CPU in <code>CpuFactory.All</code> and every directive the engine dispatches, and nothing else. A new opcode or directive that the grammar does not colour fails the build.</p>
+    <p><code>GrammarTests</code> reads <code>vscode-extension/syntaxes/winasm65.tmLanguage.json</code> (the file that tells VS Code how to colour assembly), takes the longest alternation in the relevant patterns, and compares it with what the assembler accepts: every mnemonic of every CPU in <code>CpuFactory.All</code> and every directive the engine dispatches, and nothing else. A new opcode or directive that the grammar does not colour fails the build.</p>
 
     <h2 id="vscode">The VS Code extension test</h2>
-    <p><code>vscode-extension/src/test/</code> holds one integration test that runs inside a real VS Code. <code>runTest.ts</code> uses <code>@vscode/test-electron</code> to start VS Code with the extension under development, <code>--disable-extensions</code> and a temporary user-data directory, on <code>example_nes_game</code>. <code>suite.ts</code> then checks:</p>
+    <p><code>vscode-extension/src/test/</code> holds one integration test that runs inside a real VS Code. <code>runTest.ts</code> uses <code>@vscode/test-electron</code> to start VS Code with the extension under development, <code>--disable-extensions</code> and a temporary user-data folder, on <code>example_nes_game</code>. <code>suite.ts</code> then checks that:</p>
     <ul>
       <li><code>engine/background.asm</code> opens with the language id <code>winasm65</code>;</li>
       <li>the extension <code>codewinbzn.winasm65</code> activates, and the commands <code>winasm65.showListing</code>, <code>winasm65.hideListing</code> and <code>winasm65.showRam</code> (Show Memory) are registered;</li>
       <li>after <code>winasm65.showListing</code>, the listing column draws more than 40 rows for the file within 30 s.</li>
     </ul>
+    <p>To run it, in PowerShell:</p>
+    <ol>
+      <li>Remove the environment variables a VS Code terminal sets (keep <code>VSCODE_EXECUTABLE</code>).</li>
+      <li>Go into <code>vscode-extension</code>.</li>
+      <li>Run <code>npm test</code>, which compiles the extension and starts the test.</li>
+    </ol>
     <pre><code># PowerShell: clear the variables a VS Code terminal sets, keep VSCODE_EXECUTABLE
 Get-ChildItem env: | Where-Object { $_.Name -match '^(VSCODE_|ELECTRON_)' -and $_.Name -ne 'VSCODE_EXECUTABLE' } |
   ForEach-Object { Remove-Item "env:$($_.Name)" }
@@ -214,7 +240,7 @@ npm test        # tsc -p ./ &amp;&amp; node out/test/runTest.js</code></pre>
     </div>
 
     <footer>
-      <p>Counts are <code>[TestMethod]</code> attributes in the source, as of this page. Recount with <code>grep -r -c "\[TestMethod\]" --include=*.cs WinASM65.Tests</code>.</p>
+      <p>Counts are <code>[TestMethod]</code> markers in the source, as of this page. Recount with <code>grep -r -c "\[TestMethod\]" --include=*.cs WinASM65.Tests</code> and add up the per-file numbers (<code>grep -o</code> undercounts, because one file is seen as binary).</p>
     </footer>
   </main>
 

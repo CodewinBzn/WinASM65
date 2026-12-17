@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Processeurs et cœur d'émulation</title>
+<title>Processeurs et cœur d'exécution</title>
 <link rel="stylesheet" href="../site.css">
 <script src="../site.js"></script>
 </head>
@@ -14,8 +14,8 @@
   <main>
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Processeurs</p>
     <header class="page">
-      <h1>Les processeurs et le cœur d'émulation</h1>
-      <p class="lede">Les cinq jeux d'instructions pour lesquels WinASM65 assemble, comment ils sont construits à partir d'une seule table d'opcodes, comment un mode d'adressage est choisi pour une ligne, et tout ce qui lit ces tables : nombres de cycles, documentation dans l'éditeur, désassembleur. Puis le petit interpréteur 6502 NMOS qui exécute le code généré dans les tests.</p>
+      <h1>Les processeurs et le cœur d'exécution</h1>
+      <p class="lede">Le 6502 a existé en plusieurs versions, et WinASM65 en connaît cinq. Cette page explique ce que chacune ajoute, comment l'assembleur décide en quels octets se transforme une ligne comme <code>lda $10</code>, et comment les mêmes tables d'opcodes alimentent le nombre de cycles, les survols de l'éditeur et le désassembleur. La dernière partie décrit le petit interpréteur 6502 qui exécute du code pour les tests et le simulateur. Les dernières sections citent des classes du code : elles s'adressent aux contributeurs.</p>
     </header>
 
     <aside class="sources">
@@ -45,20 +45,33 @@
     </aside>
 
     <h2 id="cpus">Cinq jeux d'instructions</h2>
-    <p>Chaque processeur est une classe qui implémente <code>ICpuInstructionSet</code>. Elles forment une seule chaîne d'héritage : chaque variante part d'une copie de la table d'opcodes de son parent et y ajoute des formes. Les nombres ci-dessous ont été relevés dans la bibliothèque construite (<code>cpu.Mnemonics.Count</code> et <code>cpu.Opcodes.Count</code> ; chaque forme a son propre octet d'opcode, si bien que formes et opcodes sont en même nombre).</p>
+    <p>D'abord quelques mots :</p>
+    <ul>
+      <li>Un <strong>mnémonique</strong> est le nom court d'une instruction : <code>LDA</code>, <code>JMP</code>.</li>
+      <li>Un <strong>mode d'adressage</strong> est la façon dont l'instruction trouve son opérande : <code>#$10</code> (le nombre lui-même), <code>$10</code> (l'octet à cette adresse), <code>$10,x</code> (cette adresse plus X)…</li>
+      <li>Un <strong>opcode</strong> est l'octet qui indique au processeur quelle instruction exécuter, et dans quel mode. <code>LDA #</code> vaut <code>$A9</code>, <code>LDA zp</code> vaut <code>$A5</code>. Un mnémonique dans un mode s'appelle une <em>forme</em>, et chaque forme a son propre opcode.</li>
+    </ul>
+    <p>Chaque nouveau processeur a gardé tout ce qu'avait l'ancien et y a ajouté, comme les éditions successives d'un dictionnaire. WinASM65 les modélise de la même façon : chaque version part d'une copie de la table de son parent et ajoute des formes. Le tableau liste les cinq versions : le nom à donner à <code>-cpu</code>, la classe dans le code, son parent, son nombre de mnémoniques et d'opcodes, et ce qu'elle ajoute. Les nombres ont été relevés sur la bibliothèque compilée (<code>cpu.Mnemonics.Count</code> et <code>cpu.Opcodes.Count</code>).</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Nom</th><th>Classe</th><th>Parent</th><th>Mnémoniques</th><th>Opcodes</th><th>Ajoute</th></tr></thead>
       <tbody>
         <tr><td><code>6502</code></td><td><code>Cpu6502</code></td><td>—</td><td>56</td><td>151</td><td>Le jeu documenté du 6502 NMOS. Le processeur par défaut du moteur.</td></tr>
-        <tr><td><code>6502x</code></td><td><code>Cpu6502X</code></td><td><code>Cpu6502</code></td><td>70</td><td>214</td><td>63 opcodes non documentés stables, nommés comme dans le 6502X de ca65 : <code>SLO RLA SRE RRA DCP ISC</code> (7 modes chacun), <code>SAX</code>, <code>LAX</code>, <code>ANC ALR ARR AXS LAS</code>, <code>NOP</code> avec un opérande, <code>JAM</code>.</td></tr>
-        <tr><td><code>65c02</code></td><td><code>Cpu65C02</code></td><td><code>Cpu6502</code></td><td>64</td><td>178</td><td>27 formes CMOS : <code>(zp)</code> pour 8 instructions d'UAL/chargement/rangement, <code>JMP (abs,X)</code>, <code>BIT #</code>/<code>zp,X</code>/<code>abs,X</code>, <code>INC A</code>/<code>DEC A</code>, <code>BRA</code>, <code>PHX PHY PLX PLY</code>, <code>STZ</code>, <code>TRB</code>, <code>TSB</code>.</td></tr>
+        <tr><td><code>6502x</code></td><td><code>Cpu6502X</code></td><td><code>Cpu6502</code></td><td>70</td><td>214</td><td>63 opcodes non documentés stables, nommés comme dans le 6502X de ca65 : <code>SLO RLA SRE RRA DCP ISC</code> (7 modes chacun), <code>SAX</code>, <code>LAX</code>, <code>ANC ALR ARR AXS LAS</code>, <code>NOP</code> avec opérande, <code>JAM</code>.</td></tr>
+        <tr><td><code>65c02</code></td><td><code>Cpu65C02</code></td><td><code>Cpu6502</code></td><td>64</td><td>178</td><td>27 formes CMOS : <code>(zp)</code> pour 8 instructions d'ALU, de chargement et de rangement, <code>JMP (abs,X)</code>, <code>BIT #</code>/<code>zp,X</code>/<code>abs,X</code>, <code>INC A</code>/<code>DEC A</code>, <code>BRA</code>, <code>PHX PHY PLX PLY</code>, <code>STZ</code>, <code>TRB</code>, <code>TSB</code>.</td></tr>
         <tr><td><code>r65c02</code></td><td><code>CpuR65C02</code></td><td><code>Cpu65C02</code></td><td>96</td><td>210</td><td>Instructions de bits Rockwell : <code>RMB0–7</code>, <code>SMB0–7</code> (page zéro), <code>BBR0–7</code>, <code>BBS0–7</code> (page zéro + branchement).</td></tr>
         <tr><td><code>w65c02</code></td><td><code>CpuW65C02</code></td><td><code>CpuR65C02</code></td><td>98</td><td>212</td><td><code>WAI</code> ($CB) et <code>STP</code> ($DB). Déclaré dans <code>CpuR65C02.cs</code>.</td></tr>
       </tbody>
     </table>
     </div>
-    <p><code>Cpu6502X</code> exclut volontairement les opcodes instables (<code>ANE</code>/<code>XAA</code> $8B, <code>LXA</code> $AB, <code>SHA</code>, <code>SHX</code>, <code>SHY</code>, <code>TAS</code>) et les encodages en double d'une instruction qui en a déjà un (<code>SBC</code> $EB, le second <code>ANC</code> $2B, les autres codes <code>NOP</code> et <code>JAM</code>). Chaque mnémonique et chaque mode gardent un seul opcode, ce qui permet au désassembleur d'inverser la table ; un doublon est affiché sous forme de <code>.byte</code>.</p>
+    <p>La NES, le C64 et l'Apple II utilisent tous le <code>6502</code> d'origine. Le jeu <code>6502x</code> ajoute les opcodes « non documentés » que cette puce exécute aussi, et que certains jeux utilisent. La famille 65C02 est la puce CMOS plus tardive (Apple IIc et IIe enhanced, Commander X16).</p>
+    <p><code>Cpu6502X</code> laisse volontairement de côté deux groupes :</p>
+    <ul>
+      <li>les opcodes <strong>instables</strong>, dont le résultat change d'une puce à l'autre : <code>ANE</code>/<code>XAA</code> $8B, <code>LXA</code> $AB, <code>SHA</code>, <code>SHX</code>, <code>SHY</code>, <code>TAS</code> ;</li>
+      <li>les <strong>doublons</strong>, des seconds opcodes pour une instruction qui en a déjà un : <code>SBC</code> $EB, le second <code>ANC</code> $2B, les autres codes de <code>NOP</code> et de <code>JAM</code>.</li>
+    </ul>
+    <p>Ainsi chaque mnémonique dans chaque mode a exactement un opcode. C'est ce qui permet au désassembleur de lire la table à l'envers (opcode → instruction). Un doublon trouvé en mémoire s'affiche en <code>.byte</code>.</p>
+    <p>L'image montre l'arbre généalogique. Les flèches pleines signifient « est construit à partir de » ; la flèche en tirets signifie « suit les règles de l'interface ».</p>
 
     <div class="figure">
       <svg viewBox="0 0 900 250" role="img" aria-label="Hiérarchie des classes : Cpu6502X et Cpu65C02 dérivent de Cpu6502 ; CpuR65C02 dérive de Cpu65C02 ; CpuW65C02 dérive de CpuR65C02 ; toutes implémentent ICpuInstructionSet, et CpuFactory les crée par leur nom">
@@ -101,12 +114,18 @@
         <text x="110" y="180" text-anchor="middle" class="muted" font-size="12">Create(name)</text>
         <path class="line" d="M210,160 L320,56" marker-end="url(#c1)" stroke-dasharray="2 4"/>
         <text x="268" y="128" class="muted" font-size="12">crée chacune d'elles</text>
-        <text x="620" y="110" class="muted" font-size="12">Flèches pleines : « dérive de ». Pointillés : « implémente ».</text>
+        <text x="620" y="110" class="muted" font-size="12">Flèches pleines : « dérive de ». Tirets : « implémente ».</text>
       </svg>
     </div>
 
     <h2 id="selecting">Choisir un processeur</h2>
-    <p>Le processeur vient de la cible (chaque système du catalogue en nomme un), et <code>-cpu</code> ou la configuration le remplace ; voir <a href="targets.html">Cibles</a>. Le nom est transformé en instance par <code>CpuFactory.Create</code>, après <code>Normalize</code> (minuscules, tirets et espaces retirés, si bien que <code>W65C02-S</code> fonctionne) :</p>
+    <p>Vous avez rarement besoin de choisir. Chaque cible (une machine comme la NES ou le C64, voir <a href="targets.html">Cibles</a>) nomme déjà son processeur. Vous pouvez le remplacer de trois façons :</p>
+    <ol>
+      <li>en ligne de commande : <code>WinASM65 -f game.asm -cpu 65c02</code> ;</li>
+      <li>dans <code>config.json</code>, avec <code>Target.Cpu</code> ;</li>
+      <li>dans le source, à partir d'une ligne donnée : <code>.cpu 65c02</code> (voir la <a href="syntax.html#directives">référence de la syntaxe</a>).</li>
+    </ol>
+    <p>Le nom est d'abord nettoyé (<code>Normalize</code>) : mis en minuscules, tirets et espaces retirés. <code>W65C02-S</code> fonctionne donc. Puis <code>CpuFactory.Create</code> crée le jeu d'instructions. Le tableau liste les noms acceptés et ce que chacun donne :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Noms acceptés</th><th>Instance</th></tr></thead>
@@ -119,30 +138,32 @@
       </tbody>
     </table>
     </div>
-    <p>Tout autre nom lève une <code>ArgumentException</code> qui cite la liste canonique, <code>CpuFactory.Names</code> = <code>6502, 6502x, 65c02, r65c02, w65c02</code> ; la ligne de commande la signale comme une erreur de configuration. <code>CpuFactory.All</code> renvoie une instance de chacun, indexée par nom canonique.</p>
+    <p>Tout autre nom est refusé. Le code lève une <code>ArgumentException</code> qui liste les noms valides (<code>CpuFactory.Names</code> = <code>6502, 6502x, 65c02, r65c02, w65c02</code>), et la ligne de commande la signale comme une erreur de configuration. <code>CpuFactory.All</code> renvoie une instance de chacun, indexée par son nom principal.</p>
 
     <h2 id="interface">Le contrat ICpuInstructionSet</h2>
+    <p>Pour les contributeurs. Chaque jeu d'instructions offre au reste du programme le même petit ensemble de questions : « est-ce une instruction ? », « est-ce un branchement ? », « quel est l'opcode de LDA en page zéro ? », « quel est le mode de cet opérande ? ». Ce sont les membres de cette interface :</p>
 <pre><code>public interface ICpuInstructionSet
 {
     bool IsInstruction(string mnemonic);
     bool IsRelativeBranch(string mnemonic);
     bool IsAccumulatorInstruction(string mnemonic);
     bool TryGetOpcode(string mnemonic, AddressingMode mode, out byte opcode);
-    IReadOnlyList&lt;OpcodeEntry&gt; Opcodes { get; }        // chaque forme, triée
-    IReadOnlyCollection&lt;string&gt; Mnemonics { get; }     // en majuscules
+    IReadOnlyList&lt;OpcodeEntry&gt; Opcodes { get; }        // every form, sorted
+    IReadOnlyCollection&lt;string&gt; Mnemonics { get; }     // upper case
     InstructionInfo ParseOperand(string mnemonic, string operand);
     bool TryOptimizeZeroPage(string mnemonic, AddressingMode currentMode, long value,
         out AddressingMode optimizedMode, out byte opcode, out byte length);
     bool TryCalculateRelativeOffset(long targetAddress, long instructionAddress,
         out byte offset, out string error);
 }</code></pre>
-    <p><code>ParseOperand</code> renvoie un <code>InstructionInfo</code> : <code>Mode</code>, <code>Opcode</code>, <code>Length</code>, <code>OperandExpression</code>, <code>SecondOperandExpression</code> (la cible du branchement de <code>BBRn</code>), et <code>HasOpcode</code>, qui indique si le processeur possède réellement cette forme. <code>OpcodeEntry</code> est un <code>readonly struct</code> composé de <code>Mnemonic</code>, <code>Mode</code> et <code>Opcode</code>.</p>
+    <p><code>ParseOperand</code> renvoie un <code>InstructionInfo</code> avec : <code>Mode</code>, <code>Opcode</code>, <code>Length</code> (en octets), <code>OperandExpression</code> (le texte de l'opérande), <code>SecondOperandExpression</code> (la cible du branchement de <code>BBRn</code>), et <code>HasOpcode</code>, qui dit si le processeur possède vraiment cette forme. <code>OpcodeEntry</code> est un petit enregistrement en lecture seule de <code>Mnemonic</code>, <code>Mode</code> et <code>Opcode</code>.</p>
 
     <h2 id="tables">Tables d'opcodes</h2>
-    <p>Le jeu NMOS est écrit sous forme de lignes littérales, un octet par mode d'adressage de 0 à 12, <code>0xFF</code> signifiant « pas de telle forme » :</p>
+    <p>Pour les contributeurs. La table d'opcodes est le seul endroit où un jeu d'instructions est décrit. Le jeu du 6502 d'origine est écrit à raison d'une ligne par mnémonique, avec un octet par mode d'adressage, modes 0 à 12. <code>0xFF</code> dans une ligne signifie « cette forme n'existe pas » :</p>
 <pre><code>// Mode index: IMP=0, ACC=1, IMM=2, ABS=3, ABX=4, ABY=5, ZPG=6, ZPX=7, ZPY=8, IND=9, INX=10, INY=11, REL=12
 { "LDA", new byte[] {0xff, 0xff, 0xa9, 0xad, 0xbd, 0xb9, 0xa5, 0xb5, 0xff, 0xff, 0xa1, 0xb1, 0xff } },</code></pre>
-    <p>Ces lignes sont lues une fois par <code>FromRows</code> pour obtenir la forme utilisée partout ailleurs, une table <code>mnemonic → (AddressingMode → opcode)</code>, dans laquelle <strong>une clé absente est une forme absente</strong>. La valeur sentinelle s'arrête là : dans la table, tout octet est un opcode, <code>$FF</code> compris (c'est <code>ISC abs,X</code> sur le 6502X). Chaque sous-classe redéfinit une propriété virtuelle et construit sa table à partir de celle de son parent avec deux fonctions utilitaires :</p>
+    <p>Comment lire cette ligne : le commentaire donne l'ordre des colonnes. <code>LDA</code> n'a pas de forme implicite (IMP = <code>0xff</code>), pas de forme accumulateur ; immédiat vaut <code>$A9</code>, absolu <code>$AD</code>, absolu,X <code>$BD</code>, absolu,Y <code>$B9</code>, page zéro <code>$A5</code>, page zéro,X <code>$B5</code> ; pas de page zéro,Y, pas d'indirect ; <code>($nn,x)</code> <code>$A1</code>, <code>($nn),y</code> <code>$B1</code>, et pas de forme relative.</p>
+    <p><code>FromRows</code> lit ces lignes une fois et les transforme en la forme que tout le reste utilise : une table <code>mnémonique → (AddressingMode → opcode)</code>. Dans cette table, <strong>une forme qui n'existe pas n'a tout simplement pas d'entrée</strong>. Le marqueur <code>0xFF</code> ne sert plus après cette étape : dans la table, tout octet est un vrai opcode, <code>$FF</code> compris (c'est <code>ISC abs,X</code> sur le 6502X). Chaque processeur plus récent redéfinit une propriété et construit sa table à partir d'une copie de celle de son parent, avec deux aides, <code>Copy</code> et <code>Set</code> :</p>
 <pre><code>protected virtual Dictionary&lt;string, Dictionary&lt;AddressingMode, byte&gt;&gt; OpcodeMap { get; }
 
 // Cpu65C02.CreateCmosOpcodeMap()
@@ -150,10 +171,17 @@ Dictionary&lt;string, Dictionary&lt;AddressingMode, byte&gt;&gt; table = Copy(Fr
 Set(table, "LDA", AddressingMode.ZeroPageIndirect, 0xB2);
 Set(table, "BRA", AddressingMode.Relative, 0x80);
 …</code></pre>
-    <p>Les autres membres virtuels indiquent quels mnémoniques prennent une forme d'opérande particulière : <code>RelativeBranchMnemonics</code> (les huit branchements NMOS, plus <code>BRA</code> en CMOS), <code>AccumulatorMnemonics</code> (<code>ASL LSR ROL ROR</code>, plus <code>INC DEC</code> en CMOS) et <code>BitBranchMnemonics</code> (<code>BBR0–7</code>, <code>BBS0–7</code> sur les puces Rockwell et WDC). <code>Opcodes</code> aplatit la table en une liste triée par mnémonique puis par mode, construite une fois par instance ; c'est cette liste que consomment la documentation et le désassembleur.</p>
+    <p>Trois autres listes disent quels mnémoniques prennent un type d'opérande particulier :</p>
+    <ul>
+      <li><code>RelativeBranchMnemonics</code> : les huit branchements du 6502, plus <code>BRA</code> en CMOS. Leur opérande est une adresse cible.</li>
+      <li><code>AccumulatorMnemonics</code> : <code>ASL LSR ROL ROR</code>, plus <code>INC DEC</code> en CMOS. Ils acceptent <code>A</code> ou aucun opérande.</li>
+      <li><code>BitBranchMnemonics</code> : <code>BBR0–7</code>, <code>BBS0–7</code> sur les puces Rockwell et WDC. Ils prennent deux opérandes.</li>
+    </ul>
+    <p><code>Opcodes</code> transforme la table en une liste à plat, triée par mnémonique puis par mode, construite une fois par instance. La documentation et le désassembleur lisent cette liste.</p>
 
     <h2 id="modes">Modes d'adressage</h2>
-    <p><code>AddressingMode</code> a seize valeurs (plus <code>None</code> = −1). Les valeurs 0 à 12 sont les modes NMOS et l'ordre des colonnes des lignes littérales ; 13 à 15 ont été ajoutées pour les puces CMOS et Rockwell. La longueur vient de <code>Disassembler.ModeLength</code>, la syntaxe de <code>InstructionDocs.SyntaxFor</code> ; les dernières colonnes comptent les formes de chaque processeur dans ce mode.</p>
+    <p>Le code connaît seize modes d'adressage (plus <code>None</code> = −1, « aucun mode »). Les modes 0 à 12 sont ceux du 6502 d'origine, dans l'ordre des colonnes des lignes ci-dessus. Les modes 13 à 15 ont été ajoutés pour les puces CMOS et Rockwell.</p>
+    <p>Le tableau liste chaque mode : son numéro, son nom dans le code, comment l'écrire, et la taille de l'instruction en octets (opcode compris). Les cinq dernières colonnes comptent combien de formes chaque processeur possède dans ce mode ; un tiret signifie que le mode n'existe pas sur ce processeur. Par exemple, le 6502 a 21 formes en page zéro ; le R65C02 en a 40, parce que ses 16 instructions <code>RMB</code>/<code>SMB</code> sont aussi en page zéro. Les tailles viennent de <code>Disassembler.ModeLength</code> et les syntaxes de <code>InstructionDocs.SyntaxFor</code>.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>#</th><th>Mode</th><th>Syntaxe</th><th>Octets</th><th>6502</th><th>6502x</th><th>65c02</th><th>r65c02</th><th>w65c02</th></tr></thead>
@@ -177,14 +205,19 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
       </tbody>
     </table>
     </div>
-    <p><code>AddressingModes.Describe(mode)</code> donne le nom utilisé dans les messages et les cartes de survol (« indirect indexed (zp),Y »), et <code>AddressingModes.ZeroPageOf(mode)</code> associe <code>Absolute</code>, <code>AbsoluteX</code>, <code>AbsoluteY</code> à leurs jumelles en page zéro.</p>
+    <p><code>AddressingModes.Describe(mode)</code> donne le nom lisible utilisé dans les messages d'erreur et les fiches de survol (« indirect indexed (zp),Y »). <code>AddressingModes.ZeroPageOf(mode)</code> donne le jumeau en page zéro de <code>Absolute</code>, <code>AbsoluteX</code> et <code>AbsoluteY</code>.</p>
 
     <h2 id="choosing">Choisir le mode d'adressage</h2>
-    <p>Deux étapes. <code>ParseOperand</code> décide d'après la <em>forme</em> du texte de l'opérande ; le <code>HandleInstruction</code> du moteur décide ensuite d'après la <em>valeur</em>, quand elle est connue.</p>
+    <p>Vous n'écrivez jamais le mode explicitement : l'assembleur le déduit de ce que vous avez tapé. Il le fait en deux étapes, comme on trie le courrier d'abord selon la forme de l'enveloppe, puis selon l'adresse inscrite dessus.</p>
+    <ol>
+      <li><strong>La forme.</strong> <code>ParseOperand</code> regarde le texte de l'opérande : y a-t-il un <code>#</code>, des parenthèses, un <code>,x</code> ?</li>
+      <li><strong>La valeur.</strong> Le <code>HandleInstruction</code> du moteur regarde ensuite le nombre, quand il est connu : tient-il sur un octet ?</li>
+    </ol>
 
     <h3>1. La forme : ParseOperand</h3>
+    <p>L'image liste les questions dans l'ordre où elles sont posées, de haut en bas. Le premier « oui » décide. À droite, le mode choisi et la taille de l'instruction.</p>
     <div class="figure">
-      <svg viewBox="0 0 900 420" role="img" aria-label="Ordre de décision de ParseOperand : opérande vide ou A donne accumulateur ou implicite ; un mnémonique de branchement relatif donne Relative ; un mnémonique de branchement sur bit donne ZeroPageRelative ; puis, après retrait des blancs, un # en tête donne Immediate, (…,x) donne IndirectX, (…),y donne IndirectY, (…) donne Indirect, …,x donne AbsoluteX, …,y donne AbsoluteY, tout le reste Absolute">
+      <svg viewBox="0 0 900 420" role="img" aria-label="Ordre de décision de ParseOperand : opérande vide ou A donne accumulateur ou implicite ; un mnémonique de branchement relatif donne Relative ; un mnémonique de branchement sur bit donne ZeroPageRelative ; puis, après retrait des espaces, un # en tête donne Immediate, (…,x) donne IndirectX, (…),y donne IndirectY, (…) donne Indirect, …,x donne AbsoluteX, …,y donne AbsoluteY, tout le reste Absolute">
         <defs>
           <marker id="c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
@@ -207,7 +240,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
           <text x="572" y="105">ZeroPageRelative, 3 octets, deux opérandes</text>
 
           <rect class="frame" x="50" y="126" width="840" height="10" rx="2"/>
-          <text x="60" y="152" class="muted" font-size="12">blancs retirés hors des littéraux (RemoveWhitespaceOutsideQuotes), puis :</text>
+          <text x="60" y="152" class="muted" font-size="12">espaces retirés hors littéraux (RemoveWhitespaceOutsideQuotes), puis :</text>
 
           <rect class="box-a" x="60" y="164" width="420" height="28" rx="6"/>
           <text x="72" y="183">commence par <tspan font-family="Consolas, monospace">#</tspan></text>
@@ -230,12 +263,12 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
           <text x="572" y="297">Indirect, 3 · CMOS hors JMP : ZeroPageIndirect, 2</text>
 
           <rect class="box-a" x="60" y="316" width="420" height="28" rx="6"/>
-          <text x="72" y="335">se termine par <tspan font-family="Consolas, monospace">,x</tspan></text>
+          <text x="72" y="335">finit par <tspan font-family="Consolas, monospace">,x</tspan></text>
           <rect class="box-b" x="560" y="316" width="320" height="28" rx="6"/>
           <text x="572" y="335">AbsoluteX, 3 octets</text>
 
           <rect class="box-a" x="60" y="354" width="420" height="28" rx="6"/>
-          <text x="72" y="373">se termine par <tspan font-family="Consolas, monospace">,y</tspan></text>
+          <text x="72" y="373">finit par <tspan font-family="Consolas, monospace">,y</tspan></text>
           <rect class="box-b" x="560" y="354" width="320" height="28" rx="6"/>
           <text x="572" y="373">AbsoluteY, 3 octets</text>
 
@@ -257,26 +290,32 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
         <path class="line" d="M480,404 L560,404" marker-end="url(#c2)"/>
       </svg>
     </div>
-    <p>L'analyseur ne produit jamais lui-même un mode page zéro (sauf <code>(zp)</code> en CMOS) : <code>$10</code> et <code>$0010</code> sont tous deux <code>Absolute</code> à ce stade. <code>A</code> n'est l'accumulateur que pour un mnémonique qui possède cette forme, si bien que <code>LDA A</code> lit un symbole nommé <code>A</code>. Les deux redéfinitions de <code>Cpu65C02</code>, <code>ParseIndexedIndirectX</code> et <code>ParseIndirect</code>, sont les seuls endroits où un processeur modifie la décision.</p>
+    <p>Remarques sur cette étape :</p>
+    <ul>
+      <li>Elle ne choisit jamais elle-même un mode page zéro (sauf <code>(zp)</code> en CMOS). <code>$10</code> et <code>$0010</code> sont tous deux <code>Absolute</code> à ce stade. L'étape 2 les raccourcit.</li>
+      <li><code>A</code> n'est l'accumulateur que pour une instruction qui possède cette forme. <code>LDA A</code> lit donc un symbole nommé <code>A</code>.</li>
+      <li>Les seuls endroits où un processeur change la décision sont deux méthodes de <code>Cpu65C02</code> : <code>ParseIndexedIndirectX</code> (pour <code>jmp ($1234,x)</code>) et <code>ParseIndirect</code> (pour <code>lda ($10)</code>).</li>
+    </ul>
 
     <h3>2. La valeur : HandleInstruction</h3>
+    <p>Avec le mode issu de l'étape 1, le moteur examine ces cas dans l'ordre :</p>
     <ol>
-      <li><strong>Forme absente.</strong> Si <code>HasOpcode</code> est faux et que le mode a une jumelle en page zéro que le processeur possède, cette jumelle est prise avec une longueur de 2 (<code>STX $10,y</code> n'a pas de forme absolue : il devient <code>96 10</code>). Sinon : <code>"{mnemonic} does not support {mode} addressing"</code>.</li>
-      <li><strong>Opérande résolu, relatif.</strong> <code>TryCalculateRelativeOffset</code> calcule <code>target − (instruction + 2)</code> et refuse tout ce qui sort de −128..127 (« Relative jump is too big »). <code>BBRn</code> passe <code>instruction + 1</code> afin que son déplacement soit compté depuis la fin de ses trois octets.</li>
-      <li><strong>Opérande résolu, plage.</strong> Une forme sur 2 octets exige −128..255, une forme sur 3 octets −32768..65535 ; une valeur hors plage est une erreur et des zéros sont émis à sa place.</li>
-      <li><strong>Opérande résolu, page zéro.</strong> <code>TryOptimizeZeroPage</code> : si le mode est <code>Absolute</code>, <code>AbsoluteX</code> ou <code>AbsoluteY</code>, que la valeur est dans 0..255 et que le processeur possède la jumelle en page zéro, la forme la plus courte est émise. La relocation est enregistrée ensuite, si bien que sa largeur suit les octets réellement écrits.</li>
-      <li><strong>Opérande en attente.</strong> L'opcode et une valeur provisoire nulle dimensionnée par <code>info.Length</code> sont émis, et un correctif est enregistré (<a href="assembler.html#fixups">Chaîne d'assemblage : correctifs</a>). La décision page zéro ne peut pas être prise, si bien qu'une référence en avant vers une adresse en page zéro garde la forme absolue.</li>
+      <li><strong>La forme n'existe pas.</strong> Si le processeur n'a pas cette forme (<code>HasOpcode</code> vaut faux) mais possède son jumeau en page zéro, c'est le jumeau qui est utilisé, sur 2 octets. Exemple : il n'existe pas de <code>STX abs,Y</code>, donc <code>STX $10,y</code> devient <code>96 10</code>. Sinon l'erreur est <code>"{mnemonic} does not support {mode} addressing"</code>.</li>
+      <li><strong>Un branchement dont la cible est connue.</strong> <code>TryCalculateRelativeOffset</code> calcule la distance <code>cible − (instruction + 2)</code>, c'est-à-dire depuis la fin du branchement de 2 octets. Tout ce qui sort de −128..127 est refusé (« Relative jump is too big »). <code>BBRn</code> passe <code>instruction + 1</code>, si bien que sa distance compte depuis la fin de ses trois octets.</li>
+      <li><strong>Une valeur connue qui ne tient pas.</strong> Une forme de 2 octets exige −128..255, une forme de 3 octets −32768..65535. Une valeur hors de ces bornes est une erreur, et des zéros sont écrits à sa place.</li>
+      <li><strong>Une valeur connue qui tient en page zéro.</strong> <code>TryOptimizeZeroPage</code> : si le mode est <code>Absolute</code>, <code>AbsoluteX</code> ou <code>AbsoluteY</code>, que la valeur est dans 0..255 et que le processeur possède le jumeau en page zéro, c'est la forme courte qui est écrite. L'enregistrement de relocation est créé ensuite, pour que sa taille corresponde aux octets réellement écrits.</li>
+      <li><strong>Une valeur pas encore connue</strong> (un nom défini plus bas). L'opcode est écrit, puis des zéros de la taille issue de l'étape 1 (<code>info.Length</code>), et un correctif est conservé (<a href="assembler.html#fixups">Chaîne d'assemblage : correctifs</a>). Le choix de la page zéro ne peut pas se faire sans la valeur ; une référence en avant vers une adresse de page zéro garde donc la forme absolue.</li>
     </ol>
-    <p>Lignes assemblées par le code actuel (lignes de listing issues d'<code>InMemoryListingService</code>) :</p>
+    <p>Le tableau montre de vraies lignes assemblées par le code actuel (lignes de <code>InMemoryListingService</code>) : le processeur, la ligne source, les octets produits, et pourquoi.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Processeur</th><th>Source</th><th>Octets</th><th>Pourquoi</th></tr></thead>
       <tbody>
-        <tr><td>6502</td><td><code>lda $10</code></td><td><code>A5 10</code></td><td>Absolute réduit en ZeroPage.</td></tr>
+        <tr><td>6502</td><td><code>lda $10</code></td><td><code>A5 10</code></td><td>Absolute raccourci en ZeroPage.</td></tr>
         <tr><td>6502</td><td><code>lda $0010</code></td><td><code>A5 10</code></td><td>C'est la valeur qui décide, pas l'écriture.</td></tr>
         <tr><td>6502</td><td><code>lda later</code> (<code>later = $10</code> plus bas)</td><td><code>AD 10 00</code></td><td>Référence en avant : largeur fixée à 3.</td></tr>
-        <tr><td>6502</td><td><code>stx $10,y</code></td><td><code>96 10</code></td><td>Pas de <code>STX abs,Y</code> : jumelle en page zéro.</td></tr>
-        <tr><td>6502</td><td><code>ldx $1234,y</code></td><td><code>BE 34 12</code></td><td>Ne tient pas dans un octet.</td></tr>
+        <tr><td>6502</td><td><code>stx $10,y</code></td><td><code>96 10</code></td><td>Pas de <code>STX abs,Y</code> : jumeau en page zéro.</td></tr>
+        <tr><td>6502</td><td><code>ldx $1234,y</code></td><td><code>BE 34 12</code></td><td>Ne tient pas sur un octet.</td></tr>
         <tr><td>6502</td><td><code>jmp ($1234)</code></td><td><code>6C 34 12</code></td><td>Indirect.</td></tr>
         <tr><td>6502</td><td><code>bne *</code></td><td><code>D0 FE</code></td><td>Déplacement −2.</td></tr>
         <tr><td>6502</td><td><code>asl</code> / <code>asl a</code></td><td><code>0A</code></td><td>Accumulateur, les deux écritures.</td></tr>
@@ -289,10 +328,12 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     </table>
     </div>
 
+    <p>Lecture d'une ligne : <code>bne *</code> se branche sur lui-même. Le branchement fait 2 octets, donc la distance de sa fin à son début est −2, écrit <code>FE</code>. De même, <code>bbr3 $10, *</code> fait 3 octets : −3 s'écrit <code>FD</code>.</p>
+
     <h2 id="consumers">Une table, quatre lecteurs</h2>
-    <p>La table d'opcodes est la seule description d'un jeu d'instructions. Tout le reste en est dérivé, si bien que l'assembleur, le désassembleur et l'éditeur ne peuvent pas être en désaccord sur les formes qui existent.</p>
+    <p>La table d'opcodes est la seule description d'un jeu d'instructions. Tout le reste en est dérivé. Ainsi l'assembleur, le désassembleur et l'éditeur ne peuvent jamais être en désaccord sur les formes qui existent. L'image montre qui lit quoi : à gauche les deux tables, au milieu le code qui les lit, à droite les outils que vous voyez.</p>
     <div class="figure">
-      <svg viewBox="0 0 900 330" role="img" aria-label="La table d'opcodes du processeur alimente l'assembleur via ParseOperand et TryGetOpcode, le Disassembler via un index inversé, et InstructionDocs ; CycleTimings alimente InstructionDocs et lit Cpu6502CycleTable, que le cœur d'exécution utilise aussi ; le moniteur lit le Disassembler et InstructionDocs, la carte de survol du serveur de langage et l'analyseur lexical de coloration lisent InstructionDocs">
+      <svg viewBox="0 0 900 330" role="img" aria-label="La table d'opcodes du processeur alimente l'assembleur via ParseOperand et TryGetOpcode, le Disassembler via un index inversé, et InstructionDocs ; CycleTimings alimente InstructionDocs et lit Cpu6502CycleTable, que le cœur d'exécution utilise aussi ; le moniteur lit le Disassembler et InstructionDocs, la fiche de survol du serveur de langage et le lexer de syntaxe lisent InstructionDocs">
         <defs>
           <marker id="c3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
@@ -312,7 +353,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
 
         <rect class="box-c" x="260" y="90" width="200" height="56" rx="8"/>
         <text x="360" y="114" text-anchor="middle" font-weight="600" font-size="14">Disassembler</text>
-        <text x="360" y="133" text-anchor="middle" class="muted" font-size="12">opcode → index des formes</text>
+        <text x="360" y="133" text-anchor="middle" class="muted" font-size="12">index opcode → forme</text>
 
         <rect class="box-b" x="260" y="170" width="200" height="56" rx="8"/>
         <text x="360" y="194" text-anchor="middle" font-weight="600" font-size="14">InstructionDocs</text>
@@ -323,7 +364,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
         <text x="360" y="293" text-anchor="middle" class="muted" font-size="12">nombre de base + note</text>
 
         <rect class="box-d" x="540" y="90" width="170" height="56" rx="8"/>
-        <text x="625" y="114" text-anchor="middle" font-weight="600" font-size="14">Moniteur</text>
+        <text x="625" y="114" text-anchor="middle" font-weight="600" font-size="14">Monitor</text>
         <text x="625" y="133" text-anchor="middle" class="muted" font-size="12">vues mémoire, listing</text>
 
         <rect class="box-d" x="540" y="170" width="170" height="56" rx="8"/>
@@ -353,13 +394,15 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     <p class="caption">La table des cycles est indexée par octet d'opcode et ne connaît rien des mnémoniques. Dans le moniteur, <code>AssemblerListingSource</code> lit <code>InstructionDocs</code> (et colore les lignes avec <code>AssemblyLexer</code>), tandis que <code>MonitorSession</code> et <code>ProtocolServer</code> désassemblent la mémoire.</p>
 
     <h2 id="timings">Durées en cycles</h2>
-    <p><code>CycleTimings.Of(cpu, mnemonic, mode, opcode, out cycles, out note)</code> donne à chaque forme un nombre de base et une note indiquant quand elle prend plus longtemps.</p>
+    <p>Un <em>cycle</em> est un tic de l'horloge du processeur. Compter les cycles compte dans les jeux : sur la NES, par exemple, vous ne disposez que d'un nombre fixe de cycles par image pour mettre l'écran à jour. L'éditeur affiche le nombre de cycles de chaque instruction quand vous la survolez.</p>
+    <p><code>CycleTimings.Of(cpu, mnemonic, mode, opcode, out cycles, out note)</code> donne à chaque forme un nombre de base, et une note pour les cas où elle prend plus longtemps. Par exemple <code>lda $0200,x</code> fait « 4 cycles, +1 si une page est franchie » : si $0200 + X tombe dans la page de 256 octets suivante, le processeur a besoin d'un cycle de plus.</p>
     <ul>
-      <li>Les 151 formes NMOS documentées lisent <code>Cpu6502CycleTable.Base(opcode)</code>, la propre table du cœur d'exécution. <code>CycleTimingsTests.TheDocumentedNmosCountsAreTheExecutionCoresOwn</code> garantit que les deux restent identiques.</li>
-      <li>Les formes que le cœur n'exécute pas (opcodes non documentés, ajouts CMOS, instructions de bits Rockwell et WDC) prennent des nombres écrits dans <code>TryExtra</code>.</li>
-      <li>Sur un processeur CMOS (<code>cpu is Cpu65C02</code>, ce qui inclut les classes Rockwell et WDC), <code>JMP ($nnnn)</code> prend 6 cycles au lieu de 5 et <code>ASL/LSR/ROL/ROR abs,X</code> prennent 6 plus une note de franchissement de page.</li>
+      <li>Les 151 formes documentées du 6502 lisent <code>Cpu6502CycleTable.Base(opcode)</code>, la table propre au cœur d'exécution. Le test <code>CycleTimingsTests.TheDocumentedNmosCountsAreTheExecutionCoresOwn</code> garde les deux identiques.</li>
+      <li>Les formes que le cœur n'exécute pas (opcodes non documentés, ajouts CMOS, instructions de bits Rockwell et WDC) utilisent des nombres écrits dans <code>TryExtra</code>.</li>
+      <li>Sur un processeur CMOS (<code>cpu is Cpu65C02</code>, ce qui inclut les classes Rockwell et WDC), <code>JMP ($nnnn)</code> prend 6 cycles au lieu de 5, et <code>ASL/LSR/ROL/ROR abs,X</code> prennent 6 plus une note de franchissement de page.</li>
       <li><code>JAM</code> n'a pas de nombre (<code>null</code>) : il bloque le processeur.</li>
     </ul>
+    <p>Le tableau liste les notes et les instructions auxquelles elles s'appliquent :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Note</th><th>S'applique à</th></tr></thead>
@@ -373,36 +416,45 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     </div>
 
     <h2 id="docs">InstructionDocs et InstructionDescriptions</h2>
-    <p>Deux sources, volontairement séparées :</p>
+    <p>Quand vous survolez une instruction dans VS Code, une fiche l'explique. Son contenu vient de deux sources, volontairement séparées : l'une calculée à partir de la table d'opcodes, l'autre écrite à la main.</p>
     <div class="grid-2">
       <div class="card">
-        <h4>InstructionDocs <span class="tag">dérivée</span></h4>
-        <p><code>ForCpu(cpu)</code> transforme chaque <code>OpcodeEntry</code> en une <code>InstructionDocumentation</code> : <code>Mnemonic</code>, <code>Mode</code>, <code>Opcode</code>, <code>Length</code> (<code>Disassembler.ModeLength</code>), <code>Syntax</code> (<code>SyntaxFor</code>), <code>Cycles</code>, <code>CycleNote</code>, <code>CyclesText</code>. Mise en cache par instance de processeur dans une <code>ConditionalWeakTable</code>. Également <code>ForMnemonic</code>, <code>TryGet</code>, <code>MnemonicsFor</code>, <code>IsMnemonic</code>.</p>
+        <h4>InstructionDocs <span class="tag">dérivé</span></h4>
+        <p><code>ForCpu(cpu)</code> transforme chaque <code>OpcodeEntry</code> en <code>InstructionDocumentation</code> : <code>Mnemonic</code>, <code>Mode</code>, <code>Opcode</code>, <code>Length</code> (<code>Disassembler.ModeLength</code>), <code>Syntax</code> (<code>SyntaxFor</code>), <code>Cycles</code>, <code>CycleNote</code>, <code>CyclesText</code>. Mis en cache par instance de processeur dans une <code>ConditionalWeakTable</code>. Également <code>ForMnemonic</code>, <code>TryGet</code>, <code>MnemonicsFor</code>, <code>IsMnemonic</code>.</p>
       </div>
       <div class="card">
-        <h4>InstructionDescriptions <span class="tag">rédigée</span></h4>
-        <p>La prose : pour chaque mnémonique, son nom complet (« Load Accumulator »), un résumé en une phrase et les indicateurs qu'il modifie (« N Z »). <code>RMBn</code>, <code>SMBn</code>, <code>BBRn</code>, <code>BBSn</code> sont générés à partir du chiffre. <code>InstructionDescriptionsTests.EveryMnemonicOfEveryCpuIsDescribed</code> vérifie la couverture.</p>
+        <h4>InstructionDescriptions <span class="tag">écrit</span></h4>
+        <p>Le texte : pour chaque mnémonique, son nom complet (« Load Accumulator »), un résumé d'une phrase et les drapeaux qu'il modifie (« N Z »). <code>RMBn</code>, <code>SMBn</code>, <code>BBRn</code>, <code>BBSn</code> sont générés à partir du chiffre. <code>InstructionDescriptionsTests.EveryMnemonicOfEveryCpuIsDescribed</code> vérifie la couverture.</p>
       </div>
     </div>
-    <p>Le serveur de langage construit sa carte de survol d'instruction à partir des deux (<code>HoverCard.Instruction</code>) : la description fournit le titre, le résumé et <code>@flags</code> ; la forme en laquelle la ligne a été assemblée fournit <code>@mode</code>, <code>@cycles</code> et <code>@bytes</code> ; le tableau liste toutes les formes du mnémonique sur le processeur du projet, avec un ◀ sur celle qui est utilisée. La forme assemblée est trouvée en comparant le premier octet et la longueur de la ligne de listing à <code>InstructionDocs.ForCpu</code>, et en vérifiant que le mnémonique est écrit sur la ligne.</p>
+    <p>Le serveur de langage construit la fiche de survol à partir des deux (<code>HoverCard.Instruction</code>) :</p>
+    <ul>
+      <li>la description écrite donne le titre, le résumé et les drapeaux modifiés ;</li>
+      <li>la forme en laquelle votre ligne a été assemblée donne le mode, les cycles et les octets ;</li>
+      <li>un tableau liste toutes les formes du mnémonique sur le processeur du projet, avec un ◀ sur celle qu'utilise votre ligne.</li>
+    </ul>
+    <p>Pour savoir quelle forme votre ligne a utilisée, il prend le premier octet et la longueur de la ligne du listing, les cherche dans <code>InstructionDocs.ForCpu</code>, et vérifie que le mnémonique est bien écrit sur la ligne.</p>
     <figure class="shot">
-      <a href="../img/vscode-hover-instruction.png"><img src="../img/vscode-hover-instruction.png" alt="Carte de survol sur adc FallSpeed,y dans game.asm : ADC, Add with Carry, forme absolute,Y, 4 cycles (+1 si une page est franchie), 3 octets 79 43 8A à $C4FC, indicateurs N V Z C, et un tableau des huit formes d'ADC avec opcodes, octets et cycles, la ligne absolute,Y étant marquée"></a>
-      <figcaption>Le survol de <code>adc FallSpeed,y</code>, ligne 739 du <code>game.asm</code> de <a href="example.html">Rock Patrol</a>. La colonne des cycles et la légende « +p » viennent de <code>CycleTimings</code> ; les colonnes opcode et octets, de la table d'opcodes.</figcaption>
+      <a href="../img/vscode-hover-instruction.png"><img src="../img/vscode-hover-instruction.png" alt="Fiche de survol sur adc FallSpeed,y dans game.asm : ADC, Add with Carry, forme absolute,Y, 4 cycles (+1 si une page est franchie), 3 octets 79 43 8A en $C4FC, drapeaux N V Z C, et un tableau des huit formes de ADC avec opcodes, octets et cycles, la ligne absolute,Y marquée"></a>
+      <figcaption>Le survol de <code>adc FallSpeed,y</code>, ligne 739 du <code>game.asm</code> de <a href="example.html">Rock Patrol</a>. La colonne des cycles et la légende « +p » viennent de <code>CycleTimings</code> ; les colonnes d'opcode et d'octets de la table d'opcodes.</figcaption>
     </figure>
-    <p><code>InstructionDocs.MnemonicsFor(cpu)</code> est aussi ce par rapport à quoi <code>TextFormat/AssemblyLexer</code> classe les mnémoniques lorsqu'il colore une ligne.</p>
+    <p><code>InstructionDocs.MnemonicsFor(cpu)</code> est aussi la liste avec laquelle <code>TextFormat/AssemblyLexer</code> classe les mnémoniques quand il colore une ligne.</p>
 
     <h2 id="disassembler">Le désassembleur</h2>
-    <p><code>new Disassembler(cpu)</code> inverse <code>cpu.Opcodes</code> en un index <code>opcode → OpcodeInfo(mnemonic, mode, length)</code>, et lève une exception à la construction si un opcode correspond à deux formes différentes : refuser de démarrer est préférable à un désassemblage faux. <code>Disassemble(address, memory, offset)</code> renvoie une <code>DisassembledInstruction</code> :</p>
+    <p>Un désassembleur fait l'inverse d'un assembleur : il retransforme des octets en instructions lisibles. <code>A5 10</code> devient <code>LDA $10</code>. Le moniteur s'en sert pour afficher la mémoire sous forme de code.</p>
+    <p><code>new Disassembler(cpu)</code> lit <code>cpu.Opcodes</code> à l'envers et construit un index : opcode → <code>OpcodeInfo(mnemonic, mode, length)</code>. Si un opcode appartenait à deux formes différentes, il refuse de démarrer (il lève une exception). Mieux vaut refuser qu'afficher du code faux. <code>Disassemble(address, memory, offset)</code> renvoie un <code>DisassembledInstruction</code> :</p>
     <ul>
-      <li>un opcode absent de la table donne <code>IsKnown = false</code> et le texte <code>.byte $xx</code>, jamais une supposition (<code>$02</code> sur un R65C02 par exemple) ;</li>
-      <li>les opérandes sont rendus par <code>RenderOperand</code> dans la syntaxe acceptée par l'assembleur, en hexadécimal majuscule ; la forme accumulateur est rendue sans opérande ;</li>
-      <li>les branchements affichent leur adresse cible et remplissent <code>TargetAddress</code> ; <code>BBRn</code> affiche <code>$zp,$target</code> (les octets <code>3F 10 FD</code> en $8000 donnent <code>BBR3 $10,$8000</code>) ;</li>
-      <li>un tampon trop court pour l'instruction donne les octets disponibles, tandis que <code>Length</code> reste la longueur de l'instruction.</li>
+      <li>Un opcode absent de la table donne <code>IsKnown = false</code> et le texte <code>.byte $xx</code>. Il ne devine jamais (<code>$02</code> sur un R65C02, par exemple).</li>
+      <li>Les opérandes sont écrits par <code>RenderOperand</code> dans la syntaxe qu'accepte l'assembleur, avec un hexadécimal en majuscules. La forme accumulateur s'écrit sans opérande.</li>
+      <li>Les branchements affichent leur adresse cible et remplissent <code>TargetAddress</code>. <code>BBRn</code> affiche <code>$zp,$target</code> : les octets <code>3F 10 FD</code> en $8000 donnent <code>BBR3 $10,$8000</code>.</li>
+      <li>Si la mémoire se termine au milieu d'une instruction, les octets disponibles sont donnés, et <code>Length</code> reste la longueur complète de l'instruction.</li>
     </ul>
-    <p>Comme la forme page zéro est conservée telle quelle, assembler un désassemblage redonne les mêmes octets ; <code>DisassemblerTests</code> vérifie cet aller-retour. Le moniteur utilise le désassembleur pour les vues mémoire (<code>MonitorSession</code>, <code>ProtocolServer</code>) ; voir <a href="monitor.html">Moniteur</a>.</p>
+    <p>La forme page zéro est conservée telle quelle, si bien que réassembler un désassemblage redonne exactement les mêmes octets. <code>DisassemblerTests</code> vérifie cet aller-retour. Le moniteur utilise le désassembleur pour ses vues mémoire (<code>MonitorSession</code>, <code>ProtocolServer</code>) ; voir <a href="monitor.html">Moniteur</a>.</p>
 
     <h2 id="execution">Le cœur d'exécution</h2>
-    <p><code>Execution/Cpu6502Core</code> est un petit interpréteur 6502 NMOS. Il existe pour <em>exécuter</em> le code que génère la chaîne d'outils, comme le stub de relogement construit par <code>TextFormat/RuntimeBlock</code>, au lieu de se contenter de comparer ses octets. Il exécute le processeur et rien d'autre : pas de vidéo, pas de matériel, pas d'horloge temps réel.</p>
+    <p>Le cœur d'exécution est un petit <em>interpréteur</em> 6502 : un programme qui se fait passer pour le processeur et exécute du code 6502 instruction par instruction. Il se trouve dans <code>Execution/Cpu6502Core</code> et exécute le 6502 NMOS d'origine.</p>
+    <p>Il a été créé pour <em>exécuter</em> le code que génère la chaîne d'outils, comme le stub de relocation construit par <code>TextFormat/RuntimeBlock</code>, au lieu de seulement comparer ses octets. Il exécute le processeur et rien d'autre : pas de vidéo, pas de son, pas d'autre matériel, pas d'horloge temps réel. Ce n'est pas un émulateur de machine complète.</p>
+    <p>L'image montre ses parties. Le cœur lit et écrit la mémoire à travers un <em>bus</em> (l'espace d'adressage), compte les cycles d'après la table des cycles, vérifie les points d'arrêt et les points de surveillance, et renvoie la raison de son arrêt et un instantané de ses registres.</p>
     <div class="figure">
       <svg viewBox="0 0 900 220" role="img" aria-label="Cœur d'exécution : Cpu6502Core lit et écrit via ICpuBus, implémenté par RamBus ; il compte les cycles d'après Cpu6502CycleTable ; il vérifie les points d'arrêt et un WatchpointSet ; Run et Step renvoient un ExecutionStop ; CaptureState renvoie un ProcessorState">
         <defs>
@@ -412,7 +464,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
         </defs>
         <rect class="box-a" x="330" y="70" width="240" height="80" rx="8"/>
         <text x="450" y="98" text-anchor="middle" font-weight="600" font-size="15">Cpu6502Core</text>
-        <text x="450" y="118" text-anchor="middle" class="muted" font-size="12">PC A X Y SP, indicateurs</text>
+        <text x="450" y="118" text-anchor="middle" class="muted" font-size="12">PC A X Y SP, drapeaux</text>
         <text x="450" y="136" text-anchor="middle" class="muted" font-size="12">Instructions, Cycles</text>
 
         <rect class="box-c" x="20" y="20" width="200" height="52" rx="8"/>
@@ -420,7 +472,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
         <text x="120" y="60" text-anchor="middle" class="muted" font-size="12">Read / Write</text>
         <rect class="box-c" x="20" y="148" width="200" height="52" rx="8"/>
         <text x="120" y="170" text-anchor="middle" font-weight="600" font-size="14">RamBus</text>
-        <text x="120" y="188" text-anchor="middle" class="muted" font-size="12">64K plats, Load, Fill</text>
+        <text x="120" y="188" text-anchor="middle" class="muted" font-size="12">64K à plat, Load, Fill</text>
         <path class="line" d="M120,148 L120,72" marker-end="url(#c4)" stroke-dasharray="5 4"/>
         <path class="line" d="M330,96 L220,52" marker-end="url(#c4)"/>
 
@@ -443,24 +495,26 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
       </svg>
     </div>
 
+    <p>Deux mots de débogage : un <em>point d'arrêt</em> arrête l'exécution quand le programme atteint une adresse donnée. Un <em>point de surveillance</em> l'arrête quand le programme lit ou écrit une plage de mémoire donnée. Le tableau liste chaque partie du cœur et ce qu'elle fait :</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Élément</th><th>Rôle</th></tr></thead>
+      <thead><tr><th>Partie</th><th>Rôle</th></tr></thead>
       <tbody>
-        <tr><td><code>ICpuBus</code> / <code>RamBus</code></td><td>L'espace d'adressage. <code>new Cpu6502Core()</code> fonctionne sur un <code>RamBus</code> (64K, entièrement inscriptibles) ; <code>new Cpu6502Core(bus)</code> accepte n'importe quel bus, pour une ROM, une fenêtre de banques ou un espion.</td></tr>
-        <tr><td>chargement</td><td><code>Load(address, bytes)</code>, l'indexeur <code>cpu[address]</code>, <code>LoadProgram(address, code, returnAddress)</code> (écrit le code, définit le vecteur de réinitialisation, empile une adresse de retour, définit <code>PC</code>), <code>Reset()</code> (PC depuis $FFFC, SP $FD, I à 1).</td></tr>
-        <tr><td><code>Run(stopAt, maxSteps)</code></td><td>S'exécute jusqu'à <code>PC == stopAt</code> ; lève <code>InvalidOperationException</code> si ce n'est pas atteint dans le budget. C'est ce qu'utilisent les tests.</td></tr>
-        <tr><td><code>Run(ExecutionOptions)</code></td><td>S'exécute jusqu'à un point d'arrêt, un point de surveillance ou l'épuisement du budget de pas (<code>MaxSteps</code>, 200 000 par défaut) et renvoie un <code>ExecutionStop</code>. <code>CheckBreakpoints</code> et <code>CheckWatchpoints</code> peuvent être désactivés.</td></tr>
+        <tr><td><code>ICpuBus</code> / <code>RamBus</code></td><td>L'espace d'adressage. <code>new Cpu6502Core()</code> tourne sur un <code>RamBus</code> (64K, entièrement inscriptible) ; <code>new Cpu6502Core(bus)</code> accepte n'importe quel bus, pour une ROM, une fenêtre de banque ou un espion.</td></tr>
+        <tr><td>chargement</td><td><code>Load(address, bytes)</code>, l'indexeur <code>cpu[address]</code>, <code>LoadProgram(address, code, returnAddress)</code> (écrit le code, règle le vecteur de reset, empile une adresse de retour, règle <code>PC</code>), <code>Reset()</code> (PC depuis $FFFC, SP $FD, I à 1).</td></tr>
+        <tr><td><code>Run(stopAt, maxSteps)</code></td><td>Exécute jusqu'à <code>PC == stopAt</code> ; lève <code>InvalidOperationException</code> si l'adresse n'est pas atteinte dans le budget. C'est ce qu'utilisent les tests.</td></tr>
+        <tr><td><code>Run(ExecutionOptions)</code></td><td>Exécute jusqu'à un point d'arrêt, un point de surveillance ou la fin du budget de pas (<code>MaxSteps</code>, 200 000 par défaut) et renvoie un <code>ExecutionStop</code>. <code>CheckBreakpoints</code> et <code>CheckWatchpoints</code> peuvent être désactivés.</td></tr>
         <tr><td><code>Step()</code></td><td>Une instruction. Les points d'arrêt sont ignorés ; un point de surveillance touché par l'instruction est quand même signalé.</td></tr>
         <tr><td><code>Interrupt()</code>, <code>NonMaskableInterrupt()</code>, <code>Break()</code></td><td>IRQ (masquée par I), NMI, et la séquence BRK via le vecteur ; 7 cycles chacune.</td></tr>
         <tr><td>points d'arrêt</td><td><code>AddBreakpoint</code>, <code>RemoveBreakpoint</code>, <code>ClearBreakpoints</code>, <code>HasBreakpoint</code>. Ils survivent à <code>Reset()</code>.</td></tr>
-        <tr><td>points de surveillance</td><td><code>AddWatchpoint(kind, start, end)</code> avec <code>WatchpointKind.Read</code>/<code>Write</code> sur une plage inclusive (start ≤ end, sans rebouclage). Seuls les accès effectués pendant l'exécution d'une instruction comptent, si bien qu'un débogueur qui lit la mémoire via le bus ne les déclenche pas. La première correspondance dans l'ordre d'insertion l'emporte, et l'instruction se termine avant l'arrêt.</td></tr>
+        <tr><td>points de surveillance</td><td><code>AddWatchpoint(kind, start, end)</code> avec <code>WatchpointKind.Read</code>/<code>Write</code> sur une plage inclusive (start ≤ end, sans bouclage). Seuls comptent les accès faits pendant l'exécution d'une instruction : un débogueur qui lit la mémoire à travers le bus ne les déclenche donc pas. La première correspondance dans l'ordre d'ajout l'emporte, et l'instruction se termine avant l'arrêt.</td></tr>
         <tr><td><code>CaptureState()</code></td><td>Un instantané <code>ProcessorState</code> : <code>Pc A X Y Sp Ps</code>, <code>Cycles</code>, <code>Instructions</code>, et <code>LooksPoweredDown</code> (en $8000 avec 16 cycles ou moins).</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3>Pourquoi une exécution s'arrête</h3>
+    <p>Une exécution renvoie un <code>ExecutionStop</code>, qui dit pourquoi elle s'est arrêtée et à quelle adresse. Le tableau liste les raisons et ce que l'adresse signifie pour chacune :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th><code>ExecutionStopReason</code></th><th><code>ExecutionStop.Address</code></th></tr></thead>
@@ -474,41 +528,43 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     </div>
 
     <h3>Cycles</h3>
-    <p>Chaque instruction coûte <code>Cpu6502CycleTable.Base(opcode)</code>, plus un lorsqu'un branchement est pris, plus un de plus lorsqu'un branchement ou une lecture indexée franchit une page. Les <em>écritures</em> indexées ne paient jamais le franchissement. <code>Cpu6502Core.GetBaseCycles(opcode)</code> expose le nombre de base ; un opcode que le cœur n'implémente pas donne 0.</p>
+    <p>Chaque instruction coûte son nombre de base (<code>Cpu6502CycleTable.Base(opcode)</code>). Un branchement pris coûte un cycle de plus. Un branchement ou une lecture indexée qui passe dans une autre page de 256 octets coûte encore un de plus. Les <em>écritures</em> indexées ne paient jamais le franchissement. <code>Cpu6502Core.GetBaseCycles(opcode)</code> donne le nombre de base ; un opcode que le cœur n'exécute pas donne 0.</p>
 
     <h3>Ce qu'il ne fait pas</h3>
+    <p>Connaissez ces limites avant de l'utiliser sur votre propre code :</p>
     <ul>
-      <li>Il n'exécute que les <strong>151 opcodes NMOS documentés</strong> (les opcodes dont le nombre de base est non nul sont exactement la table <code>Cpu6502</code>). Tout autre opcode lève <code>NotSupportedException</code> ; il n'y a pas d'exécution 65C02 ni d'opcodes non documentés.</li>
-      <li><code>ADC</code>/<code>SBC</code> avec l'indicateur décimal à 1 lèvent <code>NotSupportedException</code> plutôt que de calculer un résultat faux.</li>
-      <li><code>Peek16</code> ne reproduit pas le rebouclage de page NMOS de <code>JMP ($xxFF)</code>.</li>
-      <li><code>Push</code>/<code>Pull</code> utilisent <code>SP</code> lui-même comme adresse, si bien que la pile se trouve en <code>$00xx</code> plutôt qu'en <code>$01xx</code> ; et <code>zp,X</code>/<code>zp,Y</code> ajoutent l'index sans reboucler dans la page zéro. Ni l'un ni l'autre n'a d'importance pour les stubs générés qu'il exécute, mais les deux en ont pour quiconque le pointe vers du code arbitraire.</li>
+      <li>Il n'exécute que les <strong>151 opcodes NMOS documentés</strong> (les opcodes dont le nombre de base est non nul sont exactement la table de <code>Cpu6502</code>). Tout autre opcode lève <code>NotSupportedException</code>. Il n'y a pas d'exécution 65C02 ni d'opcodes non documentés.</li>
+      <li><code>ADC</code>/<code>SBC</code> avec le drapeau décimal à 1 lèvent <code>NotSupportedException</code>, plutôt que de calculer un résultat faux.</li>
+      <li><code>Peek16</code> ne reproduit pas le bogue du 6502 sur <code>JMP ($xxFF)</code>, qui lit l'octet de poids fort en $xx00 au lieu de la page suivante.</li>
+      <li><code>Push</code>/<code>Pull</code> utilisent <code>SP</code> lui-même comme adresse, si bien que la pile se trouve en <code>$00xx</code> au lieu de <code>$01xx</code>. Et <code>zp,X</code>/<code>zp,Y</code> ajoutent l'index sans boucler dans la page zéro. Ni l'un ni l'autre ne gêne les stubs générés pour lesquels il a été créé, mais les deux comptent pour du code quelconque.</li>
     </ul>
 
     <h3>Qui l'utilise</h3>
-    <p>Aujourd'hui, seulement les tests et la documentation des cycles :</p>
+    <p>Le tableau liste le code qui l'utilise et dans quel but :</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Utilisateur</th><th>Pour quoi faire</th></tr></thead>
+      <thead><tr><th>Utilisateur</th><th>Dans quel but</th></tr></thead>
       <tbody>
         <tr><td><code>TestCpu6502Tests</code></td><td>L'interpréteur face à des réponses connues (13 tests).</td></tr>
         <tr><td><code>ExecutionCoreTests</code></td><td>Points d'arrêt, points de surveillance, raisons d'arrêt, interruptions, comptage des cycles, état (45 tests).</td></tr>
-        <tr><td><code>RuntimeStubTests</code></td><td>Assemble et exécute le stub de relogement de <code>RuntimeBlock</code> sur une image liée et vérifie ce qu'a fait la machine (12 tests).</td></tr>
+        <tr><td><code>RuntimeStubTests</code></td><td>Assemble et exécute le stub de relocation de <code>RuntimeBlock</code> sur une image liée et vérifie ce qu'a fait la machine (12 tests).</td></tr>
         <tr><td><code>CycleTimingsTests</code>, <code>CycleTimings</code></td><td>Les nombres de cycles documentés affichés dans l'éditeur viennent de la même table.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Le moniteur ne l'utilise pas, et l'adaptateur de débogage seulement pour son simulateur : tous deux déboguent dans un émulateur via son pont, Mesen2 et son pont Lua pour la NES (<a href="bridges.html">Ponts d'émulateurs</a>, <a href="monitor.html">Moniteur</a>, <a href="tooling.html">Outillage</a>). L'adaptateur de débogage fonctionne aussi sur ce cœur lorsqu'aucun émulateur n'est souhaité (le simulateur), et les tests de routines s'y exécutent : voir <a href="routines.html">Tests de routines et simulateur</a>.</p>
+    <p>Le moniteur ne l'utilise pas, et l'adaptateur de débogage seulement pour son simulateur : tous deux déboguent dans un émulateur à travers son pont, Mesen2 et son pont Lua pour la NES (<a href="bridges.html">Ponts d'émulateur</a>, <a href="monitor.html">Moniteur</a>, <a href="tooling.html">Outillage</a>). L'adaptateur de débogage tourne aussi sur ce cœur quand on ne veut pas d'émulateur (le simulateur), et les tests de routines s'exécutent dessus : voir <a href="routines.html">Tests de routines et simulateur</a>.</p>
 
     <h2 id="adding">Ajouter une instruction ou un processeur</h2>
+    <p>Pour les contributeurs. Les étapes pour ajouter une nouvelle version de processeur, ou de nouvelles instructions à une version :</p>
     <ol>
-      <li>Dérivez du processeur le plus proche, construisez la table à partir d'une <code>Copy</code> de celle du parent et appliquez <code>Set</code> pour les nouvelles formes ; redéfinissez <code>OpcodeMap</code>, ainsi que les ensembles de mnémoniques si les nouvelles instructions branchent ou prennent un accumulateur.</li>
-      <li>Enregistrez le nom et ses alias dans <code>CpuFactory.Create</code> et <code>CpuFactory.Names</code>.</li>
-      <li>Donnez à chaque nouveau mnémonique une ligne dans <code>InstructionDescriptions</code>, et ses nombres de cycles dans <code>CycleTimings.TryExtra</code> ; les tests de couverture parcourent chaque processeur de <code>CpuFactory.All</code> et échouent en cas de description ou de nombre manquant.</li>
-      <li>Un nouveau mode d'adressage exige aussi <code>ParseOperand</code> (ou une redéfinition), <code>Disassembler.ModeLength</code> et <code>RenderOperand</code>, <code>InstructionDocs.SyntaxFor</code>, <code>AddressingModes.Describe</code>, et éventuellement <code>AssemblerEngine.HandleInstruction</code>.</li>
+      <li>Dériver du processeur le plus proche, construire la table à partir d'une <code>Copy</code> de celle du parent et faire <code>Set</code> des nouvelles formes ; redéfinir <code>OpcodeMap</code>, ainsi que les ensembles de mnémoniques si les nouvelles instructions se branchent ou prennent un accumulateur.</li>
+      <li>Enregistrer le nom et ses alias dans <code>CpuFactory.Create</code> et <code>CpuFactory.Names</code>.</li>
+      <li>Donner à chaque nouveau mnémonique une ligne dans <code>InstructionDescriptions</code>, et ses nombres de cycles dans <code>CycleTimings.TryExtra</code> ; les tests de couverture parcourent chaque processeur de <code>CpuFactory.All</code> et échouent sur une description ou un nombre manquant.</li>
+      <li>Un nouveau mode d'adressage demande aussi <code>ParseOperand</code> (ou une redéfinition), <code>Disassembler.ModeLength</code> et <code>RenderOperand</code>, <code>InstructionDocs.SyntaxFor</code>, <code>AddressingModes.Describe</code>, et éventuellement <code>AssemblerEngine.HandleInstruction</code>.</li>
     </ol>
 
     <footer>
-      <p>Les nombres d'opcodes et de mnémoniques ont été calculés à partir du <code>WinASM65.dll</code> construit (<code>CpuFactory.All</code>, <code>Opcodes</code>, <code>Mnemonics</code>) ; les octets d'exemple ont été produits en assemblant chaque ligne avec le code actuel.</p>
+      <p>Les nombres d'opcodes et de mnémoniques ont été calculés à partir du <code>WinASM65.dll</code> compilé (<code>CpuFactory.All</code>, <code>Opcodes</code>, <code>Mnemonics</code>) ; les octets d'exemple ont été produits en assemblant chaque ligne avec le code actuel.</p>
     </footer>
   </main>
 

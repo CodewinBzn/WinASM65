@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Debugging</p>
     <header class="page">
       <h1>The monitor</h1>
-      <p class="lede">A terminal program that drives a running emulator. It reads and writes the machine's memory, sets breakpoints, steps, assembles and places code, and shows the source with what each line assembled to. It talks to Mesen2 (or MesenCE) through a small Lua script, the bridge, over a local TCP socket. This page explains how it is built, for someone about to change it.</p>
+      <p class="lede">The monitor is a program that runs in a terminal window and controls an emulator while your game runs in it. With it you can look at and change the machine's memory, stop the program at a line, run it one instruction at a time, try a few lines of assembly on the spot, and read your source with, beside each line, the bytes it became. The first half of this page shows how to use it. The second half, "For contributors", explains how it is built.</p>
     </header>
 
     <aside class="sources">
@@ -38,13 +38,180 @@
       </ul>
     </aside>
 
+    <p><strong>How it reaches the emulator.</strong> The monitor and the emulator are two separate programs. A small script runs inside the emulator, the <em>bridge</em>. The monitor sends it text commands over a local network connection (on your own computer), and the bridge carries them out. The monitor works with Mesen2, and in a reduced way with MesenCE. See <a href="bridges.html">Emulator bridges</a> for the details.</p>
+
     <figure class="shot">
       <a href="img/monitor-tui.png"><img src="img/monitor-tui.png" alt="The terminal monitor on Rock Patrol, connected to Mesen2: the status line (WinASM65 monitor Mesen2 2.1.1, connected, RAM: Live, RUNNING, caps: full control, $C109, the registers, the cycle count, BP=0), the file tree with the sources (the exported gfx\*.asm, src\data.asm, src\game.asm, src\header.asm, src\nes.inc, src\vectors.asm), the project files (config.json, compile.bat, the gfx assets, README.md) and the ROM images gfx\game.pal.bin and rock_patrol.nes, game.asm open at its constants, and the RAM and ROM panes showing the machine's memory"></a>
-      <figcaption>The monitor on the example game, <a href="example.html">Rock Patrol</a>, started with <code>--emulator mesen2 --source src/game.asm</code>. The status line shows the host (<code>Mesen2 2.1.1</code>), <code>connected</code>, <code>RAM: Live</code>, <code>RUNNING</code> and <code>caps: full control</code>, then the program counter, the registers, the cycle count and the breakpoint count. Below: the file tree, the source (the listing gutter fills in once the project is assembled), and the RAM ($0000–$3FFF) and ROM ($8000–$FFFF) panes. Without an emulator, the monitor waits 15 s for a bridge and runs alone: host <code>Dummy 0.0</code>, <code>disconnected</code>, <code>STOPPED</code>, <code>caps: nothing measured</code>, and the panes stay empty.</figcaption>
+      <figcaption>The monitor on the example game, <a href="example.html">Rock Patrol</a>, started with <code>--emulator mesen2 --source src/game.asm</code>. The top line is the status line: the emulator (<code>Mesen2 2.1.1</code>), <code>connected</code>, <code>RAM: Live</code>, <code>RUNNING</code> and <code>caps: full control</code>, then the program counter, the registers, the cycle count and the number of breakpoints. Below: the file tree on the left, the source in the middle (the column of addresses and bytes fills in once the project is assembled), and on the right the RAM ($0000–$3FFF) and ROM ($8000–$FFFF) panes. Without an emulator, the monitor waits 15 s for a bridge and then runs alone: it shows <code>Dummy 0.0</code>, <code>disconnected</code>, <code>STOPPED</code>, <code>caps: nothing measured</code>, and the panes stay empty.</figcaption>
     </figure>
 
+    <h2 id="startup">Starting the monitor</h2>
+    <p>There are three common ways to start it. Each line below is one complete command:</p>
+    <pre><code>WinASM65.Monitor --emulator mesen2 --emulator-path C:\Emulators\Mesen2\Mesen.exe --rom rock_patrol.nes --source src/game.asm
+WinASM65.Monitor --port 45678          # attach to a bridge that is already listening
+WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
+    <ol>
+      <li><strong>Let the monitor start the emulator.</strong> The first line starts Mesen2 from that path, loads <code>rock_patrol.nes</code> with the bridge, connects, and opens <code>src/game.asm</code> in the editor.</li>
+      <li><strong>Connect to an emulator already running.</strong> The second line expects a bridge already listening on port 45678 (you started the emulator and its script yourself).</li>
+      <li><strong>Line mode.</strong> The third line uses no full-screen display. The monitor reads commands one per line, here from the file <code>commands.txt</code>, and prints the answers. This is handy for scripts.</li>
+    </ol>
+    <p>If you run the monitor in a project folder, it also reads the optional <code>Emulator</code> section of the <code>config.json</code> found there (see <a href="bridges.html#config">Choosing an emulator</a>). It then knows how to launch the emulator from its menu, and which ROM to load (the file named by <code>Output.ObjectFile</code>).</p>
+    <p>The table lists every option. The last column says what happens when you leave the option out.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Option</th><th>Meaning</th><th>Default</th></tr></thead>
+      <tbody>
+        <tr><td><code>--port &lt;n&gt;</code></td><td>The network port of the bridge.</td><td><code>45678</code></td></tr>
+        <tr><td><code>--emulator-path &lt;exe&gt;</code>, <code>--mesen &lt;exe&gt;</code></td><td>Start this emulator with its bridge. Needs <code>--rom</code>: without it the monitor stops with exit code 2. <code>--mesen</code> is the older name of the same option.</td><td>connect only</td></tr>
+        <tr><td><code>--rom &lt;file&gt;</code></td><td>The program image to load.</td><td>—</td></tr>
+        <tr><td><code>--emulator &lt;name&gt;</code></td><td>Which emulator adapter to use: <code>mesen2</code> (full control), <code>mesence</code> (memory only), or any other name for a custom emulator, whose bridge you give with <code>--bridge</code>. See <a href="bridges.html">Emulator bridges</a>.</td><td><code>mesen2</code> for a <code>Mesen.exe</code>, otherwise custom</td></tr>
+        <tr><td><code>--bridge &lt;file&gt;</code></td><td>A bridge script to load instead of the adapter's own.</td><td>the adapter's</td></tr>
+        <tr><td><code>--theme &lt;file&gt;</code></td><td>A colour file for the display.</td><td><code>theme.json</code> beside the program, otherwise built-in colours</td></tr>
+        <tr><td><code>--source &lt;file&gt;</code></td><td>A source file to open in the editor, relative to the current folder.</td><td>none</td></tr>
+        <tr><td><code>--tui</code> / <code>--repl</code></td><td>Force the full-screen display (TUI, text user interface) or the line mode (REPL).</td><td>full screen, unless input or output is redirected to a file</td></tr>
+        <tr><td><code>--help</code>, <code>-h</code></td><td>Show how to use the program.</td><td>—</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><strong>When no emulator answers.</strong> The monitor tries to connect every 250 ms for up to 15 seconds. If nothing answers, it prints the reason followed by "Starting without a bridge." and starts anyway, without a machine. Reads then give zeros and commands do nothing. When the monitor started the emulator itself and cannot, it stops with exit code 3. Whichever way you leave the monitor, an emulator it started is closed with it.</p>
+
+    <h3>Which emulator, and what it needs</h3>
+    <p>The monitor knows how to start two emulators. This table compares them. Mesen2 is the one to use for debugging; MesenCE only lets you read and write memory.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Mesen2 (<code>mesen2</code>)</th><th>MesenCE (<code>mesence</code>)</th></tr></thead>
+      <tbody>
+        <tr><td>Script</td><td><code>Bridge/bridge_mesen2.lua</code></td><td><code>Bridge/bridge.lua</code></td></tr>
+        <tr><td>Command line</td><td><code>Mesen.exe &lt;rom&gt; &lt;script&gt;</code>: the normal window, which loads the ROM and then starts the script</td><td><code>Mesen.exe --testrunner &lt;rom&gt; &lt;script&gt;</code>: no window</td></tr>
+        <tr><td>Port</td><td>From the <code>MACHINE_PORT</code> environment variable (always set when WinASM65 starts it), otherwise 45678</td><td>Always 45678, written in the script</td></tr>
+        <tr><td>Settings</td><td>Mesen2 must allow the script to open a network connection and to stay paused for a long time. The <code>settings.json</code> beside <code>Mesen.exe</code> needs <code>Debug.ScriptWindow.AllowIoOsAccess: true</code>, <code>AllowNetworkAccess: true</code> and <code>ScriptTimeout</code> of at least 3600. The last one matters because the bridge serves a stopped machine from inside one callback, and Mesen2 ends a script that stays longer than <code>ScriptTimeout</code> seconds in one callback. WinASM65 creates the file, or sets these three entries in the existing one and keeps everything else, and tells you each change. A file that is not valid JSON is left alone, and you are told.</td><td>—</td></tr>
+        <tr><td>How the script works</td><td>Event callbacks that do not block (<a href="#mesen2">below</a>)</td><td>A loop that waits for commands from one client and closes the emulator (<code>emu.stop(0)</code>) when that client leaves</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>A bridge given with a full path is used as it is. Otherwise the script is looked for beside the monitor program (in <code>Bridge/</code>), then in <code>WinASM65.Monitor.Core/Bridge/</code> higher up in the source tree. Other emulators, including custom ones, are covered on the <a href="bridges.html">Emulator bridges</a> page.</p>
+
+    <figure class="shot">
+      <a href="img/mesen2.png"><img src="img/mesen2.png" alt="The Mesen2 window, titled Mesen - rock_patrol, showing the title screen of Rock Patrol"></a>
+      <figcaption>Mesen2 2.1.1 as the monitor starts it: its normal window, with the ROM loaded and <code>bridge_mesen2.lua</code> running.</figcaption>
+    </figure>
+
+    <h2 id="shell">The screen and its keys</h2>
+    <p>The full-screen display is made of several areas, called <em>panes</em>:</p>
+    <ul>
+      <li><strong>The status line</strong> at the top: the emulator, whether it is connected, whether it is running, what it can do, the registers and the number of breakpoints. When the line is too narrow, the least important parts disappear first, whole.</li>
+      <li><strong>The file tree</strong> on the left, in four sections: <em>sources</em>, <em>project files</em>, <em>ROM images</em> and <em>units</em> (code you assembled in the monitor, see <a href="#units">below</a>). Choose a source to open it. Right-click opens a menu.</li>
+      <li><strong>The editor</strong> in the middle, with one tab per file. You can edit the source. Beside each line, a read-only column shows the address, the bytes and the cycle count it assembled to. Saving keeps the file's encoding and line endings.</li>
+      <li><strong>The RAM pane</strong> shows $0000–$3FFF, with the zero page and the stack marked, and refreshes as the game writes. <strong>The ROM pane</strong> shows $8000–$FFFF.</li>
+    </ul>
+    <p><strong>Reading the status line.</strong> <code>RAM: Live</code> means the bridge sends every memory change as it happens. <code>RAM: Polling</code> means the monitor re-reads $0000–$07FF four times per second instead. <code>RAM: Stopped</code> means memory is not being refreshed. <code>caps:</code> says what the emulator lets you do: <code>full control</code> for Mesen2; <code>memory + snapshots</code> and <code>cannot run, step or break</code> for MesenCE; <code>nothing measured</code> when there is no emulator or an unknown one.</p>
+
+    <h3>Layout</h3>
+    <p>The panes arrange themselves according to the width of your terminal, measured in characters. The table shows what you get at each width; the numbers in brackets are pane widths in characters.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Terminal width</th><th>Mode</th><th>Panes</th></tr></thead>
+      <tbody>
+        <tr><td>120 or more</td><td><code>Full</code></td><td>file tree (24) + editor + right pane (40)</td></tr>
+        <tr><td>100–119</td><td><code>CollapsedTree</code></td><td>folded tree (3) + editor + right pane (34)</td></tr>
+        <tr><td>80–99</td><td><code>Overlay</code></td><td>the side panes appear on top of the editor when you show them</td></tr>
+        <tr><td>60–79</td><td><code>FullWidth</code></td><td>editor and its listing column only</td></tr>
+        <tr><td>less than 60, or fewer than 6 rows</td><td><code>Refuse</code></td><td>a message asking for a larger window, instead of a broken display</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>Keys</h3>
+    <p>F1 shows the list of keys and marks the ones the connected emulator cannot honour. If you press such a key, the monitor shows a message explaining why instead of sending anything. The table gives each key, what it does, the command it sends to the machine, and the capability the emulator needs for it.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Key</th><th>Action</th><th>Command sent</th><th>Needs</th></tr></thead>
+      <tbody>
+        <tr><td>F1</td><td>Help (the key list)</td><td>—</td><td>—</td></tr>
+        <tr><td>F2</td><td>Show / hide the file tree</td><td>—</td><td>—</td></tr>
+        <tr><td>F3</td><td>Go to the editor</td><td>—</td><td>—</td></tr>
+        <tr><td>F4</td><td>Show / hide the RAM pane</td><td>—</td><td>—</td></tr>
+        <tr><td>F5</td><td>Save everything, build the project the open file belongs to, restart or reload the emulator on the new ROM, and reset it. A file that belongs to no project (no <code>config.json</code> lists it) is assembled on its own.</td><td><code>BUILD …</code> / <code>ASSEMBLE …</code>, <code>RESET</code></td><td>—</td></tr>
+        <tr><td>F6</td><td>Save all open sources</td><td>—</td><td>—</td></tr>
+        <tr><td>F7</td><td>Save the machine's state into a slot (slot <code>0</code> by default)</td><td><code>STATE SAVE</code></td><td><code>StateSaveLoad</code></td></tr>
+        <tr><td>F8</td><td>Put or remove a breakpoint on the address of the editor's current line</td><td><code>BREAK SET|REMOVE exec $addr</code></td><td><code>BreakpointExecution</code></td></tr>
+        <tr><td>F9</td><td>Run</td><td><code>RESUME</code></td><td><code>Resume</code></td></tr>
+        <tr><td>F10</td><td>Run one instruction</td><td><code>STEP</code></td><td><code>StepInstruction</code></td></tr>
+        <tr><td>R</td><td>Choose another bridge script in a Windows file dialog, restart the emulator with it, and reconnect</td><td><code>CONNECT</code></td><td>an emulator the monitor started</td></tr>
+        <tr><td>Ctrl+S</td><td>Save the active source</td><td>—</td><td>—</td></tr>
+        <tr><td>Ctrl+Q</td><td>Quit</td><td>—</td><td>—</td></tr>
+        <tr><td>F12 <span class="tag">not bound</span></td><td>Video pane (planned)</td><td>—</td><td>—</td></tr>
+        <tr><td>Ctrl+A <span class="tag">not bound</span></td><td>Assistant (planned)</td><td>—</td><td>—</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>The same actions are in the right-click menus. On a source: <em>Assemble source</em>, <em>Build project</em>, <em>Build + Transfer</em>. On a ROM: <em>Transfer this ROM</em>. On the tree: <em>New source file</em>, <em>Refresh file tree</em>, <em>Launch emulator</em>, <em>Reconnect to bridge</em>.</p>
+    <div class="callout">
+      <p><strong>Note for maintainers.</strong> <code>BindKeys()</code> builds a list of <code>Shortcut</code> objects (key name + action), and the tests check that list (<code>HasShortcut("F5")</code>). In the current source nothing routes a SharpConsoleUI key event to that list, and <code>case "F12"</code> (<code>ToggleRomPane</code>) can never run because F12 is marked unbound. Check the key dispatch before relying on the table above.</p>
+    </div>
+
+    <h2 id="session">Commands</h2>
+    <p>Everything the monitor does is a typed command. In line mode you type them yourself. In the full-screen display, each key sends one of them for you. In VS Code you can type them in the debug console too (see <a href="vscode.html#console">the console</a>). Commands can be written in any case.</p>
+    <p><strong>A short session.</strong> This reads 8 bytes at <code>$0010</code>, writes two bytes there, and reads them back:</p>
+<pre><code>READ $0010 8
+WRITE $0010 05 00
+READ $0010 2</code></pre>
+    <p><strong>Writing addresses.</strong> An address can be written <code>$1234</code> or <code>0x1234</code> (hexadecimal), <code>d1234</code> (decimal), or just <code>1234</code>. A bare number is read as hexadecimal. A prefix always wins: <code>$8000</code> is never read as decimal.</p>
+    <p>A wrong command never closes the monitor. It answers a line starting with <code>ERR</code> and the reason, so you can see what went wrong and try again.</p>
+    <p>The table lists every command. The middle column says what it does. The last column, mostly for contributors, says which command the bridge receives as a result.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Command</th><th>What it does</th><th>Reaches the bridge as</th></tr></thead>
+      <tbody>
+        <tr><td><code>PING</code></td><td>Shows the emulator's name and version, as learned when connecting.</td><td>nothing (remembered)</td></tr>
+        <tr><td><code>READ &lt;addr&gt; &lt;len&gt;</code></td><td>Shows <code>len</code> bytes of memory, in hexadecimal.</td><td><code>READ</code>, in pieces of 256 bytes</td></tr>
+        <tr><td><code>WRITE &lt;addr&gt; &lt;hex&gt;</code></td><td>Writes bytes. Spaces between bytes are allowed.</td><td><code>WRITE</code>, in pieces of 256 bytes</td></tr>
+        <tr><td><code>DISASM &lt;addr&gt; &lt;count&gt;</code></td><td>Turns <code>count</code> instructions of memory back into assembly. It reads the memory in <em>one</em> go, so the program cannot change it halfway.</td><td><code>READ</code></td></tr>
+        <tr><td><code>PAUSE</code> · <code>RESUME</code> · <code>STEP</code> · <code>RESET</code></td><td>Stop, run, run one instruction, restart the machine.</td><td>the same word</td></tr>
+        <tr><td><code>BREAK SET|REMOVE &lt;read|write|exec&gt; &lt;addr&gt;</code><br><code>BREAK LIST</code> · <code>BREAK CLEAR</code></td><td>Breakpoints. <code>exec</code> stops when the instruction at the address is about to run; <code>read</code> and <code>write</code> watch accesses to the address. <code>LIST</code> answers that the bridge keeps its own list. <code>REMOVE</code> works only if the emulator can remove a single breakpoint.</td><td><code>BREAK SET|REMOVE|CLEAR</code></td></tr>
+        <tr><td><code>STATE SAVE</code> · <code>STATE LOAD &lt;hex&gt;</code></td><td>Saves and restores the whole machine.</td><td>the same</td></tr>
+        <tr><td><code>CPU</code></td><td>Shows the registers and the cycle count, and says so when the machine has not moved since last time.</td><td><code>CPU</code></td></tr>
+        <tr><td><code>ROM</code> · <code>ROM LOAD &lt;image&gt;</code></td><td>Describes the cartridge, or replaces it. When the monitor started the emulator, <code>ROM LOAD</code> restarts it on the new image and reconnects instead, because Mesen2's scripts cannot swap a cartridge.</td><td><code>ROM</code>, <code>ROM LOAD</code></td></tr>
+        <tr><td><code>ASSEMBLE &lt;source&gt;</code></td><td>Assembles a file once and keeps the result as a unit (<a href="#units">below</a>).</td><td>nothing</td></tr>
+        <tr><td><code>LOAD &lt;unit&gt; &lt;addr&gt;</code></td><td>Places a unit at an address, writes it into memory and reads it back to check.</td><td><code>WRITE</code> then <code>READ</code></td></tr>
+        <tr><td><code>UNITS</code></td><td>Lists what has been assembled.</td><td>nothing</td></tr>
+        <tr><td><code>BUILD &lt;config.json&gt;</code></td><td>Builds a whole project and writes its image.</td><td>nothing</td></tr>
+        <tr><td><code>CONNECT</code></td><td>Connects to the bridge again.</td><td>new connection, <code>PING</code>, <code>STATUS</code></td></tr>
+        <tr><td><code>EMULATOR START</code></td><td>Starts the emulator described in <code>config.json</code>.</td><td>nothing</td></tr>
+        <tr><td><code>ASM &lt;code&gt;</code></td><td>Assembles a few lines (separate them with <code>|</code>), places them at the <code>AT</code> address + 6, and runs them as a subroutine. Shows the registers and the bytes the code stored, then puts the registers back as they were (<a href="vscode.html#console">the console</a>).</td><td><code>WRITE</code>, <code>BREAK SET</code>, <code>CPU SET</code>, <code>RESUME</code>, <code>CPU</code></td></tr>
+        <tr><td><code>CALL &lt;addr|label&gt;</code></td><td>Runs one routine of your program until it returns.</td><td>same</td></tr>
+        <tr><td><code>PATCH &lt;addr|label&gt; &lt;code&gt;</code> · <code>UNPATCH [addr|label]</code></td><td>Assembles new code over your program, in place. If the new code cuts an old instruction in the middle, <code>NOP</code>s fill the rest. <code>UNPATCH</code> puts the original bytes back.</td><td><code>READ</code>, <code>WRITE</code></td></tr>
+        <tr><td><code>AT &lt;addr&gt;</code></td><td>Where <code>ASM</code> places its code: 6 bytes of launching code, then your lines. The default is <code>$C000</code> on the C64 and <code>$0300</code> on the Apple II. On other machines you must choose a free address.</td><td>nothing</td></tr>
+        <tr><td><code>HELP</code> / <code>?</code> · <code>QUIT</code> / <code>EXIT</code></td><td>Show the list of commands; leave.</td><td>nothing</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2 id="units">Units and project builds</h2>
+    <p><strong>What this is for.</strong> Sometimes you want to try a routine without rebuilding the whole game. The monitor can assemble a source file once, keep the result, and then place it at any address you like, as many times as you like, without assembling it again. The kept result is a <em>unit</em>.</p>
+    <ol>
+      <li><code>ASSEMBLE tools/fill.asm</code> assembles the file and keeps it as a unit named after the file, without its extension: <code>fill</code>. The file must have at least one <code>.export</code> or <code>.import</code>. Without them the assembler produces no relocatable module, and the monitor refuses the file.</li>
+      <li><code>UNITS</code> lists the units you have.</li>
+      <li><code>LOAD fill $3000</code> places the unit at <code>$3000</code>, writes it into the machine, then reads it back and compares byte by byte. It answers for example <code>OK $3000 24 byte(s), 3 site(s)</code>: 24 bytes written, and 3 places inside the code where an address had to be adjusted for the new position. If a byte differs, the answer names the first one. This read-back is the only proof that the code really is at that address.</li>
+    </ol>
+    <p>A unit made of several blocks moves as a whole: blocks at $8000 and $9000, placed at $3000, land at $3000 and $4000. A unit larger than 16 KiB is refused.</p>
+    <p><code>BUILD config.json</code> builds a whole project, as the <a href="segments.html">project page</a> describes. Any problem, including a missing file or broken JSON, comes back as <code>ERR</code> lines. The monitor remembers the last build, to list the project's files and find the image it produced.</p>
+    <p>See <a href="modules.html">Modules, linker, viewer</a> for the module format and <a href="segments.html">Projects and segments</a> for <code>config.json</code>.</p>
+
+    <h2 id="limits">Known limits</h2>
+    <ul>
+      <li>On Mesen2, <code>read</code> and <code>write</code> breakpoints (watchpoints) only record the access. They do not stop the machine.</li>
+      <li>The MesenCE bridge always listens on port 45678, whatever <code>--port</code> says.</li>
+      <li>A monitor that started without a bridge stays without one: <code>CONNECT</code> does nothing in that case. Restart the monitor once the emulator is running.</li>
+      <li>The comment at the top of <code>bridge_mesen2.lua</code> still describes a launch without a window (<code>--testRunner</code>). The monitor now opens the normal Mesen2 window (<a href="img/mesen2.png">screenshot</a>).</li>
+      <li>The plugin contract is defined and tested (<code>PluginContractLoadingTests</code>), but the monitor does not load plugins yet.</li>
+    </ul>
+
+    <h2 id="for-contributors">For contributors</h2>
+    <p>The rest of this page explains how the monitor is built, for someone about to change it.</p>
+
     <h2 id="projects">Three projects</h2>
-    <p>The monitor is split so that more than one front end can drive the same machine. The terminal monitor is one front end; the VS Code debug adapter and language server in <code>WinASM65.Tooling</code> are the others (see <a href="tooling.html">Tooling</a>).</p>
+    <p>The monitor is split so that more than one front end can drive the same machine. The terminal monitor is one front end. The VS Code debug adapter and the language server in <code>WinASM65.Tooling</code> are the others (see <a href="tooling.html">Tooling</a>). The table lists the three projects, what kind each is, what it holds and what it depends on.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Project</th><th>Kind</th><th>What it holds</th><th>References</th></tr></thead>
@@ -62,7 +229,11 @@
     </div>
 
     <h2 id="architecture">Architecture</h2>
-    <p>One rule shapes the whole design: <strong>every action is a command line into <code>MonitorSession</code></strong>. The terminal UI, the line prompt and the tests all go through <code>MonitorSession.Execute(string)</code>, which returns lines of text and never touches the console. A key in the TUI cannot do something a typed command cannot. And <strong>the session talks to an emulator only through <code>IMemoryBackend</code></strong>, so the monitor can be tested without one.</p>
+    <p>Two rules shape the whole design.</p>
+    <ol>
+      <li><strong>Every action is a command line into <code>MonitorSession</code>.</strong> The terminal UI, the line prompt and the tests all go through <code>MonitorSession.Execute(string)</code>. It returns lines of text and never touches the console. So a key in the TUI cannot do anything a typed command cannot.</li>
+      <li><strong>The session talks to an emulator only through <code>IMemoryBackend</code>.</strong> So the monitor can be tested without an emulator.</li>
+    </ol>
     <div class="figure">
       <svg viewBox="0 0 960 470" role="img" aria-label="Components: the terminal shell calls MonitorSession, which uses UnitLibrary and ProjectBuilder (built on the assembler) and BridgeMemoryBackend; the backend's ProtocolClient talks over TCP to bridge_mesen2.lua inside Mesen2, which calls the emulator's Lua API">
         <defs>
@@ -137,41 +308,20 @@
         <text x="647" y="440" text-anchor="middle" class="muted" font-size="11.5">TCP :45678</text>
       </svg>
     </div>
-    <p>The same session is used by the line prompt (<code>Program.RunRepl</code>), which prints whatever <code>Execute</code> returns. <code>WinASM65.Tooling</code>'s debug adapter uses the same backend and source map, but drives the backend directly rather than through <code>MonitorSession</code>.</p>
-
-    <h2 id="session">MonitorSession</h2>
-    <p><code>MonitorSession</code> owns a backend, a <code>Disassembler</code> for the session's CPU, a <code>UnitLibrary</code>, a <code>ProjectBuilder</code> and, optionally, an <code>EmulatorLauncher</code>. <code>Execute</code> never throws for a bad command: a failure becomes an <code>ERR …</code> line, because a monitor that dies on a typo cannot be used to find out what the typo was. Verbs are case-insensitive.</p>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Command</th><th>What the session does</th><th>Reaches the bridge as</th></tr></thead>
-      <tbody>
-        <tr><td><code>PING</code></td><td>Name and version the backend learned at the handshake.</td><td>nothing (cached)</td></tr>
-        <tr><td><code>READ &lt;addr&gt; &lt;len&gt;</code></td><td>Memory as hex.</td><td><code>READ</code>, in 256-byte chunks</td></tr>
-        <tr><td><code>WRITE &lt;addr&gt; &lt;hex&gt;</code></td><td>Writes bytes; spaces between bytes are allowed.</td><td><code>WRITE</code>, in 256-byte chunks</td></tr>
-        <tr><td><code>DISASM &lt;addr&gt; &lt;count&gt;</code></td><td>Disassembles from <em>one</em> memory read, so the CPU cannot run between bytes.</td><td><code>READ</code></td></tr>
-        <tr><td><code>PAUSE</code> · <code>RESUME</code> · <code>STEP</code> · <code>RESET</code></td><td>Execution control.</td><td>the same verb</td></tr>
-        <tr><td><code>BREAK SET|REMOVE &lt;read|write|exec&gt; &lt;addr&gt;</code><br><code>BREAK LIST</code> · <code>BREAK CLEAR</code></td><td>Breakpoints. <code>LIST</code> answers locally ("the bridge owns its breakpoints"). <code>REMOVE</code> needs a backend that implements <code>IBreakpointRemoval</code>.</td><td><code>BREAK SET|REMOVE|CLEAR</code></td></tr>
-        <tr><td><code>STATE SAVE</code> · <code>STATE LOAD &lt;hex&gt;</code></td><td>Captures and restores the whole machine.</td><td>the same</td></tr>
-        <tr><td><code>CPU</code></td><td>Registers and cycle count, and says so when the machine has not advanced.</td><td><code>CPU</code></td></tr>
-        <tr><td><code>ROM</code> · <code>ROM LOAD &lt;image&gt;</code></td><td>Cartridge description; replace the cartridge. With a launcher, <code>ROM LOAD</code> restarts the emulator on the new image and reconnects instead (Mesen2 has no Lua call to swap a cartridge).</td><td><code>ROM</code>, <code>ROM LOAD</code></td></tr>
-        <tr><td><code>ASSEMBLE &lt;source&gt;</code></td><td>Assembles once and keeps the unit (<a href="#units">below</a>).</td><td>nothing</td></tr>
-        <tr><td><code>LOAD &lt;unit&gt; &lt;addr&gt;</code></td><td>Relinks the unit at the address, writes it, reads it back.</td><td><code>WRITE</code> then <code>READ</code></td></tr>
-        <tr><td><code>UNITS</code></td><td>What has been assembled.</td><td>nothing</td></tr>
-        <tr><td><code>BUILD &lt;config.json&gt;</code></td><td>Builds a whole project and writes its image.</td><td>nothing</td></tr>
-        <tr><td><code>CONNECT</code></td><td>Reconnects the backend (<code>IReconnectable</code>).</td><td>new socket, <code>PING</code>, <code>STATUS</code></td></tr>
-        <tr><td><code>EMULATOR START</code></td><td>Launches the configured emulator.</td><td>nothing</td></tr>
-        <tr><td><code>ASM &lt;code&gt;</code></td><td>Assembles a snippet (lines separated by <code>|</code>) at <code>AT</code>+6 and runs it as a subroutine; shows the registers and the bytes it stored, then puts the registers back (<a href="vscode.html#console">the console</a>).</td><td><code>WRITE</code>, <code>BREAK SET</code>, <code>CPU SET</code>, <code>RESUME</code>, <code>CPU</code></td></tr>
-        <tr><td><code>CALL &lt;addr|label&gt;</code></td><td>Runs a routine of the program until it returns.</td><td>same</td></tr>
-        <tr><td><code>PATCH &lt;addr|label&gt; &lt;code&gt;</code> · <code>UNPATCH [addr|label]</code></td><td>Assembles over the program in place (NOPs fill a cut instruction); puts the bytes back.</td><td><code>READ</code>, <code>WRITE</code></td></tr>
-        <tr><td><code>AT &lt;addr&gt;</code></td><td>Where snippets go (6 bytes of trampoline, then the code). C64 <code>$C000</code>, Apple II <code>$0300</code>, otherwise to be named.</td><td>nothing</td></tr>
-        <tr><td><code>HELP</code> / <code>?</code> · <code>QUIT</code> / <code>EXIT</code></td><td>The list; leave.</td><td>nothing</td></tr>
-      </tbody>
-    </table>
-    </div>
-    <p>An address is written <code>$1234</code>, <code>0x1234</code>, <code>d1234</code> (decimal) or <code>1234</code> (a bare value is hexadecimal). A prefix always wins: <code>$8000</code> is never read as decimal (<code>MonitorProtocol.TryParseAddress</code>).</p>
+    <p>The line prompt (<code>Program.RunRepl</code>) uses the same session and prints whatever <code>Execute</code> returns. <code>WinASM65.Tooling</code>'s debug adapter uses the same backend and source map, but drives the backend directly rather than through <code>MonitorSession</code>.</p>
+    <p><strong>The session.</strong> <code>MonitorSession</code> owns a backend, a <code>Disassembler</code> for the session's CPU, a <code>UnitLibrary</code>, a <code>ProjectBuilder</code> and, optionally, an <code>EmulatorLauncher</code>. <code>Execute</code> never throws for a bad command: a failure becomes an <code>ERR …</code> line, because a monitor that dies on a typo cannot be used to find out what the typo was. Address parsing is <code>MonitorProtocol.TryParseAddress</code>. <code>BREAK REMOVE</code> needs a backend that implements <code>IBreakpointRemoval</code>; <code>CONNECT</code> needs <code>IReconnectable</code>.</p>
+    <p><strong>Start-up, in order</strong> (<code>Program.Main</code>):</p>
+    <ol>
+      <li>Sets the console to UTF-8 (SharpConsoleUI draws box characters directly) and parses the options.</li>
+      <li>With <code>--emulator-path</code>, starts the emulator through <code>EmulatorLauncher</code> and its adapter; exit code 3 if it cannot. Without it, <code>EmulatorLauncher.FromProjectConfiguration</code> reads the optional <code>Emulator</code> section of <code>config.json</code> in the working directory (<code>Name</code>, <code>Path</code>, <code>Bridge</code>, <code>Arguments</code>, <code>Port</code>) for the shell's launch action, with the ROM that <code>Output.ObjectFile</code> names.</li>
+      <li><code>BridgeConnector.TryConnect(port)</code> retries every 250 ms for up to 15 s (<code>DefaultTimeoutMs = 15000</code>). If nothing answers, it writes the reason to stderr and the monitor continues on a <code>DummyBridgeBackend</code>.</li>
+      <li>Builds one <code>Cpu6502</code>, shared by the session and the listing source so they agree on mnemonics, lengths and cycles, then a <code>MonitorSession</code> rooted in the working directory.</li>
+      <li>Runs <code>ShellRunner.Run</code> (TUI) or <code>RunRepl</code>. On every way out, the emulator it started is killed and waited for.</li>
+    </ol>
+    <p><code>BridgeLauncher.Launch</code> is shared by the monitor and the debug adapter. How each emulator is started is its adapter's business (<code>EmulatorAdapters</code>). In the TUI, <code>R</code> opens the file dialog, restarts the emulator with the chosen <code>.lua</code> and reconnects.</p>
 
     <h2 id="backends">Backends</h2>
-    <p><code>IMemoryBackend</code> (in <code>Monitor.Core</code>) is the only contract between the monitor and an emulator: name and version, <code>IsRunning</code>, <code>IsConnected</code>, <code>RamRefreshMode</code>, <code>Read</code>/<code>Write</code>, <code>Pause</code>/<code>Resume</code>/<code>Step</code>/<code>Reset</code>, <code>AddBreakpoint</code>/<code>ClearBreakpoints</code>, <code>SaveState</code>/<code>LoadState</code>, and a <code>RamChanged</code> event. Anything a backend may or may not have is a separate, optional interface, tested with <code>as</code>:</p>
+    <p>A <em>backend</em> is the object the session talks to instead of the emulator. <code>IMemoryBackend</code> (in <code>Monitor.Core</code>) is the only contract between the monitor and an emulator: name and version, <code>IsRunning</code>, <code>IsConnected</code>, <code>RamRefreshMode</code>, <code>Read</code>/<code>Write</code>, <code>Pause</code>/<code>Resume</code>/<code>Step</code>/<code>Reset</code>, <code>AddBreakpoint</code>/<code>ClearBreakpoints</code>, <code>SaveState</code>/<code>LoadState</code>, and a <code>RamChanged</code> event. Anything a backend may or may not have is a separate, optional interface, tested with <code>as</code>. The table lists them and says which of the two backends implements each.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Interface</th><th>Meaning</th><th><code>BridgeMemoryBackend</code></th><th><code>DummyBridgeBackend</code></th></tr></thead>
@@ -190,64 +340,19 @@
 
     <h3>BridgeMemoryBackend</h3>
     <ul>
-      <li><strong>Handshake.</strong> The constructor sends <code>PING</code> and takes the first two words of the answer as name and version (<code>OK Mesen2 2.1.1</code>), then looks the pair up in <code>ExecutionCapabilities</code>. It then sends <code>STATUS</code>; a bridge that answers <code>ERR</code> (MesenCE) is recorded as one that does not report run state.</li>
+      <li><strong>Handshake.</strong> The constructor sends <code>PING</code> and takes the first two words of the answer as name and version (<code>OK Mesen2 2.1.1</code>), then looks the pair up in <code>ExecutionCapabilities</code>. It then sends <code>STATUS</code>. A bridge that answers <code>ERR</code> (MesenCE) is recorded as one that does not report run state.</li>
       <li><strong>Chunking.</strong> Reads and writes go out in 256-byte requests. MesenCE kills a script that stays too long in one pass, and the bridge loops byte by byte.</li>
       <li><strong>A RAM cache.</strong> A private 64 KiB copy, updated from <code>PUSH RAM</code> lines and from the monitor's own writes, so a pushed change can be shown without re-reading.</li>
-      <li><strong>A polling fallback.</strong> A background thread reads $0000–$07FF every 250 ms and raises <code>RamChanged</code> with the difference, but stays quiet within 500 ms of a push and while the machine is stopped. <code>RamRefreshMode</code> reports <code>RAM: Live</code> when pushes are arriving, <code>RAM: Polling</code> otherwise, and <code>RAM: Stopped</code> when polling is off. The debug adapter and the tests turn polling off.</li>
+      <li><strong>A polling fallback.</strong> A background thread reads $0000–$07FF every 250 ms and raises <code>RamChanged</code> with the difference. It stays quiet within 500 ms of a push and while the machine is stopped. <code>RamRefreshMode</code> reports <code>RAM: Live</code> when pushes are arriving, <code>RAM: Polling</code> otherwise, and <code>RAM: Stopped</code> when polling is off. The debug adapter and the tests turn polling off.</li>
       <li><strong>Errors keep the bridge's words.</strong> An <code>ERR</code> reply becomes a <code>MonitorException</code> whose message is the verb plus the bridge's reason, e.g. <code>PAUSE: PAUSE unavailable: MesenCE 2.2.1 does not expose emu.pause</code>.</li>
-      <li><strong>Reconnect.</strong> <code>Reconnect()</code> disposes the client, retries for up to 15 s, re-subscribes to pushes, and repeats the handshake.</li>
+      <li><strong>Reconnect.</strong> <code>Reconnect()</code> disposes the client, retries for up to 15 s, subscribes to pushes again, and repeats the handshake.</li>
     </ul>
 
     <h3>DummyBridgeBackend</h3>
-    <p>When no bridge answers, the monitor still starts, on <code>DummyBridgeBackend</code>: name <code>Dummy 0.0</code>, reads return zeros, writes and execution commands are ignored, <code>IsConnected</code> is false. It does not implement <code>IExecutionAdapter</code>, so its capability set is <code>None</code> and the status line says <code>caps: nothing measured</code>.</p>
-
-    <h2 id="startup">Starting the monitor</h2>
-    <pre><code>WinASM65.Monitor --emulator mesen2 --emulator-path C:\Emulators\Mesen2\Mesen.exe --rom rock_patrol.nes --source src/game.asm
-WinASM65.Monitor --port 45678          # attach to a bridge that is already listening
-WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Option</th><th>Meaning</th><th>Default</th></tr></thead>
-      <tbody>
-        <tr><td><code>--port &lt;n&gt;</code></td><td>Bridge port.</td><td><code>45678</code></td></tr>
-        <tr><td><code>--emulator-path &lt;exe&gt;</code>, <code>--mesen &lt;exe&gt;</code></td><td>Launch this emulator with its bridge. Requires <code>--rom</code> (exit code 2 without it). <code>--mesen</code> is the older name of the same option.</td><td>attach only</td></tr>
-        <tr><td><code>--rom &lt;file&gt;</code></td><td>ROM to load.</td><td>—</td></tr>
-        <tr><td><code>--emulator &lt;name&gt;</code></td><td>The emulator adapter: <code>mesen2</code> (full control), <code>mesence</code> (memory only), or any other name for a custom emulator (its bridge given with <code>--bridge</code>). See <a href="bridges.html">Emulator bridges</a>.</td><td><code>mesen2</code> for a <code>Mesen.exe</code>, else custom</td></tr>
-        <tr><td><code>--bridge &lt;file&gt;</code></td><td>The bridge script to load instead of the adapter's own.</td><td>the adapter's</td></tr>
-        <tr><td><code>--theme &lt;file&gt;</code></td><td>Palette file.</td><td><code>theme.json</code> beside the executable, else built-in</td></tr>
-        <tr><td><code>--source &lt;file&gt;</code></td><td>Source to open in the editor, relative to the working directory.</td><td>none</td></tr>
-        <tr><td><code>--tui</code> / <code>--repl</code></td><td>Force the terminal UI or the line prompt.</td><td>TUI unless stdin or stdout is redirected</td></tr>
-        <tr><td><code>--help</code>, <code>-h</code></td><td>Usage.</td><td>—</td></tr>
-      </tbody>
-    </table>
-    </div>
-    <p>What <code>Program.Main</code> does, in order:</p>
-    <ol>
-      <li>Sets the console to UTF-8 (SharpConsoleUI draws box characters directly) and parses the options.</li>
-      <li>With <code>--emulator-path</code>, starts the emulator through <code>EmulatorLauncher</code> and its adapter; exit code 3 if it cannot. Without it, <code>EmulatorLauncher.FromProjectConfiguration</code> reads the optional <code>Emulator</code> section of <code>config.json</code> in the working directory (<code>Name</code>, <code>Path</code>, <code>Bridge</code>, <code>Arguments</code>, <code>Port</code>) for the shell's launch action, with the ROM <code>Output.ObjectFile</code> names.</li>
-      <li><code>BridgeConnector.TryConnect(port)</code> retries the connection every 250 ms for up to <strong>15 s</strong> (<code>DefaultTimeoutMs = 15000</code>). If nothing answers, it writes the reason to stderr, "… Starting without a bridge.", and the monitor continues on a <code>DummyBridgeBackend</code>.</li>
-      <li>Builds one <code>Cpu6502</code>, shared by the session and the listing source so they agree on mnemonics, lengths and cycles, then a <code>MonitorSession</code> rooted in the working directory.</li>
-      <li>Runs <code>ShellRunner.Run</code> (TUI) or <code>RunRepl</code>. On every way out, the emulator it started is killed and waited for, so it never outlives the monitor.</li>
-    </ol>
-
-    <h3>Mesen2 or MesenCE</h3>
-    <p><code>BridgeLauncher.Launch</code> is shared by the monitor and the debug adapter; how each emulator is started is its adapter's business (<code>EmulatorAdapters</code>, see <a href="bridges.html">Emulator bridges</a>, which also covers custom emulators). The two built-in ones need different invocations:</p>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th></th><th>Mesen2 (<code>mesen2</code>)</th><th>MesenCE (<code>mesence</code>)</th></tr></thead>
-      <tbody>
-        <tr><td>Script</td><td><code>Bridge/bridge_mesen2.lua</code></td><td><code>Bridge/bridge.lua</code></td></tr>
-        <tr><td>Command line</td><td><code>Mesen.exe &lt;rom&gt; &lt;script&gt;</code>: the normal window, which loads the ROM and then starts the script</td><td><code>Mesen.exe --testrunner &lt;rom&gt; &lt;script&gt;</code>: headless</td></tr>
-        <tr><td>Port</td><td>From the <code>MACHINE_PORT</code> environment variable (the launcher always sets it), default 45678</td><td>Fixed at 45678 in the script</td></tr>
-        <tr><td>Host settings</td><td><code>settings.json</code> beside <code>Mesen.exe</code> must contain <code>Debug.ScriptWindow.AllowIoOsAccess: true</code>, <code>AllowNetworkAccess: true</code> and <code>ScriptTimeout</code> of at least 3600: the bridge serves a stopped machine from inside a callback, and Mesen2 ends a script that stays longer than <code>ScriptTimeout</code> seconds in one callback. The launcher creates the file, or sets these three entries in the existing one and keeps everything else, and reports each change. A file that is not valid JSON is left alone and reported.</td><td>—</td></tr>
-        <tr><td>Script loop</td><td>Event callbacks (non-blocking; <a href="#mesen2">below</a>)</td><td>A blocking <code>receive</code> loop that serves one client and calls <code>emu.stop(0)</code> when it disconnects</td></tr>
-      </tbody>
-    </table>
-    </div>
-    <p>A bridge given by an absolute path is used as it is; otherwise the script is looked up beside the executable (<code>Bridge/</code>), then in <code>WinASM65.Monitor.Core/Bridge/</code> up the source tree. In the TUI, <code>R</code> (or "Reconnect to bridge" in the tree's menu) opens a Windows file dialog to pick another <code>.lua</code>, restarts the emulator with it and reconnects.</p>
+    <p>When no bridge answers, the monitor still starts, on <code>DummyBridgeBackend</code>: name <code>Dummy 0.0</code>, reads return zeros, writes and execution commands are ignored, <code>IsConnected</code> is false. It does not implement <code>IExecutionAdapter</code>, so its capability set is <code>None</code> and the status line says <code>caps: nothing measured</code>. Its <code>Reconnect</code> does nothing, which is why <code>CONNECT</code> cannot leave it.</p>
 
     <h2 id="bridge">The bridge and its protocol</h2>
-    <p>The bridge is a Lua script running inside the emulator. It opens a TCP server on <code>127.0.0.1</code>, accepts a single client, and turns each text line into calls on the emulator's <code>emu.*</code> API. All the logic stays on the .NET side, so the protocol can be typed by hand over telnet. The constants live in <code>Protocol/MonitorProtocol.cs</code>.</p>
+    <p>The bridge is a Lua script running inside the emulator. It opens a TCP server on <code>127.0.0.1</code>, accepts a single client, and turns each text line into calls on the emulator's <code>emu.*</code> API. All the logic stays on the .NET side, so the protocol can be typed by hand over telnet. The constants live in <code>Protocol/MonitorProtocol.cs</code>. The contract itself, with <code>HELLO</code>, is on the <a href="bridges.html#protocol">Emulator bridges</a> page.</p>
 
     <h3>Lines</h3>
     <ul>
@@ -255,6 +360,7 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
       <li>The bridge may also send <strong>unsolicited lines</strong> that start with <code>PUSH</code>. They are never the reply to a request.</li>
       <li>Requests are answered in order and carry no id, so the client allows only one request in flight (<code>ProtocolClient.Send</code> holds a lock).</li>
     </ul>
+    <p>This table compares, request by request, what the Mesen2 and the MesenCE bridges answer.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Request</th><th>Reply</th><th>Mesen2 bridge</th><th>MesenCE bridge</th></tr></thead>
@@ -271,22 +377,23 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
       </tbody>
     </table>
     </div>
+    <p>And the lines the bridge pushes on its own, with how the backend handles each:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Push line</th><th>Sent when</th><th>Handled by <code>BridgeMemoryBackend</code></th></tr></thead>
       <tbody>
         <tr><td><code>PUSH RAM $0010:3C $0011:80 …</code></td><td>Once per frame while running, with every CPU write since the last one (latest value per address, at most 4096 entries; the rest goes next frame). Also just before a <code>STOPPED</code>.</td><td>Updates the cache, raises <code>RamChanged</code>. A malformed line is dropped whole.</td></tr>
-        <tr><td><code>PUSH STOPPED reason=breakpoint pc=$C123 prg=$04123</code></td><td>The machine stopped. <code>reason</code> is <code>breakpoint</code>, <code>step</code>, <code>pause</code> or <code>unknown</code>; <code>prg</code> is the PRG-ROM offset of the PC (it tells two banks at the same address apart), or <code>-</code>.</td><td><code>MarkStopped</code> → <code>Stopped(StopInfo)</code></td></tr>
+        <tr><td><code>PUSH STOPPED reason=breakpoint pc=$C123 prg=$04123</code></td><td>The machine stopped. <code>reason</code> is <code>breakpoint</code>, <code>step</code>, <code>pause</code> or <code>unknown</code>. <code>prg</code> is the PRG-ROM offset of the PC (it tells two banks at the same address apart), or <code>-</code>.</td><td><code>MarkStopped</code> → <code>Stopped(StopInfo)</code></td></tr>
         <tr><td><code>PUSH RESUMED</code></td><td>The machine runs again after a stop (not after a step, which is followed by its own <code>STOPPED</code>).</td><td><code>MarkRunning</code> → <code>Resumed</code></td></tr>
       </tbody>
     </table>
     </div>
 
     <h3>Two threads on the .NET side</h3>
-    <p><code>ProtocolClient</code> owns the socket. A background thread (<code>monitor-receiver</code>) reads every line: lines starting with <code>PUSH</code> go to the <code>PushReceived</code> event, everything else into a reply queue. <code>Send</code> writes the request and waits on the queue. Without this split, a push arriving between a request and its reply would be taken for the reply. Connecting times out after 5 s; a read blocks for at most 30 s.</p>
+    <p><code>ProtocolClient</code> owns the socket. A background thread (<code>monitor-receiver</code>) reads every line. Lines starting with <code>PUSH</code> go to the <code>PushReceived</code> event, everything else into a reply queue. <code>Send</code> writes the request and waits on the queue. Without this split, a push arriving between a request and its reply would be taken for the reply. Connecting times out after 5 s; a read blocks for at most 30 s.</p>
 
     <h3>Bounds</h3>
-    <p>The bridge is a synchronous script inside the emulator, so an unbounded request would freeze the emulator. The bounds are part of the contract and are tested.</p>
+    <p>The bridge is a synchronous script inside the emulator, so an unbounded request would freeze the emulator. The bounds are part of the contract and are tested. The table lists each constant and its value.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Constant</th><th>Value</th></tr></thead>
@@ -301,7 +408,7 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
     </div>
 
     <h2 id="mesen2">Breakpoints and stepping on Mesen2</h2>
-    <p>Mesen2's <code>emu.breakExecution</code>, <code>emu.resume</code> and <code>emu.step</code> only work inside an event callback, never from the script body. <code>bridge_mesen2.lua</code> is therefore built entirely from callbacks registered in <code>start()</code>:</p>
+    <p>Mesen2's <code>emu.breakExecution</code>, <code>emu.resume</code> and <code>emu.step</code> only work inside an event callback, never from the script body. So <code>bridge_mesen2.lua</code> is built entirely from callbacks registered in <code>start()</code>. The table lists them and the role of each.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Callback</th><th>Role</th></tr></thead>
@@ -309,7 +416,7 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
         <tr><td><code>on_tick</code> on <code>eventType.inputPolled</code></td><td>Once per frame while the machine runs: accept the client, send <code>PUSH RAM</code>, read a command. If there is one, <code>emu.breakExecution()</code>, answer it and up to 63 more queued ones, then resume (or pause, step or reset if asked).</td></tr>
         <tr><td><code>serve_stopped</code> on <code>eventType.codeBreak</code></td><td>Fires after a breakpoint or a step. Pushes <code>STOPPED</code>, then serves commands in a blocking loop (<code>serve_blocked</code>, 0.5 s receive timeout) until <code>RESUME</code>, <code>STEP</code> or <code>RESET</code>. No frame callback fires while the machine is stopped, so this is the only place a stopped machine can be served.</td></tr>
         <tr><td><code>on_reset</code> on <code>eventType.reset</code></td><td>Marks the reset as done. Breakpoints are ignored from the moment a reset is requested until this fires, so the old program cannot hit one on its way out.</td></tr>
-        <tr><td>Memory callback, <code>callbackType.write</code> over $0000–$FFFF</td><td>Records every CPU write into the dirty set that becomes <code>PUSH RAM</code>.</td></tr>
+        <tr><td>Memory callback, <code>callbackType.write</code> over $0000–$FFFF</td><td>Records every CPU write into the set of changed bytes that becomes <code>PUSH RAM</code>.</td></tr>
         <tr><td>Memory callback per breakpoint</td><td><code>exec</code>: records the stop and halts. <code>read</code>/<code>write</code>: only log the access; they do not stop the machine.</td></tr>
       </tbody>
     </table>
@@ -320,7 +427,7 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
       <li><strong>A breakpoint at the current PC</strong> does not fire until the CPU comes back to it: Mesen2 treats the instruction as already reached.</li>
       <li><strong>The client leaves.</strong> If the monitor disconnects while the machine is stopped, the bridge calls <code>emu.stop(0)</code>.</li>
     </ul>
-    <p>A breakpoint hit, from the debugger's request to the resume. The front end here is the VS Code debug adapter (<code>DebugSession</code>), which is what subscribes to <code>Stopped</code>; the TUI does not.</p>
+    <p>The diagram follows a breakpoint hit, from the debugger's request to the resume. The front end here is the VS Code debug adapter (<code>DebugSession</code>), which is what subscribes to <code>Stopped</code>; the TUI does not.</p>
     <div class="figure">
       <svg viewBox="0 0 960 730" role="img" aria-label="Sequence of a breakpoint hit: the front end asks the backend to set a breakpoint, the backend sends BREAK SET, the bridge registers an exec callback; when the program reaches the address the bridge stops the CPU, pushes STOPPED, serves CPU and READ requests while stopped, and resumes on RESUME">
         <defs>
@@ -396,10 +503,10 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
         <text x="634" y="494" class="muted" font-size="11">loop</text>
       </svg>
     </div>
-    <p>Setting the breakpoint happens while the machine runs: <code>on_tick</code> breaks execution, answers <code>BREAK SET</code>, and resumes within the same frame. The adapter then maps <code>pc</code> and <code>prg</code> back to a source line with the <a href="#listings">source map</a>; if another bank at the same CPU address is executing, it resumes without reporting the stop.</p>
+    <p>Setting the breakpoint happens while the machine runs: <code>on_tick</code> breaks execution, answers <code>BREAK SET</code>, and resumes within the same frame. The adapter then maps <code>pc</code> and <code>prg</code> back to a source line with the <a href="#listings">source map</a>. If another bank at the same CPU address is executing, it resumes without reporting the stop.</p>
 
     <h2 id="capabilities">Capabilities</h2>
-    <p>What a host can do is <strong>declared, never probed</strong>. <code>ExecutionCapability</code> (Abstractions) is a flag set: <code>MemoryRead</code>, <code>MemoryWrite</code>, <code>CpuState</code>, <code>Pause</code>, <code>Resume</code>, <code>Reset</code>, <code>StepInstruction</code>, <code>BreakpointExecution</code>, <code>WatchpointRead</code>, <code>WatchpointWrite</code>, <code>StateSaveLoad</code>, <code>CpuWrite</code> (from the HELLO word <code>setcpu</code>, outside <code>FullControl</code>), with the composites <code>Memory</code> and <code>FullControl</code>. <code>ExecutionCapabilities.For(name, version)</code> answers from a table of builds that were measured; any other name or version gets <code>None</code>.</p>
+    <p>What a host can do is <strong>declared, never probed</strong>. <code>ExecutionCapability</code> (Abstractions) is a flag set: <code>MemoryRead</code>, <code>MemoryWrite</code>, <code>CpuState</code>, <code>Pause</code>, <code>Resume</code>, <code>Reset</code>, <code>StepInstruction</code>, <code>BreakpointExecution</code>, <code>WatchpointRead</code>, <code>WatchpointWrite</code>, <code>StateSaveLoad</code>, <code>CpuWrite</code> (from the HELLO word <code>setcpu</code>, outside <code>FullControl</code>), with the composites <code>Memory</code> and <code>FullControl</code>. For a version 1 bridge, <code>ExecutionCapabilities.For(name, version)</code> answers from a table of builds that were measured; any other name or version gets <code>None</code>. The table lists those builds.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Host (exact build)</th><th>Capabilities</th><th>Status line</th><th>Source of the measurement</th></tr></thead>
@@ -412,10 +519,10 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
     </table>
     </div>
     <p>MesenCE's bridge refuses <code>PAUSE</code>, <code>RESUME</code>, <code>STEP</code>, <code>BREAK</code> and <code>RESET</code> by name, with what was measured on 2.2.1: <code>emu.pause</code> does not exist; <code>emu.resume</code> and <code>emu.step</code> refuse calls outside a callback; <code>emu.addMemoryCallback</code> refuses every function; <code>emu.reset</code> is reserved for manual validation. The shell uses the same flags: F7, F8, F9 and F10 each name the capability they need (<code>ShellKey.Requires</code>), the help screen marks keys the machine cannot honour, and pressing one shows a refusal from <code>ShellCapabilities</code> instead of sending a command.</p>
-    <p>The other probe scripts in <code>Bridge/</code> are not bridges: <code>probe_mame.lua</code> reports what MAME's Lua can do as <code>MPROBE key=value</code> lines for <code>MameCapabilityTests</code>, and <code>spike_m0.lua</code> is the original MesenCE 2.2.1 capability spike.</p>
+    <p>The other scripts in <code>Bridge/</code> are not bridges: <code>probe_mame.lua</code> reports what MAME's Lua can do as <code>MPROBE key=value</code> lines for <code>MameCapabilityTests</code>, and <code>spike_m0.lua</code> is the original MesenCE 2.2.1 capability spike.</p>
 
     <h2 id="listings">Listings and the source map</h2>
-    <p>The editor's gutter (address, bytes, cycles) comes from the assembler's own listing, through a narrow seam, <code>IListingSource</code> (<code>Monitor.Core/Shell/ListingSource.cs</code>). The panes know only its types: <code>ListingRow</code>, <code>EditorRow</code>, and <code>ListingToken</code>, a run of text tagged with a <code>ThemeRole</code> name rather than a colour.</p>
+    <p>The editor's gutter (address, bytes, cycles) comes from the assembler's own listing, through a narrow seam, <code>IListingSource</code> (<code>Monitor.Core/Shell/ListingSource.cs</code>). The panes know only its types: <code>ListingRow</code>, <code>EditorRow</code>, and <code>ListingToken</code>, a run of text tagged with a <code>ThemeRole</code> name rather than a colour. The table lists the classes behind it.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Type</th><th>Role</th></tr></thead>
@@ -429,91 +536,31 @@ WinASM65.Monitor --repl &lt; commands.txt # line mode</code></pre>
     </div>
     <p>The source map (<code>Monitor.Core/Debugging/</code>) goes the other way, from addresses to lines. <code>SourceMapBuilder.Build</code> takes a project build run with <code>CaptureListing</code> and produces <code>MappedLine</code>s: CPU address, length, PRG offset, file and line. The PRG offset is computed the way the bytes travelled: offset in the unit's object file, plus where that file sits in the image, minus the iNES header. <code>SourceMap</code> answers <code>AtLine</code>, <code>AtAddress</code>, <code>Resolve(pc, prgOffset)</code> (with an <code>ambiguous</code> flag when banks share an address), <code>NearestLabel</code> and <code>TryNearestEmittingLine</code>. In the current code it is used by the debug adapter (<code>WinASM65.Tooling/Dap/DebugSession.cs</code>), not by the TUI.</p>
 
-    <h2 id="units">Units and project builds</h2>
-    <p>A monitor's distinctive job: assemble a routine once and place it anywhere without assembling it again.</p>
+    <h3>Units, in code</h3>
     <ul>
-      <li><strong><code>RelocatableUnit</code></strong> keeps the relocatable modules an assembly produced. <code>FromSource</code> assembles a file and refuses one with no <code>.export</code> and no <code>.import</code>, since it produces no module. <code>PlaceAt(address)</code> runs the WinASM65 linker with <code>AddressShift = address − NaturalOrigin</code> and checks that the image landed where it was asked to. A unit with several blocks moves as a whole: blocks at $8000/$9000 placed at $3000 land at $3000/$4000.</li>
-      <li><strong><code>UnitLibrary</code></strong> holds the units by name and implements <code>ASSEMBLE</code>, <code>LOAD</code> and <code>UNITS</code>. <code>LOAD</code> refuses units over 16 KiB, writes the block, <strong>reads it back and compares byte by byte</strong>, and answers <code>OK $3000 24 byte(s), 3 site(s)</code> or names the first mismatch. The read-back is the only proof the code is really at the address named.</li>
-      <li><strong><code>ProjectBuilder</code></strong> implements <code>BUILD</code>: it opens a <code>ProjectSession</code> on the configuration (resolved against the session directory), builds, and turns every failure, including missing files and bad JSON, into <code>ERR</code> lines. It keeps the last session and result so the shell can list project files and find the built image.</li>
+      <li><strong><code>RelocatableUnit</code></strong> keeps the relocatable modules an assembly produced. <code>FromSource</code> assembles a file and refuses one with no <code>.export</code> and no <code>.import</code>. <code>PlaceAt(address)</code> runs the WinASM65 linker with <code>AddressShift = address − NaturalOrigin</code> and checks that the image landed where it was asked to.</li>
+      <li><strong><code>UnitLibrary</code></strong> holds the units by name and implements <code>ASSEMBLE</code>, <code>LOAD</code> and <code>UNITS</code>, including the 16 KiB limit and the read-back.</li>
+      <li><strong><code>ProjectBuilder</code></strong> implements <code>BUILD</code>: it opens a <code>ProjectSession</code> on the configuration (resolved against the session directory), builds, and turns every failure into <code>ERR</code> lines. It keeps the last session and result.</li>
     </ul>
-    <p>See <a href="modules.html">Modules, linker, viewer</a> for the module format and <a href="segments.html">Projects and segments</a> for <code>config.json</code>.</p>
 
-    <h2 id="shell">The terminal shell</h2>
-    <p><code>WinASM65.Monitor/Shell/</code> is the only code that knows SharpConsoleUI. <code>ShellRunner.Run</code> creates a <code>ConsoleWindowSystem</code> on a <code>NetConsoleDriver</code> (tests pass a headless driver and a bounded number of iterations), builds the <code>ShellWindow</code>, and on exit stops the emulator it started.</p>
+    <h3>The shell, in code</h3>
+    <p><code>WinASM65.Monitor/Shell/</code> is the only code that knows SharpConsoleUI. <code>ShellRunner.Run</code> creates a <code>ConsoleWindowSystem</code> on a <code>NetConsoleDriver</code> (tests pass a headless driver and a bounded number of iterations), builds the <code>ShellWindow</code>, and on exit stops the emulator it started. The table maps each area of the screen to its files.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Area</th><th>Files</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td>Window</td><td><code>ShellWindow</code></td><td>Six SharpConsoleUI windows (status, tree, editor, RAM, ROM, refusal), the key table, the context menus, every action as a command line.</td></tr>
+        <tr><td>Window</td><td><code>ShellWindow</code></td><td>Six SharpConsoleUI windows (status, tree, editor, RAM, ROM, refusal), the key table (<code>ShellWindow.Keys</code>), the context menus, every action as a command line.</td></tr>
         <tr><td>Status line</td><td><code>ShellStatus</code>, <code>ShellPanes</code> (<code>StatusLine</code>)</td><td>Segments with priorities; whole segments are dropped when the line is too narrow, lowest priority first.</td></tr>
-        <tr><td>Layout</td><td><code>ShellLayout</code></td><td>A pure function of the terminal size, with no UI types, so it can be tested at exact widths.</td></tr>
-        <tr><td>Files</td><td><code>FileTreePane</code>, <code>FileTreeModel</code></td><td>Sections <em>sources</em>, <em>project files</em>, <em>ROM images</em>, <em>units</em>; activating a source opens it; right-click opens a menu.</td></tr>
-        <tr><td>Editor</td><td><code>SourceEditorTabs</code>, <code>SourceEditorPane</code>, <code>SourceDocument</code>, <code>ListingFormatter</code>, <code>AssemblerSyntaxHighlighter</code>, <code>JsonSyntaxHighlighter</code></td><td>One tab per file; an editable source with a read-only gutter of address, bytes and cycles. Saving keeps the file's encoding and line endings.</td></tr>
-        <tr><td>Memory</td><td><code>RamPane</code>, <code>RamDump</code>, <code>RamEditing</code>, <code>RomPane</code></td><td>RAM $0000–$3FFF with the zero page and stack marked, refreshed from <code>RamChanged</code>; ROM $8000–$FFFF. <code>RamEditing</code> holds write-and-verify logic for in-place edits of $0000–$3FFF; only the tests call it so far.</td></tr>
+        <tr><td>Layout</td><td><code>ShellLayout</code></td><td>A pure function of the terminal size, with no UI types, so it can be tested at exact widths. Its result is a <code>ShellLayoutMode</code>.</td></tr>
+        <tr><td>Files</td><td><code>FileTreePane</code>, <code>FileTreeModel</code></td><td>The four sections, opening a source, the right-click menu.</td></tr>
+        <tr><td>Editor</td><td><code>SourceEditorTabs</code>, <code>SourceEditorPane</code>, <code>SourceDocument</code>, <code>ListingFormatter</code>, <code>AssemblerSyntaxHighlighter</code>, <code>JsonSyntaxHighlighter</code></td><td>Tabs, the editable source, the read-only gutter, saving with the original encoding and line endings.</td></tr>
+        <tr><td>Memory</td><td><code>RamPane</code>, <code>RamDump</code>, <code>RamEditing</code>, <code>RomPane</code></td><td>RAM refreshed from <code>RamChanged</code>; ROM. <code>RamEditing</code> holds write-and-verify logic for in-place edits of $0000–$3FFF; only the tests call it so far.</td></tr>
         <tr><td>Commands</td><td><code>EditorCommands</code>, <code>StateCommands</code></td><td>Build the exact lines the keys send, e.g. <code>BREAK SET exec $C06E</code>, so tests can assert them.</td></tr>
         <tr><td>Capabilities</td><td><code>ShellKey</code>, <code>ShellCapabilities</code>, <code>Shortcut</code></td><td>Which key needs which capability, and the refusal wording.</td></tr>
         <tr><td>Theme</td><td><code>ShellTheme</code>, <code>ShellColorScheme</code>, <code>theme.json</code>, <code>ThemeRole</code> (Core)</td><td>A colour per role plus a 16-colour fallback. A broken file never replaces a working palette, and an unknown role is reported.</td></tr>
       </tbody>
     </table>
     </div>
-
-    <h3>Layout</h3>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Terminal width</th><th><code>ShellLayoutMode</code></th><th>Panes</th></tr></thead>
-      <tbody>
-        <tr><td>≥ 120</td><td><code>Full</code></td><td>file tree (24) + editor + right pane (40)</td></tr>
-        <tr><td>100–119</td><td><code>CollapsedTree</code></td><td>tree drawer (3) + editor + right pane (34)</td></tr>
-        <tr><td>80–99</td><td><code>Overlay</code></td><td>the side panes become toggled overlays</td></tr>
-        <tr><td>60–79</td><td><code>FullWidth</code></td><td>editor and listing only</td></tr>
-        <tr><td>&lt; 60, or fewer than 6 rows</td><td><code>Refuse</code></td><td>a message instead of a broken layout</td></tr>
-      </tbody>
-    </table>
-    </div>
-
-    <h3>Keys</h3>
-    <p>The key table is <code>ShellWindow.Keys</code>; F1 prints it, marking the keys the attached machine cannot honour. Every key issues a command into the session:</p>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Key</th><th>Action</th><th>Command sent</th><th>Needs</th></tr></thead>
-      <tbody>
-        <tr><td>F1</td><td>Help (the key list)</td><td>—</td><td>—</td></tr>
-        <tr><td>F2</td><td>Show / hide the file tree</td><td>—</td><td>—</td></tr>
-        <tr><td>F3</td><td>Focus the editor</td><td>—</td><td>—</td></tr>
-        <tr><td>F4</td><td>Show / hide the RAM pane</td><td>—</td><td>—</td></tr>
-        <tr><td>F5</td><td>Save all, then build the governing project, restart or reload the emulator on the new ROM and reset it. A file no <code>config.json</code> governs is assembled on its own.</td><td><code>BUILD …</code> / <code>ASSEMBLE …</code>, <code>RESET</code></td><td>—</td></tr>
-        <tr><td>F6</td><td>Save all open sources</td><td>—</td><td>—</td></tr>
-        <tr><td>F7</td><td>Save the machine state into a slot (default <code>0</code>)</td><td><code>STATE SAVE</code></td><td><code>StateSaveLoad</code></td></tr>
-        <tr><td>F8</td><td>Toggle an exec breakpoint on the editor line's address</td><td><code>BREAK SET|REMOVE exec $addr</code></td><td><code>BreakpointExecution</code></td></tr>
-        <tr><td>F9</td><td>Run</td><td><code>RESUME</code></td><td><code>Resume</code></td></tr>
-        <tr><td>F10</td><td>Step one instruction</td><td><code>STEP</code></td><td><code>StepInstruction</code></td></tr>
-        <tr><td>R</td><td>Pick a bridge script, restart the emulator with it, reconnect</td><td><code>CONNECT</code></td><td>a launcher</td></tr>
-        <tr><td>Ctrl+S</td><td>Save the active source</td><td>—</td><td>—</td></tr>
-        <tr><td>Ctrl+Q</td><td>Quit</td><td>—</td><td>—</td></tr>
-        <tr><td>F12 <span class="tag">not bound</span></td><td>Video pane (planned)</td><td>—</td><td>—</td></tr>
-        <tr><td>Ctrl+A <span class="tag">not bound</span></td><td>Assistant (planned)</td><td>—</td><td>—</td></tr>
-      </tbody>
-    </table>
-    </div>
-    <div class="callout">
-      <p><strong>Note for maintainers.</strong> <code>BindKeys()</code> builds a list of <code>Shortcut</code> objects (key name + action), and the tests check that list (<code>HasShortcut("F5")</code>). In the current source nothing routes a SharpConsoleUI key event to that list, and <code>case "F12"</code> (<code>ToggleRomPane</code>) can never run because F12 is marked unbound. Check the key dispatch before relying on the table above.</p>
-    </div>
-    <p>The same actions are available from the context menus: on a source, <em>Assemble source</em>, <em>Build project</em>, <em>Build + Transfer</em>; on a ROM, <em>Transfer this ROM</em>; on the tree, <em>New source file</em>, <em>Refresh file tree</em>, <em>Launch emulator</em>, <em>Reconnect to bridge</em>.</p>
-
-    <h2 id="limits">Known limits</h2>
-    <ul>
-      <li>Read and write watchpoints on Mesen2 only log the access; they do not stop the machine.</li>
-      <li>The MesenCE bridge listens on the fixed port 45678, whatever <code>--port</code> says.</li>
-      <li>A monitor that started on <code>DummyBridgeBackend</code> stays on it: <code>CONNECT</code> calls the dummy's <code>Reconnect</code>, which does nothing.</li>
-      <li>The header comment of <code>bridge_mesen2.lua</code> still describes a headless <code>--testRunner</code> launch; <code>BridgeLauncher</code> now opens the normal Mesen2 window (<a href="img/mesen2.png">screenshot</a>).</li>
-      <li>The plugin contract is defined and tested (<code>PluginContractLoadingTests</code>), but the monitor does not load plugins yet.</li>
-    </ul>
-
-    <figure class="shot">
-      <a href="img/mesen2.png"><img src="img/mesen2.png" alt="The Mesen2 window, titled Mesen - rock_patrol, showing the title screen of Rock Patrol"></a>
-      <figcaption>Mesen2 2.1.1 as <code>BridgeLauncher</code> starts it: its normal window, with the ROM loaded and <code>bridge_mesen2.lua</code> running.</figcaption>
-    </figure>
-
 
     <footer>
     </footer>

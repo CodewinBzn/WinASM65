@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Assembler</p>
     <header class="page">
       <h1>Modules, linker, viewer</h1>
-      <p class="lede">Besides assembling straight to a burnable image, WinASM65 can produce relocatable <code>.w65</code> modules: code that publishes names rather than addresses. Modules are packed into <code>.w65a</code> archives, joined by a linker that resolves names and patches every site that depends on one, and inspected with an offline HTML viewer.</p>
+      <p class="lede">Normally WinASM65 turns your source straight into a finished file, with every address already fixed. Modules are another way of working: you write a routine once, assemble it into a <code>.w65</code> module, and reuse it in several programs. A module says “I provide <code>print</code>” or “I need <code>print</code>”, by name, instead of fixing addresses. This page explains how to make modules, pack them into <code>.w65a</code> archives, join them with the linker, and look inside them with the viewer.</p>
     </header>
 
     <aside class="sources">
@@ -35,7 +35,16 @@
     </aside>
 
     <h2 id="why">Why modules</h2>
-    <p>The module system follows the model of Windows DLLs, deliberately not cc65's O65 format: the goal is to share routines between projects, not to be compatible with ca65 and ld65. A DLL exposes <strong>names, not addresses</strong>, and the linker resolves symbol names between modules. A module therefore tells apart a symbol it <em>defines</em> (and may export) from a symbol it <em>references</em> (which must be resolved elsewhere).</p>
+    <p>Imagine a toolbox of routines you use in every game: print a string, read the joystick, clear the screen. With modules you assemble that toolbox once, and each program simply says which tools it needs, by name. A tool called the <strong>linker</strong> then puts the pieces together and fills in the real addresses.</p>
+    <p>A few words used on this page:</p>
+    <ul>
+      <li>An <strong>export</strong> is a name a module offers to others (“I provide <code>print</code>”).</li>
+      <li>An <strong>import</strong> is a name a module needs from another module (“I need <code>print</code>”).</li>
+      <li>A <strong>segment</strong> is a block of bytes inside a module, with the address it was written for.</li>
+      <li>A <strong>relocation</strong> is a note that says “at this spot in the code there is an address of <code>print</code>; write the real value here once you know it”.</li>
+      <li><strong>Linking</strong> means placing all segments in memory, finding every name, and writing the real values at every relocation.</li>
+    </ul>
+    <p>The design follows Windows DLLs on purpose, not the O65 format of the cc65 tools: the goal is to share routines between projects, not to be compatible with ca65 and ld65. If you know Windows, this table maps the ideas:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Windows DLL concept</th><th>WinASM65 equivalent</th></tr></thead>
@@ -49,7 +58,7 @@
       </tbody>
     </table>
     </div>
-    <p>The module path sits <strong>beside</strong> the direct mode, never in its place. Direct mode still writes a blob placed at its real address, burnable without a linker. Module mode writes a <code>.w65</code> that is not burnable: it holds unplaced segments and unresolved relocations. <code>WinASM65 link</code> turns modules into a burnable image again.</p>
+    <p>Modules are an <strong>extra</strong> path; the normal one stays. In the normal (direct) mode you still get a file placed at its real address, ready to run or burn, with no linker. In module mode you get a <code>.w65</code> file that cannot run by itself: its segments are not placed yet and its addresses are not filled in. <code>WinASM65 link</code> turns modules back into a file you can run.</p>
 
     <div class="figure">
       <svg viewBox="0 0 900 330" role="img" aria-label="Module flow: lib.asm and app.asm are assembled with -format w65 into lib.w65 and app.w65; WinASM65 archive packs them into demo.w65a; WinASM65 link, view and geos consume modules or archives and produce a flat image, an HTML report or a GEOS disk">
@@ -106,23 +115,23 @@
         <text x="550" y="312" text-anchor="middle" class="muted" font-size="12">modules can also be given directly, without an archive</text>
       </svg>
     </div>
-    <p class="caption">The three consumers accept <code>.w65</code> modules and <code>.w65a</code> archives alike; <code>link</code> and <code>geos</code> expand an archive into its members (and the archives it references) before the linker runs.</p>
+    <p class="caption">The whole journey. The three tools on the right (<code>link</code>, <code>view</code>, <code>geos</code>) accept <code>.w65</code> modules and <code>.w65a</code> archives alike. <code>link</code> and <code>geos</code> first unpack an archive into its modules (and the archives it refers to), then link.</p>
 
     <h2 id="directives">.export and .import</h2>
-    <p>Two directives turn an ordinary unit into a module. Both are handled in <code>ModuleDirectives.cs</code>; their arguments are split on commas and white space.</p>
+    <p>Two directives turn an ordinary source into a module. Their arguments are separated by commas or spaces.</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Directive</th><th>Effect</th></tr></thead>
+      <thead><tr><th>Directive</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td><code>.export a, b, …</code></td><td>Publishes one or more names. Each name must already be defined <strong>at that line</strong>: the directive looks the symbol up when it runs, so an <code>.export</code> placed before the definition fails with “Exported symbol 'x' is not defined in this unit.” Put the exports after the code, as <code>lib.asm</code> does below.</td></tr>
-        <tr><td><code>.import name</code><br><code>.import name, module</code></td><td>Declares a name another module provides. <strong>One symbol per line</strong>: the first word is the symbol, a second word is the module expected to export it. <code>.import print, newline</code> therefore imports <code>print</code> from a module called <code>newline</code>; it does not import two names.</td></tr>
+        <tr><td><code>.export a, b, …</code></td><td>Offers one or more names to other modules. Each name must already be defined <strong>at that line</strong>: the directive looks the name up when it is reached. So an <code>.export</code> placed before the label fails with “Exported symbol 'x' is not defined in this unit.” Put your exports after the code, as <code>lib.asm</code> does below.</td></tr>
+        <tr><td><code>.import name</code><br><code>.import name, module</code></td><td>Says this module needs a name that another module provides. <strong>One name per line.</strong> The first word is the name; an optional second word is the module you expect to provide it. Careful: <code>.import print, newline</code> imports <code>print</code> from a module called <code>newline</code>. It does <em>not</em> import two names.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>A declared import is what lets a module assemble on its own: when the unit ends, a name that is still undefined is an error (“Undefined symbol: x. Define it, or declare it with .import when another module provides it.”) unless an <code>.import</code> declared it. The expected module name is advisory: the linker resolves by symbol name alone, and the viewer shows the name in its “expected from” column.</p>
+    <p>Why <code>.import</code> matters: normally, a name that is still unknown at the end of the file is an error (“Undefined symbol: x. Define it, or declare it with .import when another module provides it.”). With an <code>.import</code>, the module can be assembled on its own, and the linker will find the name later. The expected module name is only a hint: the linker finds names by name alone, and the viewer shows the hint in its “expected from” column.</p>
 
     <h2 id="building">Building a module</h2>
-    <p>Choosing the output format <code>w65</code> writes a module instead of an executable. The two sample sources used for the screenshots:</p>
+    <p>Here are two small sources for the Commodore 64, used for every example and screenshot on this page. On the left, a tiny library that prints text. On the right, a program that uses it.</p>
     <div class="grid-2">
 <pre><code>; A tiny library: prints the zero-terminated string at (ptr) on a C64.
 CHROUT = $FFD2
@@ -160,35 +169,40 @@ start:
 message:
     .asciiz "HELLO FROM WINASM65"</code></pre>
     </div>
-    <p class="caption"><code>lib.asm</code> (left) and <code>app.asm</code> (right). Nothing in the samples exports <code>clear_screen</code>: the import is left unsatisfied on purpose, so that the viewer has something to flag.</p>
+    <p class="caption"><code>lib.asm</code> (left) and <code>app.asm</code> (right). Nobody exports <code>clear_screen</code>: this import is left unsatisfied on purpose, so the viewer has a problem to show.</p>
+    <p>To build the two modules:</p>
+    <ol>
+      <li>Assemble the library with the output format <code>w65</code>: <code>WinASM65 -f lib.asm -t c64 -format w65 -o lib.w65</code></li>
+      <li>Do the same for the program: <code>WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></li>
+    </ol>
 <pre><code>WinASM65 -f lib.asm -t c64 -format w65 -o lib.w65
 WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
-    <p>What <code>BuildModule</code> in <code>AssemblerEngine.cs</code> does at the end of the assembly:</p>
+    <p>What WinASM65 puts in the module, and the rules it follows:</p>
     <ul>
-      <li><strong>A module needs a declaration.</strong> A unit with no <code>.export</code> and no <code>.import</code> produces no module, and <code>-format w65</code> stops with “Format 'w65' needs a module: the source declares no .export and no .import.”</li>
-      <li><strong>One segment per origin block.</strong> The emitter holds one flat buffer; it is cut back at each recorded origin, so a unit with several <code>.org</code> gives several segments, each with its own origin, bytes and relocations. Segments are named after the module in source order: <code>lib_0</code>, <code>lib_1</code>… A unit with a single block gets one segment named after the module itself. Empty blocks are kept as zero-length segments rather than merged into a neighbour.</li>
-      <li><strong>The target's load address is a block too.</strong> With <code>-t c64</code> the default origin <code>$0801</code> opens the first block, so both samples get an empty segment <code>_0</code> at <code>$0801</code>, and their code is in segment <code>_1</code>. The linker skips empty segments.</li>
-      <li><strong>Exports</strong> become a segment index and an offset inside that segment, never an absolute address. An exported label of the second block points at the second segment.</li>
-      <li><strong>Local labels</strong>: every other label the source defined (including <code>@local</code> labels, stored as <code>print@next</code>) goes into the module's table of local labels, so that the module's own references to them can be relocated. Anonymous labels and constants are left out.</li>
-      <li><strong>Relocations</strong> recorded by the emitter are re-pointed at the segment their buffer offset falls in. Every operand or data field whose expression read a name produces one.</li>
-      <li>Every segment is of kind <code>ro</code>, alignment 1, bank 0: the format can describe <code>rw</code>, <code>bss</code>, alignment and banks, but the assembler does not yet produce them.</li>
+      <li><strong>A module needs at least one <code>.export</code> or <code>.import</code>.</strong> Without either, there is no module, and <code>-format w65</code> stops with “Format 'w65' needs a module: the source declares no .export and no .import.”</li>
+      <li><strong>Each <code>.org</code> starts a new segment.</strong> A source with several <code>.org</code> gives several segments, each with its own start address, bytes and relocations. They are named after the module, in source order: <code>lib_0</code>, <code>lib_1</code>… A source with a single block gets one segment named after the module itself. Empty blocks are kept as zero-length segments rather than merged into a neighbour.</li>
+      <li><strong>The target's load address opens a block too.</strong> With <code>-t c64</code>, the default start address <code>$0801</code> opens a first block before your <code>.org</code>. So both samples get an empty segment <code>_0</code> at <code>$0801</code>, and their code is in segment <code>_1</code>. The linker skips empty segments, so this does no harm.</li>
+      <li><strong>Exports</strong> are stored as “segment number + distance from the segment's start”, never as a fixed address. An exported label in the second block points into the second segment.</li>
+      <li><strong>Local labels</strong>: every other label of the source (including <code>@local</code> labels, stored as <code>print@next</code>) goes into the module's table of local labels, so the module's own references to them can be fixed up when it moves. Anonymous labels and constants (<code>ptr = $FB</code>) are left out.</li>
+      <li><strong>Relocations</strong>: every operand or data value whose expression uses a name produces one, attached to the segment it falls in.</li>
+      <li>Every segment is read-only (<code>ro</code>), alignment 1, bank 0. The file format can describe <code>rw</code>, <code>bss</code>, alignment and banks, but the assembler does not produce them yet.</li>
     </ul>
 
     <h2 id="image">Inside a module</h2>
-    <p>In memory a module is a <code>ModuleImage</code> (<code>Modules/ModuleImage.cs</code>): five lists, written to disk in this order by <code>W65Format</code>.</p>
+    <p>A module holds five lists. Think of it as a parcel with a packing slip: the goods (segments), a list of what it offers (exports), a list of what it needs (imports), a list of its own private labels, and a list of spots to fill in later (relocations).</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Part</th><th>Class</th><th>Holds</th></tr></thead>
       <tbody>
-        <tr><td>Segments</td><td><code>ModuleSegment</code></td><td>Name, bytes, kind (<code>Ro</code>, <code>Rw</code>, <code>Bss</code>), alignment, bank, and the origin the unit was written against. The origin is not a placement: it is where the linker puts the segment when nothing else constrains it. A <code>bss</code> segment reserves space and stores no bytes.</td></tr>
-        <tr><td>Exports</td><td><code>ModuleExport</code></td><td>Name, segment index, offset in the segment.</td></tr>
+        <tr><td>Segments</td><td><code>ModuleSegment</code></td><td>Name, bytes, kind (<code>Ro</code>, <code>Rw</code>, <code>Bss</code>), alignment, bank, and the start address the code was written for. That address is not a final placement: it is where the linker puts the segment when nothing else decides. A <code>bss</code> segment reserves space and stores no bytes.</td></tr>
+        <tr><td>Exports</td><td><code>ModuleExport</code></td><td>Name, segment number, distance in the segment.</td></tr>
         <tr><td>Imports</td><td><code>ModuleImport</code></td><td>Name, and the module expected to provide it (may be empty). A name is imported once.</td></tr>
-        <tr><td>Local labels</td><td><code>ModuleSymbol</code></td><td>Name, segment index, offset: the labels defined and not exported. A redefinition replaces the earlier entry.</td></tr>
-        <tr><td>Relocations</td><td><code>RelocationRecord</code></td><td>Segment, offset, width (1 or 2), type, the address as assembled, the target symbol, and the source file and line the site came from.</td></tr>
+        <tr><td>Local labels</td><td><code>ModuleSymbol</code></td><td>Name, segment number, distance: the labels defined and not exported. A redefinition replaces the earlier entry.</td></tr>
+        <tr><td>Relocations</td><td><code>RelocationRecord</code></td><td>Segment, distance, width (1 or 2 bytes), type, the address as assembled, the name it refers to, and the source file and line it came from.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>The provenance is the point of the relocation record: a failed resolution can name the symbol, the module and the line that needs it, instead of a number in an unknown file.</p>
+    <p>Keeping the source file and line in each relocation is the point: when something cannot be resolved, the error can name the symbol, the module and the line that needs it, instead of a number in an unknown file.</p>
 
     <div class="figure">
       <svg viewBox="0 0 900 440" role="img" aria-label="Layout of lib.w65, 374 bytes: a 16-byte header, then the segment, export, import, relocation and local label tables, then the segment data at offset 356. Exports, local labels and relocations point at a segment and an offset; the segment table points at the data">
@@ -242,9 +256,17 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
         <text x="20" y="420" class="muted" font-size="12.5">Every table starts with a 4-byte count; every string is a 4-byte length followed by UTF-8 bytes. All integers are little-endian.</text>
       </svg>
     </div>
+    <p>How to read the picture, using the real <code>lib.w65</code> (374 bytes):</p>
+    <ul>
+      <li>The <strong>export table</strong> says <code>print 1+0</code>: <code>print</code> is in segment 1, at distance 0 from its start. <code>newline 1+13</code>: 13 bytes further. Count the bytes of <code>print</code> in <code>lib.asm</code> and you find 13.</li>
+      <li>The <strong>segment table</strong> lists <code>lib_0</code> (empty, the C64 load-address block) and <code>lib_1</code> (the 18 bytes of code).</li>
+      <li>The <strong>import table</strong> is empty: the library needs nothing.</li>
+      <li>The <strong>relocation table</strong> lists 5 spots to fill in.</li>
+      <li>The <strong>segment data</strong> starts with <code>A0 00</code>, which is <code>ldy #0</code>, then <code>B1 FB</code>, which is <code>lda ($FB),y</code>, and so on.</li>
+    </ul>
 
     <h2 id="format">The .w65 file format</h2>
-    <p>The layout below is the one <code>W65Format.cs</code> writes and reads. All integers are little-endian. A <em>string</em> is a 4-byte length followed by that many UTF-8 bytes. Each table starts with a 4-byte entry count.</p>
+    <p>This section is a byte-by-byte reference, for people who want to read or write <code>.w65</code> files with their own tools. A few conventions apply everywhere: all numbers are little-endian (low byte first). A <em>string</em> is a 4-byte length followed by that many UTF-8 bytes. Each table starts with a 4-byte count of its entries. The parts come in this order:</p>
 <pre><code>[ header              16 bytes ]
 [ segment table                ]
 [ export table                 ]
@@ -254,6 +276,7 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
 [ segment data                 ]</code></pre>
 
     <h3>Header</h3>
+    <p>The first 16 bytes. Read each row as: where it starts in the file, how many bytes, and what it holds.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Offset</th><th>Size</th><th>Field</th></tr></thead>
@@ -262,13 +285,14 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
         <tr><td><code>$04</code></td><td>2</td><td>format version, major (1)</td></tr>
         <tr><td><code>$06</code></td><td>2</td><td>format version, minor (1)</td></tr>
         <tr><td><code>$08</code></td><td>4</td><td>length of the tables</td></tr>
-        <tr><td><code>$0C</code></td><td>4</td><td>absolute position of the segment data</td></tr>
+        <tr><td><code>$0C</code></td><td>4</td><td>position of the segment data, counted from the start of the file</td></tr>
       </tbody>
     </table>
     </div>
-    <p>The magic is <code>W65</code>, not <code>o65</code>: a file that starts with <code>o65</code> is a cc65 object, not a WinASM65 module. A reader rejects any major version other than 1.</p>
+    <p>The “magic” is the signature that says what the file is. It is <code>W65</code>, not <code>o65</code>: a file that starts with <code>o65</code> is a cc65 object, not a WinASM65 module. A reader refuses any major version other than 1.</p>
 
     <h3>Tables</h3>
+    <p>The fields of one entry of each table, in order, with their size in bytes in brackets:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Table</th><th>Fields of each entry</th></tr></thead>
@@ -282,13 +306,14 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
     </table>
     </div>
     <ul>
-      <li><strong>Absolute offsets.</strong> A segment's file offset is measured from the start of the file, like every other position. Since the data follows the tables, its base is only known once the tables are sized: the writer serializes the tables once to measure them, then again with the real offsets. A <code>bss</code> or empty segment has offset 0 and no bytes.</li>
-      <li><strong>Version 1.1</strong> added the local label table. It is the last table and the minor version says whether it is there: a 1.0 reader stops after the relocations and ignores it, and a 1.0 file reads back with an empty table instead of labels invented from code bytes.</li>
-      <li><strong>Corrupt files</strong> produce a diagnostic (“bad magic”, “truncated”, “a table runs past the end of the file”, “segment data runs past the end of the file”) rather than an exception.</li>
+      <li><strong>File offsets count from the start of the file.</strong> Since the data comes after the tables, its position is only known once the tables are measured. So the writer writes the tables once to measure them, then again with the real positions. A <code>bss</code> or empty segment has offset 0 and no bytes.</li>
+      <li><strong>Version 1.1</strong> added the local label table. It is the last table, and the minor version says whether it is there. A 1.0 reader stops after the relocations and ignores it. A 1.0 file reads back with an empty table, instead of labels invented from code bytes.</li>
+      <li><strong>Damaged files</strong> produce a clear error (“bad magic”, “truncated”, “a table runs past the end of the file”, “segment data runs past the end of the file”) rather than a crash.</li>
     </ul>
 
     <h2 id="relocations">Relocation types</h2>
-    <p>The type of a site is decided by <code>RelocationRecord.TypeFor</code> from the role of the expression (address, immediate, branch, data), from the width left after the zero-page optimization, and from a <code>&lt;</code> or <code>&gt;</code> byte selector. Never from the numeric value: <code>lda #$05</code> and <code>lda label</code> look alike, only the addressing mode tells them apart.</p>
+    <p>Each relocation has a type that tells the linker <em>how</em> to write the value: one byte or two, a full address or just its low byte, a branch distance… The type comes from how the name is used in the instruction (as an address, an immediate value, a branch target, or data), from the operand's width, and from a <code>&lt;</code> or <code>&gt;</code> in front of it. It never comes from the number itself: <code>lda #$05</code> and <code>lda label</code> look alike as numbers, only the addressing mode tells them apart.</p>
+    <p>The table lists the type code stored in the file, its name, how many bytes it fills, an example instruction, and what the linker writes there:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Code</th><th>Type</th><th>Width</th><th>Example</th><th>What the linker writes</th></tr></thead>
@@ -305,14 +330,24 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
       </tbody>
     </table>
     </div>
-    <p>The selector matters on imported names: the evaluator cannot apply <code>&lt;</code> or <code>&gt;</code> to a value it does not know yet, so the choice travels in the relocation type and the linker applies it after placement. On a two-byte field the selector is dropped, and only the outermost selector counts. The relocation types are <code>abs16</code>, <code>zp8</code>, <code>rel8</code> and <code>seg</code>, plus <code>imm8</code>, <code>data8</code>/<code>data16</code> (needed by GEOS) and <code>low8</code>/<code>high8</code> (found by running linked code on an emulated NES).</p>
+    <p>Why <code>LowByte</code> and <code>HighByte</code> exist: when <code>message</code> is imported, its value is unknown while assembling, so the assembler cannot take its low or high byte. Instead, the choice is stored in the relocation type, and the linker takes the byte once the address is known. On a two-byte field the <code>&lt;</code>/<code>&gt;</code> is dropped, and only the outermost one counts. The basic types are <code>abs16</code>, <code>zp8</code>, <code>rel8</code> and <code>seg</code>; <code>imm8</code> and <code>data8</code>/<code>data16</code> were added because GEOS needs them, and <code>low8</code>/<code>high8</code> after running linked code on an emulated NES showed they were needed.</p>
 
     <h2 id="archives">Archives</h2>
-    <p>An archive (<code>.w65a</code>, <code>ModuleArchive.cs</code>) groups several modules and can reference other archives.</p>
+    <p>An archive (<code>.w65a</code>) is a bag of modules, like a <code>.zip</code> of routines: you hand one file to the linker instead of many. An archive can also refer to other archives it needs.</p>
+    <p>To make one, list the modules and give the archive a name:</p>
 <pre><code>WinASM65 archive lib.w65 app.w65 -o demo.w65a</code></pre>
+    <p>WinASM65 answers with the modules it packed:</p>
 <pre><code>Archived 2 module(s) -&gt; demo.w65a
   lib
   app</code></pre>
+    <p>Rules worth knowing:</p>
+    <ul>
+      <li><strong>References to other archives</strong> are added with <code>-ref other.w65a</code> (repeat it for several). A reference is a path relative to the archive that names it, so a library can be moved together with the archives that use it. References are followed further (an archive referred to by a referred archive is also used), and a referred archive is placed before the archive that needs it.</li>
+      <li><strong>A loop of references is an error</strong> (A refers to B, which refers to A), even though WinASM65 could cope: it always means a mistake in your setup. The message shows the whole chain: “Archive reference cycle: a.w65a -&gt; b.w65a -&gt; a.w65a.”</li>
+      <li><strong>A name exported twice is an error</strong>, not a warning, and both providers are named: “Symbol 'X' is exported by both lib.w65a (base) and other.w65a (extra).” Picking one silently could make a call go to the wrong routine.</li>
+      <li><strong>No stored list of names.</strong> The list of everything an archive offers is built from its modules' exports each time the archive is opened. A stored copy could get out of date.</li>
+    </ul>
+    <p>The file layout, for reference:</p>
 <pre><code>[ magic "W65A"            4 ]
 [ version major 2 ][ minor 2 ]   1.0
 [ member count            4 ]
@@ -321,86 +356,95 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
 [ member table             ]   per member: name, absolute offset, length
 [ reference table          ]   count, then archive paths
 [ member blobs             ]   each one a complete .w65 module</code></pre>
-    <ul>
-      <li><strong>No stored symbol index.</strong> The index is the union of the members' export tables, computed when the archive is opened. A stored copy could disagree with the members.</li>
-      <li><strong>References</strong> are added with <code>-ref other.w65a</code> (repeatable). A reference is a path relative to the archive that names it, so a library can move along with its dependents. Resolution is transitive, and a referenced archive is placed before the archive that needs it in the link order.</li>
-      <li><strong>A reference cycle is an error</strong>, even though resolution could proceed: it always means a mistake in the build setup. The message names the whole chain: “Archive reference cycle: a.w65a -&gt; b.w65a -&gt; a.w65a.”</li>
-      <li><strong>A name exported twice is an error</strong>, not a warning, and both providers are named: “Symbol 'X' is exported by both lib.w65a (base) and other.w65a (extra).” Choosing one silently would bind a call to the wrong routine.</li>
-      <li>The archive magic <code>W65A</code> starts with the module magic <code>W65</code>, so every reader tests for an archive first.</li>
-    </ul>
+    <p>The archive signature <code>W65A</code> starts with the module signature <code>W65</code>, so every reader checks for an archive first.</p>
 
     <h2 id="linker">The linker</h2>
+    <p>The linker takes modules (and archives) and makes one file you can run. The command:</p>
 <pre><code>WinASM65 link &lt;module.w65 | archive.w65a&gt;... -o &lt;image&gt; [-format &lt;fmt&gt;] [-shift &lt;n&gt;]</code></pre>
-    <p>The output defaults to <code>out.bin</code> in the raw <code>bin</code> format; <code>-format</code> takes the same executable formats as the assembler (<code>prg</code>, <code>nes</code>, <code>xex</code>…, see <a href="targets.html">Targets and formats</a>), with the image's lowest address as load address. Archives are expanded before the linker runs, so <code>Linker.Link</code> only ever sees a list of modules. It works in fixed steps and stops at the first error:</p>
+    <ul>
+      <li><code>-o</code> is the file to write. Default: <code>out.bin</code>.</li>
+      <li><code>-format</code> is the file format. Default: raw <code>bin</code>. It accepts the same formats as the assembler (<code>prg</code>, <code>ines</code>, <code>xex</code>…, see <a href="targets.html">Targets and formats</a>), and uses the lowest address of the linked code as the load address.</li>
+      <li><code>-shift n</code> moves every address by <code>n</code> (see step 1 below).</li>
+    </ul>
+    <p>Archives are unpacked first, so the linker itself only ever sees a list of modules. It then works in fixed steps, and stops at the first error:</p>
     <ol>
-      <li><strong>Place.</strong> Each non-empty segment goes to its origin. A segment with origin 0 goes after everything placed so far (or at <code>$0200</code> if nothing is). <code>-shift n</code> adds <code>n</code> to every address, which is how one shared routine is placed at a second address. The address is then aligned. A segment that runs past <code>$FFFF</code> is an error.</li>
+      <li><strong>Place.</strong> Each non-empty segment goes to the address it was written for. A segment written for address 0 goes after everything placed so far (or at <code>$0200</code> if nothing is placed yet). <code>-shift n</code> adds <code>n</code> to every address: that is how you place one shared routine at a second address. The address is then aligned. A segment that runs past <code>$FFFF</code> is an error.</li>
       <li><strong>Check overlaps</strong> between all placed segments.</li>
-      <li><strong>Build the symbol table</strong> from every export: placed segment address plus offset. A name exported by two modules is an error.</li>
-      <li><strong>Resolve imports</strong> by name against that table. The expected module name is not consulted.</li>
-      <li><strong>Compute the extent</strong> from the lowest to the highest placed byte. Gaps between segments are filled with zeros.</li>
-      <li><strong>Copy</strong> the segment bytes (<code>bss</code> segments are skipped).</li>
-      <li><strong>Apply relocations.</strong> The target symbol is looked up in the exports first, then in the local labels of the module that owns the relocation. A local label therefore follows its segment like an export does, and two modules can each have a private <code>loop</code> without colliding.</li>
+      <li><strong>Build the list of names</strong> from every export: the segment's placed address plus the distance. A name exported by two modules is an error.</li>
+      <li><strong>Find every import</strong> by name in that list. The expected module name is not looked at.</li>
+      <li><strong>Measure the result</strong>, from the lowest to the highest placed byte. Gaps between segments are filled with zeros.</li>
+      <li><strong>Copy</strong> the segment bytes in (<code>bss</code> segments have none and are skipped).</li>
+      <li><strong>Fill in the relocations.</strong> The name is looked up in the exports first, then in the local labels of the module that owns the relocation. So a local label moves with its segment like an export does, and two modules can each have their own private <code>loop</code> label without clashing.</li>
     </ol>
-    <p>The linked image also keeps the list of absolute references it wrote (<code>Abs16</code>, <code>Data16</code>, and the low and high bytes). A target that moves the image at load time, such as GEOS, uses that list to build its own relocation table.</p>
+    <p>The linked result also keeps the list of full addresses it wrote (<code>Abs16</code>, <code>Data16</code>, and the low and high bytes). A system that moves the program when loading it, such as GEOS, uses that list to build its own relocation table.</p>
 
     <h3>Linker errors</h3>
+    <p>The messages you may see, and what causes each one. Messages that come from a relocation also give the source file and line of the spot:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Message</th><th>Cause</th></tr></thead>
       <tbody>
-        <tr><td>Unsatisfied import 'x' in app: expected from module 'm'. No module on the link line exports that name.</td><td>An import nobody exports (the “expected from” part only when the import names a module).</td></tr>
-        <tr><td>Symbol 'x' is exported by both a and b.</td><td>Duplicate export.</td></tr>
+        <tr><td>Unsatisfied import 'x' in app: expected from module 'm'. No module on the link line exports that name.</td><td>A module needs a name nobody exports. The “expected from” part only appears when the import names a module.</td></tr>
+        <tr><td>Symbol 'x' is exported by both a and b.</td><td>Two modules export the same name.</td></tr>
         <tr><td>Segments overlap: 's' of a at $C000 and 't' of b at $C010.</td><td>Two placed segments share bytes.</td></tr>
-        <tr><td>Segment 's' of a does not fit: $FF00 + 512 exceeds $FFFF.</td><td>Placement past the address space.</td></tr>
-        <tr><td>Relocation in a needs 'x', which no linked module exports and which a does not define.</td><td>A site names a symbol found neither in the exports nor in the module's local labels.</td></tr>
-        <tr><td>Relative branch in a is too big: N octets.</td><td>A <code>Rel8</code> site out of range after placement.</td></tr>
-        <tr><td>Value $1234 in a does not fit on one octet.</td><td>A <code>Zp8</code>, <code>Imm8</code> or <code>Data8</code> site whose value is above <code>$FF</code>.</td></tr>
-        <tr><td>Nothing to link: every segment is empty.</td><td>No bytes to place.</td></tr>
+        <tr><td>Segment 's' of a does not fit: $FF00 + 512 exceeds $FFFF.</td><td>A segment runs past the end of memory.</td></tr>
+        <tr><td>Relocation in a needs 'x', which no linked module exports and which a does not define.</td><td>A spot refers to a name found neither in the exports nor in the module's own local labels.</td></tr>
+        <tr><td>Relative branch in a is too big: N octets.</td><td>A branch (<code>Rel8</code>) is out of range after placement.</td></tr>
+        <tr><td>Value $1234 in a does not fit on one octet.</td><td>A one-byte spot (<code>Zp8</code>, <code>Imm8</code> or <code>Data8</code>) got a value above <code>$FF</code>.</td></tr>
+        <tr><td>Nothing to link: every segment is empty.</td><td>There are no bytes to place.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Messages that come from a relocation carry the source file and line of the site.</p>
     <p>On the samples, linking stops on the import left open on purpose:</p>
 <pre><code>&gt; WinASM65 link demo.w65a -o demo.prg -format prg
 archive demo: 2 module(s)
 Line 0  - File  - Type Unsatisfied import 'clear_screen' in app. No module on the link line exports that name.</code></pre>
 
     <div class="callout">
-      <p><strong>Current limits of relocation</strong>, observed with the code as it is:</p>
+      <p><strong>Current limits</strong>, seen with the code as it is today:</p>
       <ul>
-        <li>A relocation stores only the <em>first</em> symbol its expression read, and the linker writes that symbol's value. The rest of the expression is lost: <code>lda table+1</code> is linked as <code>lda table</code>. The specification asks for every symbol of the site to be kept; the assembler records them, the file format keeps only the first.</li>
-        <li>A site that reads a constant (<code>ptr = $FB</code>, <code>CHROUT = $FFD2</code>) still records a relocation naming it, but constants are neither exported nor stored as local labels. Linking such a module fails with “Relocation in lib needs 'ptr', which no linked module exports and which lib does not define.” This is the case of both samples: even with a module that exports <code>clear_screen</code>, <code>lib</code> stops on <code>ptr</code>.</li>
+        <li>A relocation keeps only the <em>first</em> name its expression used, and the linker writes that name's value. The rest of the expression is lost: <code>lda table+1</code> is linked as <code>lda table</code>. The specification asks for every name to be kept; the assembler records them all, but the file format keeps only the first.</li>
+        <li>An instruction that uses a constant (<code>ptr = $FB</code>, <code>CHROUT = $FFD2</code>) still records a relocation naming it, but constants are neither exported nor stored as local labels. Linking such a module fails with “Relocation in lib needs 'ptr', which no linked module exports and which lib does not define.” Both samples are in this case: even with a module that exports <code>clear_screen</code>, <code>lib</code> stops on <code>ptr</code>.</li>
       </ul>
     </div>
 
     <h2 id="geos">GEOS</h2>
-    <p>GEOS relocates programs when it loads them, so for this target the linker does not produce the final addresses alone: <code>WinASM65 geos</code> links modules (or archives) with the same <code>Linker</code>, then turns the image's list of absolute references into the relocation table the GEOS kernal consumes, and writes the application on a D64 disk image.</p>
+    <p>GEOS is a graphical operating system for the Commodore 64. It can load a program at a different address than the one it was written for. So for GEOS, the linker alone cannot fix the final addresses. <code>WinASM65 geos</code> links the modules (or archives) with the same linker, then turns the list of full addresses into a relocation table, and writes the application onto a D64 disk image (the usual disk file for C64 emulators).</p>
 <pre><code>WinASM65 geos &lt;module.w65&gt;... -o &lt;disk.d64&gt; [-name &lt;n&gt;] [-disk &lt;n&gt;] [-id &lt;nn&gt;] [-start &lt;addr&gt;]</code></pre>
-    <p>The details are on <a href="targets.html">Targets and formats</a>.</p>
+    <p>All the details and options are on <a href="targets.html#geos">Targets and formats</a>.</p>
 
     <h2 id="viewer">The viewer</h2>
-    <p><code>WinASM65 view</code> writes an offline, read-only HTML view of a module or an archive: one file, with no external resource, that opens with a double click. It is the equivalent of Windows' Dependency Walker, and it exists because resolution by name can stay silent until the program runs on the target, where there is often no debugger. It never writes a module, never links and never executes anything.</p>
+    <p>Because names are only matched at link time, a missing routine can go unnoticed until the program runs on the machine, where there is often no debugger. The viewer lets you look inside a module or an archive before that. <code>WinASM65 view</code> writes a read-only HTML report: one single file, with no outside resource, that opens with a double click. It is the equivalent of Windows' Dependency Walker. It never writes a module, never links and never runs anything.</p>
+    <p>To make a report:</p>
+    <ol>
+      <li>Run <code>WinASM65 view -f demo.w65a -o demo.html</code>.</li>
+      <li>Open <code>demo.html</code> in your browser.</li>
+    </ol>
 <pre><code>WinASM65 view -f demo.w65a -o demo.html</code></pre>
-    <p>Without <code>-o</code>, the report is written beside the input with the extension <code>.html</code>. The input may also be given without <code>-f</code>.</p>
+    <p>Without <code>-o</code>, the report is written next to the input, with the extension <code>.html</code>. You may also leave out <code>-f</code> and just give the input file.</p>
     <figure class="shot">
       <a href="img/module-viewer-full.png"><img src="img/module-viewer-full.png" alt="The viewer's report of demo.w65a: the symbol index, then for lib and app their segments, exports with their users, and imports, where clear_screen is marked NOT SATISFIED"></a>
-      <figcaption>The report of <code>demo.w65a</code>. The symbol index lists <code>print</code> and <code>newline</code>; <code>lib</code>'s exports are both used by <code>app</code>; <code>app</code>'s import of <code>clear_screen</code> is not satisfied.</figcaption>
+      <figcaption>The report of <code>demo.w65a</code>. The symbol index lists <code>print</code> and <code>newline</code>. Both of <code>lib</code>'s exports are used by <code>app</code>. <code>app</code>'s import of <code>clear_screen</code> is not satisfied.</figcaption>
     </figure>
+    <p>What the report shows depends on what you give it:</p>
     <div class="grid-2">
       <div class="card">
         <h4>For an archive</h4>
-        <p>The summary (modules, references, exported symbols), any duplicate-export diagnostic, the references, the symbol index (built with the resolver's own code, so it matches what the linker will see, with an “exported twice” column), and for each member: its segments, its exports with whether another member uses them and who, and its imports with “satisfied” and the provider, or “NOT SATISFIED”.</p>
+        <p>A summary (modules, references, exported names), any duplicate-export problem, the references, and the list of all names offered (built with the linker's own code, so it matches what the linker will see, with an “exported twice” column). Then, for each module: its segments, its exports with whether another module uses them and who, and its imports marked “satisfied” with the provider, or “NOT SATISFIED”.</p>
       </div>
       <div class="card">
         <h4>For a single module</h4>
-        <p>The summary, the segments (kind, bank, alignment, origin, size), the exports, the imports with the expected module, the local labels, and every relocation: site address, width, type, address, target symbol and <code>file:line</code> of the source.</p>
+        <p>A summary, the segments (kind, bank, alignment, start address, size), the exports, the imports with the expected module, the local labels, and every relocation: address of the spot, width, type, address, name, and <code>file:line</code> of the source.</p>
       </div>
     </div>
-    <p>A duplicate export does not stop the report: the page is produced anyway, with the conflict listed under “Diagnostics”, because a view that does not show up helps no one. The viewer only reads the archive it is given; it does not follow its references. Viewing an already linked binary is not supported, on purpose: the image keeps no symbols and no relocation table, so there would be nothing to show but bytes.</p>
+    <p>A duplicate export does not stop the report: the page is still produced, with the conflict listed under “Diagnostics”, because a report that does not appear helps no one. The viewer only reads the archive you give it; it does not follow its references. Viewing an already linked file is not supported, on purpose: a linked file keeps no names and no relocations, so there would be nothing to show but bytes.</p>
     <figure class="shot">
       <a href="img/module-viewer.png"><img src="img/module-viewer.png" alt="The top of the viewer's report: symbol index and the segment tables of lib and app"></a>
-      <figcaption>The segment tables show the block layout described in <a href="#building">Building a module</a>: an empty <code>_0</code> segment at the C64 load address <code>$0801</code>, and the code in <code>_1</code> (<code>$C000</code> for <code>lib</code>, <code>$0801</code> for <code>app</code>).</figcaption>
+      <figcaption>The segment tables show the layout described in <a href="#building">Building a module</a>: an empty <code>_0</code> segment at the C64 load address <code>$0801</code>, and the code in <code>_1</code> (<code>$C000</code> for <code>lib</code>, <code>$0801</code> for <code>app</code>).</figcaption>
     </figure>
+
+    <h2 id="contributors">For contributors</h2>
+    <p>Where things live in the code: <code>.export</code> and <code>.import</code> are handled in <code>ModuleDirectives.cs</code>. The module is built at the end of assembly by <code>BuildModule</code> in <code>AssemblerEngine.cs</code>: the emitter holds one flat buffer, cut at each recorded origin into segments, and the emitter's relocations are re-pointed at the segment their buffer offset falls in. In memory a module is a <code>ModuleImage</code> (<code>Modules/ModuleImage.cs</code>), written and read by <code>W65Format</code> (which serializes the tables twice to compute absolute offsets). The relocation type is chosen by <code>RelocationRecord.TypeFor</code>. Archives are <code>ModuleArchive.cs</code>; the linker is <code>Linker.Link</code> in <code>Linking/Linker.cs</code>; the report is <code>ModuleViewer.cs</code>. The verbs (<code>archive</code>, <code>link</code>, <code>view</code>, <code>geos</code>) and the interception of <code>-format w65</code> are in <code>CommandLineApplication.cs</code>.</p>
 
     <footer>
       <p>The commands and outputs on this page were run on the samples above.</p>

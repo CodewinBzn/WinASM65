@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Graphics</p>
     <header class="page">
       <h1>Graphics Designer</h1>
-      <p class="lede">The WinASM65 Graphics Designer is a second VS Code extension that draws a game's graphics where its code is written: tile sets, palettes, screens, metatile maps, metasprites and their animations. Every asset is exported as assembly sources and binary files the assembler includes, a picture of an asset shows when hovering its labels in the code, and edits can be written into the running game. Machines are description files: the NES, the C64, the Apple II hi-res and lo-res are built in, and more can be added without code.</p>
+      <p class="lede">The Graphics Designer lets you draw your game's pictures inside VS Code, right next to its code. You draw tiles, choose palettes, lay out screens and levels, and build characters out of sprites. Each time you save, the designer turns your drawing into assembly files that your program includes, so the game always shows what you drew. It works for the NES, the C64 and the Apple II, and other machines can be added with a description file.</p>
     </header>
 
     <aside class="sources">
@@ -30,23 +30,55 @@
     </aside>
 
     <h2 id="overview">The pieces</h2>
-    <p>Three parts, each usable without the next:</p>
+    <p>You only need to install one thing: the VS Code extension. This section explains what is inside it, in case you want to use a part on its own (for example in a build script).</p>
     <ul>
-      <li><strong>WinASM65.Graphics</strong>, a .NET library with no reference to the assembler: the asset files, the graphics of each system (<code>IGraphicsSystem</code>; <code>NesGraphics</code> today), the exporter, a renderer to PNG and a PNG importer.</li>
-      <li><strong>WinASM65.Designer</strong>, its program. <code>WinASM65.Designer export gfx</code> exports every asset of a folder, <code>render</code> draws one to a PNG, <code>import</code> turns a picture into assets, <code>systems</code> describes the systems. With <code>--server</code> it answers JSON-RPC on its standard input and output (<code>describe</code>, <code>load</code>, <code>validate</code>, <code>format</code>, <code>export</code>, <code>render</code>, <code>import</code>).</li>
-      <li><strong>The extension</strong> “WinASM65 NES Graphics Workbench by CodewinBzn” (<code>codewinbzn.winasm65-nes-graphics-workbench</code>), which depends on the WinASM65 extension for the <code>winasm65</code> language and debugger. It opens each asset in its own editor, runs the designer server, exports on save, adds the hover pictures and the live preview.</li>
+      <li><strong>The extension</strong>, called “WinASM65 NES Graphics Workbench by CodewinBzn” (<code>codewinbzn.winasm65-nes-graphics-workbench</code>). It opens each graphics file in its own visual editor, exports your files when you save, shows pictures when you hover a label in your code, and can send your edits to a running game. It needs the main WinASM65 extension, which provides the assembly language and the debugger.</li>
+      <li><strong>WinASM65.Designer</strong>, a command-line program that the extension runs in the background. You can also run it yourself:
+        <ul>
+          <li><code>WinASM65.Designer export gfx</code> exports every graphics file of the folder <code>gfx</code>.</li>
+          <li><code>render</code> draws one file to a PNG picture.</li>
+          <li><code>import</code> turns a PNG picture into graphics files.</li>
+          <li><code>systems</code> describes the machines it knows.</li>
+          <li>With <code>--server</code> it waits for requests on its standard input and answers on its standard output (JSON-RPC: <code>describe</code>, <code>load</code>, <code>validate</code>, <code>format</code>, <code>export</code>, <code>render</code>, <code>import</code>). This is how the extension talks to it.</li>
+        </ul>
+      </li>
+      <li><strong>WinASM65.Graphics</strong>, the .NET library that does the real work: it reads the files, knows each machine's graphics rules, writes the exports, draws PNG pictures and imports them. It does not depend on the assembler.</li>
     </ul>
-    <p>The same operations are tools of the <a href="ai.html">MCP server</a> (<code>render_asset</code>, <code>edit_tiles</code>, <code>import_png</code>, <code>export_assets</code>…), so an AI assistant can draw with them too.</p>
-
+    <p>An AI assistant can use the same operations through the <a href="ai.html">MCP server</a> (tools such as <code>render_asset</code>, <code>edit_tiles</code>, <code>import_png</code>, <code>export_assets</code>), so it can draw too.</p>
     <p>This page is the guide: a first walk-through, the ideas, and what each editor is for. Every key, button, file field and command is listed in the <a href="graphics-reference.html">Designer Reference</a>.</p>
 
     <h2 id="start">Getting started: a title screen in an NES game</h2>
+    <p>In this walk-through you make a title screen and show it in an NES game. It takes five steps. The words <em>palette</em>, <em>tile</em> and <em>screen</em> are explained in <a href="#concepts">Concepts</a> just below, if you want to read that first.</p>
     <ol>
-      <li><strong>Palettes.</strong> In the Explorer, right-click the folder of your graphics (say <code>gfx</code>) › <em>WinASM65 Graphics › New Palette…</em>, name it <code>game</code>, machine <code>nes</code>. In the editor, click a colour of a palette, then a colour of the master palette; the next colour is selected for you, so a palette takes four clicks. <em>Share colour 0</em> gives every palette the same background colour, as the NES shows it anyway.</li>
-      <li><strong>Tiles.</strong> <em>New Tile Set…</em> › <code>tiles</code>, 256 tiles (one pattern table). Choose <code>game.pal.json</code> and a palette in the toolbar to see the tiles in colour, then draw with the pencil (<kbd>B</kbd>), fill (<kbd>G</kbd>), line (<kbd>L</kbd>)… Tiles hold colour <em>numbers</em> 0–3, not colours: the same tile shows in any palette.</li>
-      <li><strong>Screen.</strong> <em>New Screen…</em> › <code>title</code>, with <code>tiles.chr</code> and <code>game.pal.json</code>. Pick a tile in the sheet on the left and paint (<kbd>P</kbd>); with the Attribute tool (<kbd>A</kbd>) paint a palette on 16×16 blocks.</li>
-      <li><strong>Save.</strong> Saving exports: <code>title.nam</code> (the nametable, 1024 bytes) and <code>title.screen.asm</code>; <code>game.pal.bin</code> and <code>game.pal.asm</code> for the palettes. Problems go to the Problems panel.</li>
-      <li><strong>Use it in the game.</strong> Include the exports and copy them into the PPU while rendering is off:
+      <li><strong>Make the palettes.</strong> A palette is a small set of colours (four on the NES).
+        <ol>
+          <li>In the Explorer, right-click the folder for your graphics (say <code>gfx</code>) and choose <em>WinASM65 Graphics › New Palette…</em>.</li>
+          <li>Name it <code>game</code> and choose the machine <code>nes</code>.</li>
+          <li>In the editor, click a colour square of a palette, then click a colour in the big master palette on the right. The colour goes into the square and the next square is selected for you, so filling a palette takes four clicks.</li>
+          <li>Press <em>Share colour 0</em>. This gives every palette the same first colour, which is what the NES shows anyway (see <a href="#palettes">Palettes</a>).</li>
+        </ol>
+      </li>
+      <li><strong>Draw the tiles.</strong> A tile is a small 8×8 picture. Everything on an NES screen is made of tiles.
+        <ol>
+          <li>Choose <em>New Tile Set…</em>, name it <code>tiles</code>, and choose 256 tiles (one “pattern table”, the NES name for a set of 256 tiles).</li>
+          <li>In the toolbar, choose <code>game.pal.json</code> and one of its palettes, so you see the tiles in colour.</li>
+          <li>Draw with the pencil (<kbd>B</kbd>), the fill (<kbd>G</kbd>), the line (<kbd>L</kbd>) and the other tools.</li>
+        </ol>
+        A tile does not store colours. It stores colour <em>numbers</em> 0 to 3, and the palette decides which colour each number shows. So the same tile can appear in any palette.</li>
+      <li><strong>Lay out the screen.</strong>
+        <ol>
+          <li>Choose <em>New Screen…</em>, name it <code>title</code>, and give it <code>tiles.chr</code> and <code>game.pal.json</code>.</li>
+          <li>Pick a tile in the sheet on the left, then paint it on the screen with the Paint tool (<kbd>P</kbd>).</li>
+          <li>Choose the Attribute tool (<kbd>A</kbd>) and paint palettes onto the screen. On the NES, each 16×16 pixel square (2×2 tiles) has one palette.</li>
+        </ol>
+      </li>
+      <li><strong>Save.</strong> Saving writes the exports next to your files:
+        <ul>
+          <li><code>title.nam</code>: the screen as the NES video chip holds it (1024 bytes), and <code>title.screen.asm</code>, which includes it.</li>
+          <li><code>game.pal.bin</code> and <code>game.pal.asm</code>: the palettes.</li>
+        </ul>
+        If something is wrong (a missing file, a value out of range), it is listed in VS Code's Problems panel.</li>
+      <li><strong>Use it in the game.</strong> Include the exported files, then copy them into the video chip (the PPU) while the screen is turned off. The code below writes the 32 palette bytes to the PPU address <code>$3F00</code>, then the 1024 screen bytes to <code>$2000</code>:
 <pre><code>        .include "gfx/game.pal.asm"      ; palettes: 32 bytes
         .include "gfx/title.screen.asm"  ; title: .incbin "title.nam"
 
@@ -79,51 +111,58 @@ nam:    lda (ptr),y
         inc ptr+1
         dex
         bne nam</code></pre>
-      Put <code>tiles.chr</code> in the CHR ROM of the cartridge (<code>.incbin "gfx/tiles.chr"</code> in the CHR segment).</li>
-      <li><strong>See edits live.</strong> Start the game with F5 (a WinASM65 debug session), press <strong>● Live</strong> in the palette, tile or screen editor: every edit is written into the running machine.</li>
+      How to read it: <code>$2006</code> is written twice to give the PPU an address (high byte first), then each write to <code>$2007</code> stores one byte there and moves to the next address. The second loop copies 4 pages of 256 bytes.
+      <p>The tiles themselves go into the cartridge's character ROM (CHR ROM, the memory the NES reads tile pictures from): put <code>.incbin "gfx/tiles.chr"</code> in the CHR part of your build.</p></li>
+      <li><strong>See your edits live (optional).</strong> Start the game with F5 (a WinASM65 debug session). Then press <strong>● Live</strong> in the palette, tile or screen editor. From now on every edit you make appears in the running game at once.</li>
     </ol>
-    <p>For a level bigger than one screen, make a <a href="#map-or-screen">map</a> instead of a screen; for the player and enemies, <a href="#metasprites">metasprites</a>; to place enemies and items on a level, <a href="#entities">entities</a>.</p>
+    <p>What next? For a level bigger than one screen, make a <a href="#map-or-screen">map</a> instead of a screen. For the player and the enemies, make <a href="#metasprites">metasprites</a>. To place enemies and items on a level, use <a href="#entities">entities</a>.</p>
 
     <h2 id="concepts">Concepts</h2>
+    <p>These words come back on every page about graphics. The table gives each one in plain terms. Where the machines differ, the NES comes first.</p>
     <table>
       <thead><tr><th>Word</th><th>Meaning</th></tr></thead>
       <tbody>
-        <tr><td>Tile</td><td>8×8 pixels (7×8 on the Apple II) of colour numbers, stored in a tile set (<code>.chr</code>).</td></tr>
-        <tr><td>Palette</td><td>A few colours chosen from the machine's master palette. NES: 4 background and 4 sprite palettes of 4 colours; colour 0 is shared by the background and transparent in sprites.</td></tr>
-        <tr><td>Attribute block</td><td>The area that shares one palette on the background. NES: 16×16 pixels (2×2 tiles); C64: one 8×8 cell.</td></tr>
-        <tr><td>Screen</td><td>One whole screen of tiles and attributes (NES: 32×30 tiles), exported as it sits in video memory.</td></tr>
-        <tr><td>Metatile</td><td>A block of 1×1, 2×2 or 4×4 tiles with its palette(s), which maps are painted with.</td></tr>
-        <tr><td>Map</td><td>A grid of metatile numbers of any size, for levels that scroll or are bigger than a screen.</td></tr>
-        <tr><td>Metasprite</td><td>Several hardware sprites placed around an origin, drawn and moved as one object; animations list metasprites and durations.</td></tr>
-        <tr><td>Entity</td><td>An object placed on a map or screen (an enemy, a door…), with a type and fields, exported as a table the game reads when the level starts.</td></tr>
-        <tr><td>Machine</td><td>The graphics rules of a computer or console (<code>nes</code>, <code>c64</code>, <code>apple2</code>, <code>apple2lores</code>), from a description file.</td></tr>
+        <tr><td>Tile</td><td>A small square picture of 8×8 pixels (7×8 on the Apple II). Each pixel holds a colour number, not a colour. Tiles are stored in a tile set file (<code>.chr</code>).</td></tr>
+        <tr><td>Palette</td><td>A few colours chosen from the machine's master palette (all the colours it can show). The NES has 4 palettes for the background and 4 for the sprites, of 4 colours each. Colour 0 is shared by the whole background and is transparent in sprites.</td></tr>
+        <tr><td>Attribute block</td><td>The area of the background that must share one palette. On the NES it is 16×16 pixels (2×2 tiles). On the C64 it is one 8×8 cell.</td></tr>
+        <tr><td>Screen</td><td>One whole screen of tiles and palettes (NES: 32 tiles wide, 30 high), exported exactly as video memory holds it.</td></tr>
+        <tr><td>Metatile (block)</td><td>A ready-made group of 1×1, 2×2 or 4×4 tiles with its palette. You paint maps with blocks instead of single tiles.</td></tr>
+        <tr><td>Map</td><td>A grid of block numbers, of any size. Used for levels that scroll or are bigger than one screen.</td></tr>
+        <tr><td>Sprite</td><td>A small picture the hardware draws on top of the background, at any position. On the NES a sprite is one 8×8 tile.</td></tr>
+        <tr><td>Metasprite</td><td>Several sprites placed around one point (the <em>origin</em>), drawn and moved together as one character. An animation is a list of metasprites, each shown for a number of frames.</td></tr>
+        <tr><td>Entity</td><td>An object placed on a map or screen (an enemy, a door…), with a type and some values. It is exported as a table your game reads when the level starts.</td></tr>
+        <tr><td>Machine</td><td>The graphics rules of a computer or console (<code>nes</code>, <code>c64</code>, <code>apple2</code>, <code>apple2lores</code>), read from a description file.</td></tr>
+        <tr><td>Export</td><td>The assembly and binary files the designer writes from your drawing, for your program to include.</td></tr>
+        <tr><td>Frame</td><td>One picture of the game. The NES draws 60 frames a second, so “8 frames” is about 0.13 seconds.</td></tr>
       </tbody>
     </table>
 
     <h2 id="map-or-screen">Map or screen?</h2>
+    <p>The background of a game can be drawn in two ways. A <strong>screen</strong> is one fixed picture, stored tile by tile. A <strong>map</strong> is a level of any size, built from blocks. This table compares them, one row per question:</p>
     <table>
       <thead><tr><th></th><th>Screen (<code>*.screen.json</code>)</th><th>Map (<code>*.map.json</code>)</th></tr></thead>
       <tbody>
         <tr><td>Size</td><td>exactly one screen</td><td>any number of screens, wide and high</td></tr>
-        <tr><td>You place</td><td>each tile, and a palette per attribute block</td><td>blocks of tiles (metatiles) that you build first</td></tr>
-        <tr><td>Export</td><td>the nametable as video memory holds it (<code>.nam</code>, or <code>.rle</code> compressed): copy it to the PPU and it shows</td><td>tables of blocks and a grid of block numbers: your game decodes them into the nametable, a column or row at a time when scrolling</td></tr>
-        <tr><td>Size in ROM (NES)</td><td>1024 bytes a screen (less with RLE)</td><td>1×1: 960 bytes a screen · 2×2: 240 · 4×4: 64, plus the block tables</td></tr>
-        <tr><td>For</td><td>title screens, menus, game over, a fixed playfield</td><td>levels, scrolling backgrounds, anything repeated</td></tr>
+        <tr><td>You place</td><td>each tile, and a palette on each attribute block</td><td>blocks of tiles (metatiles) that you build first</td></tr>
+        <tr><td>Export</td><td>the nametable (the NES's screen memory) exactly as video memory holds it (<code>.nam</code>, or <code>.rle</code> compressed). Copy it to the PPU and it shows.</td><td>tables that describe the blocks, and a grid of block numbers. Your game turns them into tiles in the nametable, one row or column at a time while scrolling.</td></tr>
+        <tr><td>Size in ROM (NES)</td><td>1024 bytes a screen (less with RLE)</td><td>1×1 blocks: 960 bytes a screen · 2×2: 240 · 4×4: 64, plus the block tables</td></tr>
+        <tr><td>Good for</td><td>title screens, menus, game over, a playfield that does not move</td><td>levels, scrolling backgrounds, anything that repeats</td></tr>
       </tbody>
     </table>
 
     <h3 id="why-blocks">Why blocks, and which size</h3>
-    <p>A level stored tile by tile is big: 960 bytes for each NES screen. Levels repeat the same shapes (a brick, a pipe, sky), so a map stores <em>blocks</em> of tiles once, and the level as one byte per block. The block size is chosen when the map is created (<em>New Map…</em>):</p>
+    <p>Storing a level tile by tile takes a lot of room: 960 bytes for each NES screen. But levels repeat the same shapes again and again (a brick, a pipe, a patch of sky). So a map stores each shape once, as a <em>block</em> of tiles, and stores the level as one byte per block. It is like building with Lego bricks instead of drawing every pixel.</p>
+    <p>You choose the block size when you create the map (<em>New Map…</em>). This table shows, for each size, how many bytes one screen takes, how palettes work, and what it suits:</p>
     <table>
       <thead><tr><th>Size</th><th>A screen is</th><th>Palettes</th><th>Good for</th></tr></thead>
       <tbody>
-        <tr><td><strong>2×2</strong> (default)</td><td>16×15 blocks, 240 bytes</td><td>one per block. On the NES a 2×2 block is exactly one attribute area (16×16 px), so a block can never ask for two palettes.</td><td>most games</td></tr>
-        <tr><td><strong>4×4</strong></td><td>8×8 blocks, 64 bytes (the last row half shows: 30 tile rows are 7½ blocks)</td><td>one per 2×2 quarter. A 4×4 block is one NES attribute byte, exported packed and ready to write to the attribute table.</td><td>big levels, little ROM; coarser shapes</td></tr>
-        <tr><td><strong>1×1</strong></td><td>32×30 cells, 960 bytes</td><td>one per tile, but the NES still has one palette per 2×2 tiles: a warning names every 2×2 area whose tiles disagree.</td><td>free drawing, small maps</td></tr>
+        <tr><td><strong>2×2</strong> (default)</td><td>16×15 blocks, 240 bytes</td><td>One per block. On the NES a 2×2 block is exactly one attribute area (16×16 pixels), so a block can never need two palettes.</td><td>most games</td></tr>
+        <tr><td><strong>4×4</strong></td><td>8×8 blocks, 64 bytes. The last row only half shows, because 30 tile rows are 7½ blocks.</td><td>One per 2×2 quarter. A 4×4 block is exactly one NES attribute byte, which is exported already packed, ready to write.</td><td>big levels in little ROM; shapes are coarser</td></tr>
+        <tr><td><strong>1×1</strong></td><td>32×30 cells, 960 bytes</td><td>One per tile. But the NES still has one palette per 2×2 tiles, so a warning names every 2×2 area whose tiles disagree.</td><td>free drawing, small maps</td></tr>
       </tbody>
     </table>
-    <p>A map can be cut into smaller blocks later (<em>Blocks… › Split into 2×2 / 1×1</em> in the map editor's toolbar): the map looks exactly the same, equal pieces become one block, and the grid grows. Blocks never grow back automatically.</p>
-    <p>Decoding a 2×2 map row into the nametable (labels of a map named <code>play</code>, no prefix, 16 blocks wide; the PPU address set to the row's first tile):</p>
+    <p>You can cut a map into smaller blocks later: <em>Blocks… › Split into 2×2 / 1×1</em> in the map editor's toolbar. The map looks exactly the same afterwards. Identical pieces become one block, and the grid gets bigger. Blocks are never merged back into bigger ones automatically.</p>
+    <p><strong>Example: drawing one row of a 2×2 map.</strong> The routine below uses the labels of a map named <code>play</code> with no prefix, 16 blocks wide. Before calling it, set the PPU address to the first tile of the row on screen. A row of blocks is two rows of tiles: the first loop writes the top half of each block, the second the bottom half.</p>
 <pre><code>row = 3                              ; the map row to draw
         ldx #0
 top:    ldy play_map+row*PLAY_WIDTH,x    ; block number
@@ -143,51 +182,85 @@ bottom: ldy play_map+row*PLAY_WIDTH,x
         inx
         cpx #PLAY_WIDTH
         bne bottom</code></pre>
-    <p>The palette of block <code>y</code> is <code>metatile_pal,y</code>; four neighbouring blocks share one attribute byte, which the game packs (bits 1-0 top left, 3-2 top right, 5-4 bottom left, 7-6 bottom right). With 4×4 blocks <code>metatile_pal</code> already holds that byte.</p>
+    <p>Line by line: <code>ldy play_map+…,x</code> reads the block number at column X of the row into Y. <code>lda metatile_tl,y</code> reads that block's top-left tile number, and <code>sta $2007</code> writes it on screen. Then the top-right tile, and so on. What these tables hold is explained in detail in <a href="#export-maps">Maps: <code>play.map.asm</code></a>.</p>
+    <p>Palettes: the palette of block <code>y</code> is <code>metatile_pal,y</code>. On the NES, four neighbouring blocks share one attribute byte, so your game packs four of these values into one byte: bits 1-0 for the top-left block, 3-2 top right, 5-4 bottom left, 7-6 bottom right. With 4×4 blocks, <code>metatile_pal</code> already holds the packed byte.</p>
 
     <h2 id="assets">Assets</h2>
-    <p>An asset is a file of the project, committed with the code. JSON assets carry <code>"version": 1</code> and <code>"system": "nes"</code>, and name the files they draw with by relative path:</p>
+    <p>An <em>asset</em> is one graphics file of your project, such as a palette or a screen. Assets are ordinary files that you commit with your code. Most are JSON text files; the tile set is a binary file. Every JSON asset says <code>"version": 1</code> and which machine it is for (<code>"system": "nes"</code>). When an asset uses another one (a screen uses a tile set and palettes), it names it by a path relative to itself.</p>
+    <p>This table lists the kinds of asset, which editor opens each, and what it holds:</p>
     <table>
       <thead><tr><th>File</th><th>Editor</th><th>Holds</th></tr></thead>
       <tbody>
-        <tr><td><code>*.chr</code></td><td>Tile Set</td><td>The tiles, in the system's own encoding (NES: 16 bytes a tile, 2 bit planes). A binary file, included as it is.</td></tr>
-        <tr><td><code>*.pal.json</code></td><td>Palettes</td><td>4 background and 4 sprite palettes of 4 colours of the master palette, with names.</td></tr>
-        <tr><td><code>*.screen.json</code></td><td>Screen</td><td>A 32×30 tile screen and its attributes (a palette per 16×16 block); compression <code>none</code> or <code>rle</code>.</td></tr>
-        <tr><td><code>*.map.json</code></td><td>Map</td><td>Metatiles (blocks of 1×1, 2×2 or 4×4 tiles with their palettes) and a map of them, any number of screens wide and high.</td></tr>
-        <tr><td><code>*.msprite.json</code></td><td>Metasprites</td><td>Groups of hardware sprites around an origin, and animations of them.</td></tr>
-        <tr><td><code>*.entities.json</code></td><td>Entities</td><td>Objects placed on a map or screen, their types and fields, and the layout of the table they are exported as.</td></tr>
+        <tr><td><code>*.chr</code></td><td>Tile Set</td><td>The tiles, in the machine's own format (NES: 16 bytes a tile, as 2 “bit planes”). A binary file, included in the game as it is.</td></tr>
+        <tr><td><code>*.pal.json</code></td><td>Palettes</td><td>4 background and 4 sprite palettes of 4 colours each, picked from the master palette, with their names.</td></tr>
+        <tr><td><code>*.screen.json</code></td><td>Screen</td><td>A screen of 32×30 tiles and its attributes (a palette for each 16×16 block). Compression <code>none</code> or <code>rle</code>.</td></tr>
+        <tr><td><code>*.map.json</code></td><td>Map</td><td>Blocks (metatiles of 1×1, 2×2 or 4×4 tiles with their palettes) and a map made of them, any number of screens wide and high.</td></tr>
+        <tr><td><code>*.msprite.json</code></td><td>Metasprites</td><td>Groups of sprites around an origin, and animations of them.</td></tr>
+        <tr><td><code>*.entities.json</code></td><td>Entities</td><td>Objects placed on a map or screen, their types and values, and the layout of the table they are exported as.</td></tr>
       </tbody>
     </table>
-    <p>JSON assets stay text: every edit goes through VS Code's undo, dirty state, save and diff, and <em>Open as Text</em> shows the JSON. The screen, map and metasprite editors draw with the tile set and palettes their asset names; an unsaved edit in an open tile editor shows in them at once.</p>
+    <p>Because JSON assets are text, every edit works with VS Code's usual tools: undo, the “unsaved” dot, save, and diff. <em>Open as Text</em> shows the JSON itself. The screen, map and metasprite editors draw with the tile set and palettes that their asset names. If you change a tile in an open tile editor, the change shows in them at once, even before you save.</p>
 
     <h2 id="editors">The features, one by one</h2>
-    <p>Each feature below says what it is for, how to do it in the editor, what the export contains, and how the game uses it. The pictures are of the example game, <a href="example.html">Rock Patrol</a>, whose graphics are these assets. Every key and button is also listed in the <a href="graphics-reference.html">reference</a>.</p>
+    <p>Each feature below follows the same plan: what it is for, how to use it in the editor, what the export contains, and how your game uses it. The pictures show the example game, <a href="example.html">Rock Patrol</a>, whose graphics were made with the designer. Every key and button is also listed in the <a href="graphics-reference.html">reference</a>.</p>
 
     <h3 id="palettes">Palettes</h3>
     <figure class="shot">
       <a href="img/designer-palettes.png"><img src="img/designer-palettes.png" alt="The Palettes editor on game.pal.json: four background palettes named text, sky, moon and unused, four sprite palettes named ship, shot, rock and burst, each of four swatches with its hexadecimal colour; a ≠ mark on the colour 0 of the palettes that differ from the universal background colour; the NES master palette of 64 colours on the right, with $0D and the repeated blacks crossed out"></a>
       <figcaption>Rock Patrol's palettes: four for the background, four for the sprites.</figcaption>
     </figure>
-    <p><strong>What for.</strong> The NES cannot show any colour anywhere: the background uses 4 palettes and the sprites 4 others, each of 4 colours chosen among the 64 of the master palette. Tiles only hold colour numbers 0–3; the palette decides what those numbers look like.</p>
-    <p><strong>In the editor.</strong> Click a colour of a palette, then a colour of the master palette: it goes there and the next colour is selected, so a palette takes four clicks (the arrow keys move the selection too). Name each palette: the name becomes a constant.</p>
+    <p><strong>What for.</strong> The NES cannot put any colour anywhere. It can show 64 colours in all (the <em>master palette</em>), but at any moment it only uses 8 small palettes: 4 for the background and 4 for the sprites, each of 4 colours. Tiles only hold colour numbers 0 to 3. The palette decides what those numbers look like. Think of a colouring book whose areas are numbered 0–3: the palette is the box of four crayons you colour it with.</p>
+    <p><strong>In the editor.</strong></p>
+    <ol>
+      <li>Click a colour square of a palette.</li>
+      <li>Click a colour of the master palette on the right. It goes into the square, and the next square is selected, so a palette takes four clicks. The arrow keys also move the selection.</li>
+      <li>Give each palette a name (for example <em>sky</em>). The name becomes a constant in the export, such as <code>PAL_SKY</code>.</li>
+    </ol>
+    <p>Three things to know:</p>
     <ul>
-      <li><strong>Colour 0 is special.</strong> The hardware shows one colour, the <em>universal background colour</em> (colour 0 of background palette 0), wherever any background palette uses colour 0; in sprites colour 0 is transparent. The editor draws it that way, marks with ≠ a colour 0 that differs, and <em>Share colour 0</em> makes them all the same.</li>
-      <li><strong>Crossed-out colours</strong> repeat black, or are <code>$0D</code>, a black some televisions take for a sync signal: avoid them.</li>
-      <li>On the C64 the same editor shows the colour registers (<code>$D021</code>…), on the Apple II the fixed colours.</li>
+      <li><strong>Colour 0 is special.</strong> On the background, the NES shows one single colour wherever any palette uses colour 0. That colour is the <em>universal background colour</em>: colour 0 of background palette 0. In sprites, colour 0 is transparent (you see what is behind). The editor shows it this way. It marks with ≠ a colour 0 that differs from the universal one (the NES would not show it), and <em>Share colour 0</em> makes them all the same.</li>
+      <li><strong>Crossed-out colours</strong> in the master palette are repeated blacks, or <code>$0D</code>, a “blacker than black” that some televisions mistake for a synchronisation signal. Avoid them.</li>
+      <li>On the C64 the same editor shows the colour registers (<code>$D021</code>…). On the Apple II it shows the machine's fixed colours.</li>
     </ul>
-    <p><strong>Export.</strong> <code>game.pal.bin</code>, the 32 bytes of palette RAM, and <code>game.pal.asm</code>: <code>palettes:</code> one row of 4 bytes per palette, and a constant per palette, <code>PAL_SKY = 1</code>, to write in attributes or sprite attributes.</p>
-    <p><strong>In the game.</strong> Copy the 32 bytes to <code>$3F00</code> while rendering is off or during vertical blank (the loop is in <a href="#start">Getting started</a>). To change palettes during the game, keep a copy in RAM and copy it in the NMI.</p>
+    <p><strong>Export.</strong> Two files: <code>game.pal.bin</code>, the 32 bytes of the NES palette memory, and <code>game.pal.asm</code>, which holds the same 32 bytes under the label <code>palettes:</code> (one line of 4 bytes per palette) and one constant per palette, such as <code>PAL_SKY = 1</code>. Every value is explained in <a href="#export-palettes">Palettes: <code>game.pal.asm</code></a>.</p>
+    <p><strong>In the game.</strong> Copy the 32 bytes to the PPU address <code>$3F00</code> while the screen is off or during vertical blank (the short pause between two frames when the PPU is not drawing). The loop is in <a href="#start">Getting started</a>. To change palettes while the game runs (a fade, a flash), keep a copy of the 32 bytes in RAM, change the copy, and send it to the PPU in your NMI routine (the routine the NES calls at every vertical blank).</p>
 
     <h3 id="cycles">Colour cycles</h3>
-    <p><strong>What for.</strong> Animating without redrawing a single tile: some colours of a palette turn round, every few frames. Water that flows, lights that blink, a waterfall, a glowing title. The tiles keep their colour numbers; only the colours behind those numbers move.</p>
-    <p><strong>In the editor.</strong> Select a palette and press <em>+ Cycle</em>. Set the palette, the <em>first</em> and <em>last</em> colour that turn (usually 1 to 3: colour 0 is the shared background), and <em>every N frames</em> (1–255, at 60 frames a second). <em>▶ Play cycles</em> turns them in the swatches. At each step every colour of the range moves one place towards <em>last</em>, and the last comes back to <em>first</em>: <code>A B C</code> → <code>C A B</code> → <code>B C A</code>.</p>
-    <p><strong>Export.</strong> In <code>game.pal.asm</code>:</p>
-<pre><code>palette_cycles:
-        .byte 5, 3, 8        ; offset in palette RAM, count, frames
-CYCLE_WATER = 0              ; the row of each cycle
+    <p><strong>What for.</strong> A colour cycle animates the picture without redrawing a single tile. Some colours of a palette swap places every few frames: water seems to flow, lights blink, a waterfall falls, a title glows. The tiles keep their colour numbers. Only the colours behind those numbers move, like rotating the crayons in the colouring-book picture.</p>
+    <p><strong>An example.</strong> Say palette 1 is <code>black, dark blue, blue, light blue</code> and you cycle colours 1 to 3. At each step, every colour of the range moves one place to the right, and the last one comes back to the first place:</p>
+    <table style="width:auto">
+      <thead><tr><th>Step</th><th>colour 1</th><th>colour 2</th><th>colour 3</th></tr></thead>
+      <tbody>
+        <tr><td>start</td><td>dark blue</td><td>blue</td><td>light blue</td></tr>
+        <tr><td>after 1 step</td><td>light blue</td><td>dark blue</td><td>blue</td></tr>
+        <tr><td>after 2 steps</td><td>blue</td><td>light blue</td><td>dark blue</td></tr>
+        <tr><td>after 3 steps</td><td>dark blue</td><td>blue</td><td>light blue</td></tr>
+      </tbody>
+    </table>
+    <p>A wave drawn with colours 1, 2 and 3 in stripes now seems to move. Colour 0 stays out of the range, because it is the shared background colour.</p>
+    <p><strong>In the editor.</strong></p>
+    <ol>
+      <li>Select a palette and press <em>+ Cycle</em>.</li>
+      <li>Give the cycle a name (for example <em>water</em>).</li>
+      <li>Set the <em>palette</em>, the <em>first</em> and the <em>last</em> colour that turn (usually 1 to 3).</li>
+      <li>Set <em>every N frames</em>: how long each step lasts, from 1 to 255 frames (the NES shows 60 frames a second, so 8 frames is about 0.13 s).</li>
+      <li>Press <em>▶ Play cycles</em> to watch the colours turn in the swatches. <em>✕</em> removes a cycle.</li>
+    </ol>
+    <p><strong>Export.</strong> In <code>game.pal.asm</code>, after the palettes, one line per cycle:</p>
+<pre><code>; Colour cycles, one row each: offset of the first colour in palette memory, how many colours turn, frames between two steps.
+palette_cycles:
+        .byte $05, $03, $08 ; water
+
+CYCLE_WATER = 0
 PALETTE_CYCLE_COUNT = 1</code></pre>
-    <p><code>offset</code> is where the first colour sits in palette RAM (palette × 4 + first; sprite palettes start at 16), <code>count</code> is last − first + 1.</p>
-    <p><strong>In the game.</strong> The export only describes the cycles; the game turns the colours. Keep the 32 palette bytes in RAM (copied to <code>$3F00</code> in the NMI) and a timer per cycle:</p>
+    <p>Reading the line <code>$05, $03, $08</code>:</p>
+    <ul>
+      <li><code>$05</code> is the <strong>offset</strong>: where the first turning colour sits in the 32 bytes of palette memory. It is palette × 4 + first colour, here 1 × 4 + 1 = 5. Sprite palettes come after the 16 background bytes, so sprite palette 0 starts at 16.</li>
+      <li><code>$03</code> is the <strong>count</strong>: how many colours turn, last − first + 1, here 3 − 1 + 1 = 3.</li>
+      <li><code>$08</code> is the number of <strong>frames</strong> between two steps.</li>
+      <li><code>CYCLE_WATER = 0</code> is the row number of that cycle in <code>palette_cycles</code>, and <code>PALETTE_CYCLE_COUNT</code> is how many rows there are.</li>
+    </ul>
+    <p><strong>In the game.</strong> The export only <em>describes</em> the cycles. Your game does the turning. Keep the 32 palette bytes in RAM (here <code>pal_shadow</code>, copied to <code>$3F00</code> in the NMI) and a timer per cycle. This routine, called once a frame, turns the first cycle:</p>
 <pre><code>update_cycle:                ; once a frame
         dec cycle_timer
         bne done
@@ -210,33 +283,50 @@ shift:  lda pal_shadow-1,x
         pla
         sta pal_shadow,x     ; the last comes back first
 done:   rts</code></pre>
-    <p>For several cycles, loop over <code>PALETTE_CYCLE_COUNT</code> rows of 3 bytes. A tile is animated only if its pixels use colour numbers of the range and it is shown in that palette. <em>● Live</em> writes palettes into the running game but does not play cycles: the game's code does.</p>
+    <p>How it works: the timer counts down. When it reaches 0, it is reloaded with the frames value, and the colours move. X points at the last colour of the range, which is saved on the stack. Each colour then copies its left neighbour, from the end towards the start. Finally the saved last colour is written into the first place.</p>
+    <p>For several cycles, loop over the <code>PALETTE_CYCLE_COUNT</code> rows (3 bytes each) with one timer each. Remember:</p>
+    <ul>
+      <li>A tile is animated only if its pixels use colour numbers inside the range, and if it is shown in that palette.</li>
+      <li><em>● Live</em> sends palettes into the running game but does not play cycles there: only your game's code does.</li>
+    </ul>
 
     <h3 id="tiles">Tile set</h3>
     <figure class="shot">
       <a href="img/designer-tiles.png"><img src="img/designer-tiles.png" alt="The Tile Set editor on tiles.chr: the sheet of tiles on the left (the ship, the shot, two stars, the rock and the rock turned, two bursts, the heart, the moon and dust, then the digits and letters), the ship's four tiles selected as a 2x2 block and drawn big on the right in white and two blues, the colours of the sprite palette ship of gfx/game.pal.json chosen in the toolbar; tools Pencil, Fill, Line, Rectangle, Picker, Copy, Paste, Flip H, Flip V, Rotate, Clear and Import PNG"></a>
       <figcaption>The ship's four tiles, edited as one 2×2 block, shown in the ship's sprite palette.</figcaption>
     </figure>
-    <p><strong>What for.</strong> Every picture of the game is made of 8×8 tiles; the tile set (<code>.chr</code>) holds them in the machine's own format (NES: 16 bytes a tile, 256 tiles a pattern table). Backgrounds and sprites both point into it by tile number.</p>
+    <p><strong>What for.</strong> Every picture of the game is made of 8×8 tiles. The tile set (<code>.chr</code> file) is the collection of all of them, stored in the machine's own format (NES: 16 bytes a tile, 256 tiles in a pattern table). Both the background and the sprites refer to tiles by their number in this set: “tile 6” is the 7th tile of the sheet, counting from 0.</p>
     <p><strong>In the editor.</strong></p>
     <ul>
-      <li>The sheet on the left shows every tile; click one to edit it on the right. <em>2×2</em> edits the block of four tiles it starts, to draw a 16×16 object across tile edges (the fill crosses them too).</li>
-      <li>Draw with the pencil (<kbd>B</kbd>; the right button picks a colour), eraser (<kbd>E</kbd>), fill (<kbd>G</kbd>), line (<kbd>L</kbd>), rectangle (<kbd>R</kbd>, <kbd>Shift</kbd> filled), picker (<kbd>I</kbd>). Colours are chosen with <kbd>1</kbd>–<kbd>4</kbd>.</li>
-      <li><strong>Select</strong> (<kbd>S</kbd>) frames pixels to move them: drag, nudge with the arrows, <kbd>Delete</kbd> clears, <kbd>Esc</kbd> lets go.</li>
-      <li>On whole tiles (a selection in the sheet, <kbd>Shift</kbd>+click or drag): copy and paste (<kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd>), flip (<kbd>H</kbd>, <kbd>V</kbd>), rotate, clear. <em>+16 tiles</em> adds a row.</li>
-      <li><strong>Palette to view with.</strong> A tile has no colours of its own: choose a palette file and a palette in the toolbar to see it as the game will. The same tile can be a red rock and a grey rock.</li>
+      <li>The <strong>sheet</strong> on the left shows every tile, 16 a row. Click one to edit it, big, on the right. With <em>2×2</em>, you edit the block of four tiles that starts at the selected one. This lets you draw a 16×16 object across tile edges (the fill crosses the edges too).</li>
+      <li><strong>Drawing tools</strong>: pencil (<kbd>B</kbd>; the right mouse button picks the colour under it), eraser (<kbd>E</kbd>), fill (<kbd>G</kbd>), line (<kbd>L</kbd>), rectangle (<kbd>R</kbd>; hold <kbd>Shift</kbd> for a filled one), picker (<kbd>I</kbd>). Choose the colour number with <kbd>1</kbd>–<kbd>4</kbd>.</li>
+      <li><strong>Select</strong> (<kbd>S</kbd>): draw a frame around pixels to move them. Drag them, nudge them with the arrow keys, clear them with <kbd>Delete</kbd>, and press <kbd>Esc</kbd> to drop them.</li>
+      <li><strong>Whole tiles</strong>: select tiles in the sheet (<kbd>Shift</kbd>+click or drag), then copy and paste (<kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd>), flip (<kbd>H</kbd>, <kbd>V</kbd>), rotate or clear them. <em>+16 tiles</em> adds a row of empty tiles at the end.</li>
+      <li><strong>Palette to view with.</strong> A tile has no colours of its own. Choose a palette file and a palette in the toolbar to see it as the game will. The same tile can be a red rock in one palette and a grey rock in another.</li>
     </ul>
-    <p><strong>Export.</strong> Nothing: the <code>.chr</code> is already what the machine reads. The game includes it as it is, in the CHR ROM: <code>.incbin "gfx/tiles.chr"</code> in the CHR segment.</p>
+    <p><strong>Export.</strong> None: the <code>.chr</code> file is already exactly what the machine reads. Your game includes it as it is, in the character ROM: <code>.incbin "gfx/tiles.chr"</code> in the CHR segment (see <a href="#export-build">Putting them in the build</a>).</p>
 
     <h3 id="screens">Screens</h3>
     <figure class="shot">
       <a href="img/designer-screen.png"><img src="img/designer-screen.png" alt="The Screen editor on title.screen.json: the title screen of Rock Patrol, ROCK PATROL, PRESS START, D-PAD MOVES A FIRES and MADE WITH WINASM65 among stars, with the 16x16 attribute grid; on the left the name title, prefix scr_, the tile set and palettes, compression none (.nam) and the tile sheet; tools Paint, Rectangle, Pick and Attribute, the four background palettes"></a>
       <figcaption>Rock Patrol's title screen, with the 16×16 attribute grid.</figcaption>
     </figure>
-    <p><strong>What for.</strong> One fixed screen exactly as video memory holds it: a title, a menu, a game-over screen, a playfield that does not scroll.</p>
-    <p><strong>In the editor.</strong> Pick a tile in the sheet and paint (<kbd>P</kbd>), or fill a rectangle (<kbd>R</kbd>); the right button picks the tile under the mouse. Then the colours: with the Attribute tool (<kbd>A</kbd>) choose a palette (<kbd>1</kbd>–<kbd>4</kbd>) and paint it on 16×16 blocks. A block has one palette for its four tiles — that is the NES, not the editor — so plan the drawing on that grid (<em>Attributes</em> shows it). <em>Overscan</em> shades the top and bottom 8 rows that many televisions hide: keep text out of them.</p>
-    <p><strong>Export.</strong> <code>title.nam</code>, the 960 tiles and 64 attribute bytes (1024 bytes), or with <em>Compression: rle</em> a smaller <code>title.rle</code>; and <code>title.screen.asm</code>, which defines <code>title:</code> (the <code>.incbin</code>) and <code>TITLE_SIZE</code>.</p>
-    <p><strong>In the game.</strong> With rendering off, copy the 1024 bytes to <code>$2000</code> (loop in <a href="#start">Getting started</a>). An RLE screen is pairs <em>count, value</em>, ended by a count of 0:</p>
+    <p><strong>What for.</strong> One fixed screen, stored exactly as video memory holds it: a title, a menu, a game-over screen, or a playfield that does not scroll.</p>
+    <p><strong>In the editor.</strong></p>
+    <ol>
+      <li>Pick a tile in the sheet on the left.</li>
+      <li>Paint it on the screen (<kbd>P</kbd>), or fill a rectangle with it (<kbd>R</kbd>). The right mouse button picks the tile under the mouse.</li>
+      <li>Then add the colours: choose the Attribute tool (<kbd>A</kbd>), choose a palette (<kbd>1</kbd>–<kbd>4</kbd>), and paint it on 16×16 squares. All four tiles of a square share one palette. This is a rule of the NES, not of the editor, so plan your drawing on that grid (the <em>Attributes</em> switch shows it).</li>
+      <li>Switch on <em>Overscan</em> to shade the top and bottom 8 rows of pixels, which many televisions hide. Keep text out of them.</li>
+    </ol>
+    <p><strong>Export.</strong> Two files:</p>
+    <ul>
+      <li><code>title.nam</code>: the 960 tile numbers and the 64 attribute bytes, 1024 bytes in all. With <em>Compression: rle</em> you get a smaller <code>title.rle</code> instead.</li>
+      <li><code>title.screen.asm</code>, which defines the label of the data (an <code>.incbin</code> of the file above) and a constant with its size in bytes.</li>
+    </ul>
+    <p>The byte-by-byte layout is in <a href="#export-screens">Screens: <code>title.screen.asm</code></a>.</p>
+    <p><strong>In the game.</strong> With the screen turned off, copy the 1024 bytes to <code>$2000</code> (the loop is in <a href="#start">Getting started</a>).</p>
+    <p><strong>Compressed screens (RLE).</strong> RLE (run-length encoding) stores repeated bytes as “how many times, which byte”. A screen that is mostly empty sky becomes much smaller. The file is a list of pairs <em>count, value</em>, ended by a count of 0. For example <code>$05, $00</code> means “five times tile 0”. This routine decodes it straight into the PPU (set the PPU address and <code>ptr</code> first):</p>
 <pre><code>rle:    jsr next_byte        ; count
         beq done             ; 0: the end
         tax
@@ -255,33 +345,41 @@ next_byte:                   ; A = the byte at ptr, ptr + 1
 same:   cmp #0               ; flags of the byte read
         rts
 done:</code></pre>
-    <p>The pointer moves one byte at a time, so a pair may cross a page.</p>
+    <p>The pointer moves one byte at a time, so a pair may cross a page boundary without trouble.</p>
 
     <h3 id="maps">Maps and metatiles</h3>
     <figure class="shot">
       <a href="img/designer-map.png"><img src="img/designer-map.png" alt="The Map editor on play.map.json: a map of 16 by 30 metatiles, two screens one above the other with an orange line between them, the starry sky of the game that scrolls; on the left the name play, prefix bg_, the set of 7 metatiles with metatile 0 empty selected, its four corners and its palette, and the tile sheet; tools Paint, Rectangle, Fill, Pick, Resize, + Screen right, + Screen down"></a>
       <figcaption>Rock Patrol's sky: two screens of 2×2 metatiles, one above the other, that scroll in a loop.</figcaption>
     </figure>
-    <p><strong>What for.</strong> Levels bigger than a screen, or that scroll. The level is painted with blocks (metatiles) built once, and stored as one byte per block: see <a href="#map-or-screen">Map or screen?</a> and <a href="#why-blocks">Why blocks</a> for the sizes 1×1, 2×2 and 4×4.</p>
+    <p><strong>What for.</strong> Levels bigger than a screen, or that scroll. You first build a few blocks (metatiles), then paint the level with them. The level is stored as one byte per block. See <a href="#map-or-screen">Map or screen?</a> and <a href="#why-blocks">Why blocks</a> to choose between 1×1, 2×2 and 4×4 blocks.</p>
     <p><strong>In the editor.</strong></p>
     <ol>
-      <li><strong>Build the blocks</strong> on the left: <em>Add</em> a metatile, click a corner of the big block, then a tile of the sheet — the next corner is selected, so a 2×2 block takes four clicks. Choose its palette (with 4×4 blocks, the palette of the quarter of the selected corner). Name it if you like (<em>sky</em>, <em>brick</em>).</li>
-      <li><strong>Paint the level</strong>: select a block in the set, then Paint (<kbd>P</kbd>), Rectangle (<kbd>R</kbd>) or Fill (<kbd>G</kbd>) on the map; the right button picks the block of a cell.</li>
-      <li><strong>Grow it</strong>: <em>+ Screen →</em> and <em>+ Screen ↓</em> add a whole screen; <em>Size</em> and <em>Resize</em> give any size. Orange lines are screen edges.</li>
-      <li><em>Blocks… › Split</em> cuts every block smaller (4×4 → 2×2 → 1×1) without changing the picture.</li>
+      <li><strong>Build the blocks</strong> in the panel on the left. Press <em>Add</em> to make a block. Click a corner of the big block, then a tile of the sheet: the tile goes there and the next corner is selected, so a 2×2 block takes four clicks. Choose its palette (with 4×4 blocks, the palette of the quarter where the selected corner is). Give it a name if you like (<em>sky</em>, <em>brick</em>): it appears in the comments of the export.</li>
+      <li><strong>Paint the level</strong>: select a block in the set, then use Paint (<kbd>P</kbd>), Rectangle (<kbd>R</kbd>) or Fill (<kbd>G</kbd>) on the map. The right mouse button picks the block of a cell.</li>
+      <li><strong>Make it bigger</strong>: <em>+ Screen →</em> and <em>+ Screen ↓</em> add a whole screen to the right or below. <em>Size</em> and <em>Resize</em> give any size. The orange lines show where screens meet.</li>
+      <li>If needed, <em>Blocks… › Split</em> cuts every block smaller (4×4 → 2×2 → 1×1) without changing the picture.</li>
     </ol>
-    <p><strong>Export.</strong> <code>play.map.asm</code>: one table per position in a block (<code>metatile_tl</code>, <code>_tr</code>, <code>_bl</code>, <code>_br</code> for 2×2), indexed by the block number; <code>metatile_pal</code>; <code>play_map</code>, one row of block numbers per map row; <code>PLAY_WIDTH</code>, <code>PLAY_HEIGHT</code>, <code>METATILE_COUNT</code>.</p>
-    <p><strong>In the game.</strong> Decode a row or a column of blocks into the nametable when it scrolls into view; the routine for a row is in <a href="#why-blocks">Why blocks</a>. Collision is often read from the map too: the block number under the player tells whether it is solid.</p>
+    <p><strong>Export.</strong> <code>play.map.asm</code> holds three things: the description of each block (which tiles, which palette), the grid of block numbers, and the sizes. Every line and every value is explained with Rock Patrol's real file in <a href="#export-maps">Maps: <code>play.map.asm</code></a>.</p>
+    <p><strong>In the game.</strong> When a new row or column of the level scrolls into view, your game turns its blocks into tiles in the nametable. The routine for a row is in <a href="#why-blocks">Why blocks</a>. Many games also use the map for collisions: the block number under the player tells whether the ground there is solid.</p>
 
     <h3 id="metasprites">Metasprites</h3>
     <figure class="shot">
       <a href="img/designer-metasprites.png"><img src="img/designer-metasprites.png" alt="The Metasprites editor on objects.msprite.json: the list of seven metasprites on the left (ship, shot, rock, rock turned, burst, burst wide and heart) with the ship selected, its prefix spr_, tile set ../chr/tiles.chr and palettes game.pal.json; the ship's four sprites in the middle with the magenta origin cross; statistics: 4 tiles, max 2 on one scanline (limit 8), size 17x17 px; on the right the tile sheet and the animation rock, two frames rock and rock turned of 12 frames each, looping, with Play and onion skin"></a>
       <figcaption>The ship: four hardware sprites around the origin (the magenta cross).</figcaption>
     </figure>
-    <p><strong>What for.</strong> A hardware sprite is one 8×8 tile. A character is several of them that move together: a metasprite is that group, each tile placed relative to an <em>origin</em> (the point the game moves: the feet, the centre).</p>
-    <p><strong>In the editor.</strong> Choose a tile in the sheet and click the drawing to place it (<em>Snap</em> 8 px aligns it on the grid); drag to move, arrows to nudge, right-click to delete. <kbd>H</kbd>/<kbd>V</kbd> flip a tile, <kbd>B</kbd> puts it behind the background, <kbd>1</kbd>–<kbd>4</kbd> its sprite palette. Drag the cross to move the origin. <em>Edit tile</em> (or a double-click) opens the tile set on that tile. Under the drawing, the most sprites on one line of pixels: the NES shows 8, more flicker or vanish, and the editor warns.</p>
-    <p><strong>Export.</strong> <code>objects.msprite.asm</code>: per metasprite a list <code>.byte dy, tile, attributes, dx</code> (offsets from the origin, in the order of the sprite table) ended by <code>$80</code>; <code>metasprites_lo</code>/<code>_hi</code>, the address of each; <code>MS_SHIP</code>, its number.</p>
-    <p><strong>In the game.</strong> Add the origin to each offset and copy into the sprite table (<code>$0200</code>, sent by OAM DMA in the NMI):</p>
+    <p><strong>What for.</strong> On the NES a hardware sprite is a single 8×8 tile. A character is usually bigger, so it is made of several sprites that move together. A metasprite is that group. Each tile is placed relative to one point, the <em>origin</em>: the point your game moves around the screen (often the feet or the centre of the character).</p>
+    <p><strong>In the editor.</strong></p>
+    <ol>
+      <li>Choose a tile in the sheet on the right, then click the drawing to place it. <em>Snap</em> 8 px lines it up on an 8-pixel grid.</li>
+      <li>Drag a tile to move it, or nudge it with the arrow keys. Right-click deletes it.</li>
+      <li>With a tile selected: <kbd>H</kbd> / <kbd>V</kbd> flip it, <kbd>B</kbd> puts it behind the background, <kbd>1</kbd>–<kbd>4</kbd> choose its sprite palette.</li>
+      <li>Drag the magenta cross to move the origin.</li>
+      <li><em>Edit tile</em> (or a double-click) opens the tile set on that tile, so you can retouch it.</li>
+    </ol>
+    <p>Under the drawing, the editor shows the largest number of sprites on one line of pixels (a <em>scanline</em>). The NES can show only 8 sprites on a scanline: more flicker or vanish, and the editor warns you.</p>
+    <p><strong>Export.</strong> <code>objects.msprite.asm</code>: for each metasprite, a list of its sprites (position from the origin, tile, attributes), then tables that give the address of each metasprite by number. Every value is read with Rock Patrol's ship in <a href="#export-metasprites">Metasprites: <code>objects.msprite.asm</code></a>.</p>
+    <p><strong>In the game.</strong> To draw a metasprite, add the origin to each sprite's offset and copy the result into the sprite table in RAM (<code>$0200</code>), which your NMI sends to the PPU with OAM DMA (one write to <code>$4014</code> that copies 256 bytes). OAM is the PPU's sprite memory: 64 entries of 4 bytes. The routine:</p>
 <pre><code>draw_ms:                     ; A = metasprite number, ms_x/ms_y = origin, X = OAM index
         tay
         lda metasprites_lo,y
@@ -313,18 +411,56 @@ next:   lda (ptr),y          ; dy
         inx
         bne next
 done:   rts</code></pre>
+    <p>How it works: the two tables give the address of the metasprite's list, stored in <code>ptr</code>. Each row is then read in order. The first byte is the vertical offset: if it is <code>$80</code>, the list is over. Otherwise it is added to the origin's Y and stored. The tile and the attributes are copied unchanged. The last byte, the horizontal offset, is added to the origin's X. X moves on by 4, to the next OAM entry.</p>
 
     <h3 id="animations">Animations</h3>
-    <p><strong>What for.</strong> Walking, exploding, blinking: an animation shows metasprites one after another, each for a number of frames.</p>
-    <p><strong>In the editor.</strong> In the right pane, <em>New</em> makes an animation of the selected metasprite; <em>+ Frame</em> adds one. Each frame names a metasprite and a duration in 1/60 s. A frame can also <em>move</em> it (dx, dy), <em>mirror</em> it about the origin (↔ ↕: a character walking left is the right walk mirrored, no new tiles) or show it in another palette (a hit flash). <em>Loop</em> starts again after the last frame. <em>▶ Play</em> (<kbd>Space</kbd>) previews at 60 frames a second; <em>Onion skin</em> shows the previous frame faintly.</p>
-    <p><strong>Export.</strong> <code>walk_anim:</code> rows <code>.byte metasprite, duration</code>, ended by <code>.byte $FF, loop</code> (1: start again, 0: stay on the last). When frames move, mirror or recolour, also <code>walk_anim_fx:</code> rows <code>.byte dx, dy, flags</code> (bit 7 flip V, bit 6 flip H, bit 4 set when bits 0–1 give the palette).</p>
-    <p><strong>In the game.</strong> Keep a frame index and a timer per object; when the timer runs out, move to the next row; on <code>$FF</code>, go back to row 0 if <code>loop</code> is 1. Draw the row's metasprite with the routine above; with <code>_fx</code>, add dx/dy to the origin and, for flips, negate dx (or dy) and toggle the attribute's flip bits.</p>
+    <p><strong>What for.</strong> Walking, exploding, blinking. An animation shows metasprites one after another, each for a number of frames, like the pages of a flip book.</p>
+    <p><strong>In the editor</strong> (right-hand panel of the metasprite editor):</p>
+    <ol>
+      <li>Select a metasprite and press <em>New</em>: an animation starts with it as its first frame.</li>
+      <li>Press <em>+ Frame</em> to add a frame. Each frame names a metasprite and a duration in frames (1/60 s each).</li>
+      <li>Optionally, a frame can also:
+        <ul>
+          <li><em>move</em> the metasprite by dx, dy pixels;</li>
+          <li><em>mirror</em> it around the origin (↔ ↕). A character walking left is the right walk mirrored, with no new tiles;</li>
+          <li>show it in another palette (a flash when the character is hit).</li>
+        </ul>
+      </li>
+      <li>Tick <em>Loop</em> to start again after the last frame.</li>
+      <li>Press <em>▶ Play</em> (<kbd>Space</kbd>) to preview at 60 frames a second. <em>Onion skin</em> shows the previous frame faintly behind the current one.</li>
+    </ol>
+    <p><strong>Export.</strong> Rock Patrol's rock turns by showing two metasprites, 12 frames each, in a loop. Its export, from <code>objects.msprite.asm</code>:</p>
+<pre><code>spr_rock_anim:
+        .byte 2, 12      ; show metasprite 2 (rock) for 12 frames
+        .byte 3, 12      ; then metasprite 3 (rock turned) for 12 frames
+        .byte $FF, 1     ; end of the list; 1 = loop</code></pre>
+    <ul>
+      <li>Each row is <em>metasprite number, duration in frames</em>. The numbers are the <code>MS_</code> constants: <code>SPR_MS_ROCK = 2</code>, <code>SPR_MS_ROCK_TURNED = 3</code>.</li>
+      <li><code>$FF</code> ends the list. The byte after it says what happens next: <code>1</code> start again from the first row, <code>0</code> stay on the last frame. Rock Patrol's explosion, <code>spr_burst_anim</code>, ends with <code>$FF, 0</code>: it plays once.</li>
+      <li>When some frames move, mirror or recolour the metasprite, a second table follows, <code>spr_rock_anim_fx</code>, with one row <em>dx, dy, flags</em> per frame. dx and dy are the move in pixels (signed). In flags, bit 7 means flip vertically, bit 6 flip horizontally, and bit 4 means “bits 1-0 give the palette to use”.</li>
+    </ul>
+    <p><strong>In the game.</strong></p>
+    <ol>
+      <li>Keep, for each object, a row index and a timer.</li>
+      <li>Each frame, count the timer down. When it reaches 0, go to the next row and load its duration into the timer.</li>
+      <li>If the row starts with <code>$FF</code>: go back to row 0 if the next byte is 1, or stay on the last row if it is 0.</li>
+      <li>Draw the row's metasprite with the routine of <a href="#metasprites">Metasprites</a>.</li>
+      <li>With an <code>_fx</code> table, add dx and dy to the origin. For a flip, negate each sprite's dx (or dy) and toggle the flip bits of its attributes.</li>
+    </ol>
 
     <h3 id="hitbox">Hitboxes</h3>
-    <p><strong>What for.</strong> Collisions: a rectangle, usually smaller than the drawing, that the game tests against others.</p>
-    <p><strong>In the editor.</strong> Tick <em>Hitbox</em> on a metasprite; it starts around its tiles. Set x, y (from the origin), w, h; it shows green and dashed.</p>
-    <p><strong>Export.</strong> <code>ship_hitbox: .byte x, y, width, height</code> (x and y signed, from the origin).</p>
-    <p><strong>In the game.</strong> Two boxes touch when each starts before the other ends, on both axes:</p>
+    <p><strong>What for.</strong> Collisions. A hitbox is a rectangle, usually a bit smaller than the drawing, that your game tests against other hitboxes to know whether two objects touch (a shot and a rock, the ship and a rock). A smaller box feels fairer to the player.</p>
+    <p><strong>In the editor.</strong></p>
+    <ol>
+      <li>Tick <em>Hitbox</em> on a metasprite. A box appears around its tiles, drawn green and dashed.</li>
+      <li>Set x and y (the top-left corner, measured from the origin, may be negative), then w and h (width and height in pixels).</li>
+    </ol>
+    <p><strong>Export.</strong> One line per metasprite that has a hitbox:</p>
+<pre><code>; x, y from the origin (signed), width, height
+spr_ship_hitbox:
+        .byte $02, $03, $0C, $0A</code></pre>
+    <p>This example (not from Rock Patrol, whose objects have no hitbox) reads: the box starts 2 pixels right of the origin and 3 pixels below it, and is 12 pixels wide and 10 high. A value of <code>$FE</code> for x would mean −2, two pixels to the left.</p>
+    <p><strong>In the game.</strong> Two boxes touch when, on both axes, each one starts before the other ends. The code below tests the horizontal axis; repeat it for the vertical axis:</p>
 <pre><code>; a: left a_x, width a_w; b: left b_x, width b_w (positions = origin + hitbox x)
         lda a_x
         clc
@@ -340,17 +476,29 @@ done:   rts</code></pre>
 miss:</code></pre>
 
     <h3 id="entities">Entities</h3>
-    <p><strong>What for.</strong> Placing enemies, items, doors, the player's start on a level, and getting them as a table the game reads when the level starts. The editor draws the map or screen underneath, and each entity as its type's metasprite.</p>
+    <p><strong>What for.</strong> Placing the objects of a level: enemies, items, doors, the player's start. You place them by clicking on the level, and get a table your game reads when the level starts, to create them. The editor draws the map or screen underneath, and each entity with its type's metasprite, so you see the level as the player will.</p>
+    <p>Two words first. A <strong>type</strong> is a kind of object (“bat”, “coin”). A <strong>field</strong> is an extra value every entity carries, such as a direction or a speed.</p>
     <p><strong>In the editor.</strong></p>
     <ol>
-      <li>In the side panel, choose the <em>Background</em> (a map or screen) and the <em>Sprites</em> (a metasprite file).</li>
-      <li><strong>Types</strong>: <em>Add</em> one per kind of object, with a name, an id (a number, or a symbol of your code such as <code>ENEMY_BAT</code>) and the metasprite it is drawn as.</li>
-      <li><strong>Fields</strong> (optional): values every entity carries, such as a direction or a speed: a name, a width in bits, named values (<code>left, right</code>) and a default. A type can give its own defaults.</li>
-      <li><strong>Place</strong>: choose a type in the toolbar, click the map (<kbd>P</kbd>). Select (<kbd>S</kbd>) to drag; arrows move by the grid; <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates, <kbd>Del</kbd> deletes. A selected entity's fields are edited in the panel.</li>
-      <li><strong>Export</strong> settings decide the table's shape, and its size in bytes is shown as you change them: the columns (<code>type, x, y</code> and fields) and their bits, positions snapped to a grid (x stored in 8 px units takes fewer bits), a count at the start or an end byte, sorted by x for a game that scrolls right, positions as gaps from the previous one, one list per screen, shared templates, and a pointer table over every level of the folder.</li>
+      <li>In the side panel, choose the <em>Background</em> (a map or screen to draw under) and the <em>Sprites</em> (a metasprite file).</li>
+      <li><strong>Types</strong>: press <em>Add</em> once per kind of object. Give it a name, an id (a number, or a symbol of your code such as <code>ENEMY_BAT</code>) and the metasprite it is drawn as.</li>
+      <li><strong>Fields</strong> (optional): add values every entity carries. Each field has a name, a width in bits, named values if you like (<code>left, right</code>) and a default value. A type can have its own defaults.</li>
+      <li><strong>Place</strong>: choose a type in the toolbar and click the level (tool <kbd>P</kbd>). With Select (<kbd>S</kbd>) you drag entities; the arrow keys move them by the grid; <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates one, <kbd>Del</kbd> deletes it. The fields of the selected entity are edited in the panel.</li>
+      <li><strong>Export settings</strong> decide the shape of the table, and its size in bytes is shown as you change them. You can choose:
+        <ul>
+          <li>the columns (<code>type, x, y</code> and the fields) and how many bits each takes;</li>
+          <li>a grid for positions (x stored in units of 8 pixels needs fewer bits);</li>
+          <li>a count at the start of the table, or an end byte after it;</li>
+          <li>sorting by x, for a game that scrolls to the right and creates objects as they come into view;</li>
+          <li>positions stored as the gap from the previous entity;</li>
+          <li>one list per screen;</li>
+          <li>shared templates (each combination of values stored once);</li>
+          <li>a pointer table that lists every level of the folder.</li>
+        </ul>
+      </li>
     </ol>
-    <p><strong>Export.</strong> <code>level1.entities.asm</code>: the table (<code>level1_entities</code>), and constants: <code>TYPE_BAT</code>, the field values, the entry size and, per column, <code>_BYTE</code>, <code>_SHIFT</code> and <code>_MASK</code>, so the reader follows the layout even when you change it.</p>
-    <p><strong>In the game.</strong> With the default layout (a byte each for type, x, y) and an end byte <code>$FF</code>:</p>
+    <p><strong>Export.</strong> <code>level1.entities.asm</code>: the table (<code>level1_entities</code>) and constants. <code>TYPE_BAT</code> is the number of the type “bat”, the field values get names too, and for each column three constants say where it lies in an entry. A real example is read value by value in <a href="#export-entities">Entities: <code>level1.entities.asm</code></a>.</p>
+    <p><strong>In the game.</strong> With the default layout (one byte each for type, x and y) and the end byte <code>$FF</code>, this loop creates every entity:</p>
 <pre><code>        ldy #0
 spawn:  lda level1_entities,y   ; type
         cmp #$FF
@@ -371,15 +519,21 @@ done:</code></pre>
     <p>The assets you draw are JSON files that only the designer reads. The game needs bytes it can include. An <em>export</em> turns each asset into ready-made assembly sources and binary files, written <strong>next to the asset</strong>. You include those files in your program the way you include any of your own sources.</p>
 
     <h3 id="export-when">When they are written</h3>
+    <p>You rarely have to think about it. Exports are written in three cases:</p>
     <ul>
-      <li><strong>On save</strong>: saving an asset exports it (setting <code>winasm65Graphics.exportOnSave</code>, on by default). Problems go to the Problems panel, on the line of the JSON value at fault, and an asset with errors exports nothing.</li>
-      <li><strong>On demand</strong>: <em>Export Asset</em> (editor title bar or Explorer menu) or <em>Export All Assets in Folder</em>.</li>
-      <li><strong>Without VS Code</strong>: <code>WinASM65.Designer export gfx</code> exports a folder, for a build script or CI.</li>
+      <li><strong>When you save</strong> an asset. This is controlled by the setting <code>winasm65Graphics.exportOnSave</code>, on by default. Problems go to the Problems panel, on the line of the JSON value at fault. An asset with errors exports nothing, so a broken file never replaces a good export.</li>
+      <li><strong>When you ask</strong>: <em>Export Asset</em> (in the editor's title bar or the Explorer's menu) or <em>Export All Assets in Folder</em>.</li>
+      <li><strong>Without VS Code</strong>: <code>WinASM65.Designer export gfx</code> exports a whole folder, for a build script or a CI server.</li>
     </ul>
-    <p>Every generated source starts with comments that say what its values mean (for a map, the list of its blocks with their tiles and palette), then <code>; Generated by WinASM65.Graphics from … - do not edit</code>. Do not edit these files: change the asset instead, and the next export rewrites them. Commit them with the code, so the game builds with the assembler alone. A tile set (<code>.chr</code>) is not exported: it is already in the machine's format.</p>
+    <p>Every generated source starts with <code>; Generated by WinASM65.Graphics from … - do not edit</code>, followed by comments that say what its values mean (for a map, the list of its blocks with their tiles and palette). Do not edit these files by hand: change the asset instead, and the next export rewrites them. Commit them with your code, so that the game can be built with the assembler alone. A tile set (<code>.chr</code>) is not exported, because it is already in the machine's format.</p>
 
     <h3 id="export-names">Names</h3>
-    <p>A label is the asset's <code>prefix</code> followed by the name in lower snake case. A constant is the same in upper case. The prefix is used as written, with no separator added, so end it with <code>_</code>. Prefixes keep two files from defining the same name, for example two maps that would both define <code>metatile_tl</code>.</p>
+    <p>The exports define <em>labels</em> (names of addresses, in lower case, such as <code>spr_ship</code>) and <em>constants</em> (names of numbers, in upper case, such as <code>SPR_MS_SHIP</code>). A name is built from two parts:</p>
+    <ol>
+      <li>the asset's <strong>prefix</strong>, which you type in the editor (for example <code>spr_</code>). It is used exactly as written, with no separator added, so end it with <code>_</code>;</li>
+      <li>the item's name, written in lower case with <code>_</code> between words (“Ship Left” and “shipLeft” both become <code>ship_left</code>).</li>
+    </ol>
+    <p>Prefixes keep two files from defining the same name: two maps would otherwise both define <code>metatile_tl</code>. This table shows three examples, one per row:</p>
     <table>
       <thead><tr><th>Asset, prefix</th><th>Name in the editor</th><th>Label</th><th>Constant</th></tr></thead>
       <tbody>
@@ -390,80 +544,132 @@ done:</code></pre>
     </table>
 
     <h3 id="export-build">Putting them in the build</h3>
-    <p>Exported sources hold data only (labels, <code>.byte</code> rows, constants), with no <code>.org</code>. They go wherever you <code>.include</code> them, normally in read-only data in program ROM. An <code>.incbin</code> inside them names its file relative to the exported source, so the include works from any folder. In Rock Patrol, <code>src/data.asm</code> is the first 16 KB of program ROM:</p>
+    <p>Exported sources hold only data (labels, <code>.byte</code> lines, constants), with no <code>.org</code>. So they land wherever you <code>.include</code> them, normally among the read-only data of your program ROM. When one of them contains an <code>.incbin</code>, the file name is relative to the exported source itself, so the include works from any folder.</p>
+    <p>In Rock Patrol, <code>src/data.asm</code> is the first 16 KB of program ROM, and includes the exports like this:</p>
 <pre><code>        .org $8000
         .include "../gfx/game.pal.asm"
         .include "../gfx/title.screen.asm"   ; .incbin "title.nam", found beside it
         .include "../gfx/over.screen.asm"
         .include "../gfx/play.map.asm"</code></pre>
-    <p>The game's code is a separate unit that uses these names (<code>config.json</code> makes it depend on <code>data.asm</code>). The metasprites are included in <code>game.asm</code> itself. The tile set goes into the character ROM. Rock Patrol names <code>chr/tiles.chr</code> in the <code>Output</code> files of <code>config.json</code>, after the program. A single-file build can use <code>.incbin "chr/tiles.chr"</code> in its CHR part instead.</p>
+    <p>The game's code is a separate unit that uses these names (<code>config.json</code> makes it depend on <code>data.asm</code>). The metasprites are included in <code>game.asm</code> itself. The tile set goes into the character ROM: Rock Patrol lists <code>chr/tiles.chr</code> among the <code>Output</code> files of <code>config.json</code>, after the program. A build made of a single file can instead write <code>.incbin "chr/tiles.chr"</code> in its CHR part.</p>
+    <p>In short, this table says where each exported file goes:</p>
     <table>
       <thead><tr><th>File</th><th>Goes</th></tr></thead>
       <tbody>
-        <tr><td><code>*.pal.asm</code>, <code>*.screen.asm</code>, <code>*.map.asm</code>, <code>*.msprite.asm</code>, <code>*.entities.asm</code></td><td><code>.include</code> in program ROM, read-only data</td></tr>
+        <tr><td><code>*.pal.asm</code>, <code>*.screen.asm</code>, <code>*.map.asm</code>, <code>*.msprite.asm</code>, <code>*.entities.asm</code></td><td><code>.include</code> it in program ROM, among read-only data</td></tr>
         <tr><td><code>*.nam</code>, <code>*.rle</code></td><td>nothing to do: the matching <code>.screen.asm</code> includes it</td></tr>
-        <tr><td><code>*.pal.bin</code></td><td>optional: the same 32 bytes as <code>palettes:</code>, for <code>.incbin</code> or another tool</td></tr>
-        <tr><td><code>*.chr</code></td><td>character ROM (NES), or wherever the machine reads its characters</td></tr>
+        <tr><td><code>*.pal.bin</code></td><td>optional: the same 32 bytes as <code>palettes:</code>, for an <code>.incbin</code> or another tool</td></tr>
+        <tr><td><code>*.chr</code></td><td>the character ROM (NES), or wherever the machine reads its characters</td></tr>
       </tbody>
     </table>
 
     <h3 id="export-palettes">Palettes: <code>game.pal.asm</code>, <code>game.pal.bin</code></h3>
+    <p>This is Rock Patrol's real file, without its header comments:</p>
 <pre><code>palettes:
         .byte $0F, $30, $10, $00 ; background 0: text
         .byte $0F, $00, $10, $30 ; background 1: sky
-        …
+        .byte $0F, $07, $17, $27 ; background 2: moon
+        .byte $0F, $30, $10, $00 ; background 3: unused
         .byte $0F, $30, $21, $11 ; sprite 0: ship
-        …
+        .byte $0F, $16, $27, $38 ; sprite 1: shot
+        .byte $0F, $07, $17, $27 ; sprite 2: rock
+        .byte $0F, $16, $27, $37 ; sprite 3: burst
+
 PAL_TEXT = 0
 PAL_SKY = 1
-PAL_SHIP = 4</code></pre>
+PAL_MOON = 2
+PAL_UNUSED = 3
+PAL_SHIP = 4
+PAL_SHOT = 5
+PAL_ROCK = 6
+PAL_BURST = 7</code></pre>
     <ul>
-      <li><code>palettes</code>: 32 bytes, in the order of palette RAM: the 4 background palettes, then the 4 sprite palettes. Copy them as they are to <code>$3F00</code>.</li>
-      <li><strong>Reading the values</strong>: each value is a colour number of the NES master palette (the swatches of the editor show them). <code>background 1: sky</code> is <code>$0F, $00, $10, $30</code>: <code>$0F</code> black (colour 0, the shared background), <code>$00</code> dark grey, <code>$10</code> light grey, <code>$30</code> white. A tile pixel of colour 2 drawn in palette 1 is therefore light grey.</li>
-      <li><code>PAL_&lt;NAME&gt;</code> is the palette's number in that list (0–3 background, 4–7 sprites). For attribute bits, use <code>PAL_SKY</code> (0–3). For a sprite's attribute byte, subtract 4: <code>PAL_SHIP - 4</code>.</li>
-      <li>With cycles, also <code>palette_cycles</code>, <code>CYCLE_&lt;NAME&gt;</code> and <code>PALETTE_CYCLE_COUNT</code>: see <a href="#cycles">Colour cycles</a>.</li>
+      <li><strong><code>palettes</code></strong> is 32 bytes, in the order of the NES palette memory: the 4 background palettes, then the 4 sprite palettes. Copy them as they are to <code>$3F00</code>. <code>game.pal.bin</code> holds the same 32 bytes as a binary file.</li>
+      <li><strong>Each line is one palette</strong>, and each value is a colour number of the NES master palette (the editor's swatches show them). The comment gives the palette's group, number and name.</li>
+      <li><strong>Reading a line</strong>: <code>background 1: sky</code> is <code>$0F, $00, $10, $30</code>. <code>$0F</code> is black (colour 0, the shared background), <code>$00</code> dark grey, <code>$10</code> light grey, <code>$30</code> white. So a tile pixel of colour number 2 drawn in palette 1 shows light grey. In the same way the ship (<code>sprite 0</code>) is white (<code>$30</code>), light blue (<code>$21</code>) and dark blue (<code>$11</code>).</li>
+      <li><strong><code>PAL_&lt;NAME&gt;</code></strong> is the palette's line number in that list: 0–3 for the background, 4–7 for sprites. For the attribute bits of the background, use it directly (<code>PAL_SKY</code> is 1). For the attribute byte of a sprite, which counts sprite palettes from 0, subtract 4: <code>PAL_SHIP - 4</code> is 0.</li>
+      <li>With colour cycles, the file also defines <code>palette_cycles</code>, <code>CYCLE_&lt;NAME&gt;</code> and <code>PALETTE_CYCLE_COUNT</code>: see <a href="#cycles">Colour cycles</a>.</li>
     </ul>
 
     <h3 id="export-screens">Screens: <code>title.screen.asm</code>, <code>title.nam</code></h3>
+    <p>The source file is short. It gives a name to the binary file and says how big it is:</p>
 <pre><code>scr_title:
         .incbin "title.nam"
+
 SCR_TITLE_SIZE = 1024</code></pre>
-    <p><code>title.nam</code> is exactly what the PPU holds in a nametable, 1024 bytes. Byte 0 is the tile at the top left of the screen, byte 1 the one to its right, byte 32 the first tile of the second row; byte 960 gives the palettes of the top-left 32×32 pixels.</p>
+    <ul>
+      <li><code>scr_title</code> is the address of the screen data in ROM (<code>scr_</code> is the prefix set in the editor, <code>title</code> the screen's name).</li>
+      <li><code>.incbin "title.nam"</code> pastes the bytes of <code>title.nam</code> there.</li>
+      <li><code>SCR_TITLE_SIZE</code> is the number of bytes: 1024.</li>
+    </ul>
+    <p><code>title.nam</code> is exactly what the PPU holds in a nametable (its screen memory). Imagine the screen as a grid of 32 tiles across and 30 down, read like a book: byte 0 is the tile at the top left, byte 1 the one to its right, byte 31 the last one of the first row, byte 32 the first tile of the second row. After the 960 tiles come the palettes. The table below gives the two parts:</p>
     <table>
       <thead><tr><th>Bytes</th><th>Holds</th></tr></thead>
       <tbody>
-        <tr><td>0–959</td><td>the tile numbers, 32 a row, 30 rows, top left first</td></tr>
-        <tr><td>960–1023</td><td>the attribute table: 64 bytes, 8 a row. Each byte covers 32×32 pixels (4 blocks of 16×16), 2 bits a block: bits 1-0 top left, 3-2 top right, 5-4 bottom left, 7-6 bottom right</td></tr>
+        <tr><td>0–959</td><td>the tile numbers, 32 a row, 30 rows, top left first. A value of 6 means “tile 6 of the tile set”.</td></tr>
+        <tr><td>960–1023</td><td>the attribute table: 64 bytes, 8 a row. Each byte covers a 32×32 pixel square (4 blocks of 16×16) and gives 2 bits to each block: bits 1-0 top left, 3-2 top right, 5-4 bottom left, 7-6 bottom right. Each 2-bit value is a background palette number, 0 to 3.</td></tr>
       </tbody>
     </table>
-    <p>Copy all of it to <code>$2000</code> (or <code>$2400</code>…) with rendering off: the loop is in <a href="#start">Getting started</a>. With <em>Compression: rle</em>, <code>title.rle</code> holds pairs <em>count, value</em> ended by a count of 0, and <code>SCR_TITLE_SIZE</code> is its compressed size. The decoder is in <a href="#screens">Screens</a>. On the C64 a screen exports its characters and colour RAM; on the Apple II, a whole hi-res page (<code>.hgr</code>, 8 KB) or lo-res page (<code>.gr</code>, 1 KB), ready to copy to the screen memory.</p>
+    <p>Example of an attribute byte: <code>$24</code> is <code>00 10 01 00</code> in binary. Reading from the right: top left palette 0, top right palette 1, bottom left palette 2, bottom right palette 0.</p>
+    <p>Copy all of it to <code>$2000</code> (or <code>$2400</code>…) with the screen off: the loop is in <a href="#start">Getting started</a>.</p>
+    <p>With <em>Compression: rle</em>, the binary file is <code>title.rle</code>: pairs <em>count, value</em> ended by a count of 0, and <code>SCR_TITLE_SIZE</code> is its compressed size. The decoder is in <a href="#screens">Screens</a>.</p>
+    <p>On other machines: on the C64 a screen exports its characters and its colour RAM; on the Apple II, a whole hi-res page (<code>.hgr</code>, 8 KB) or lo-res page (<code>.gr</code>, 1 KB), ready to copy to screen memory.</p>
 
     <h3 id="export-maps">Maps: <code>play.map.asm</code></h3>
-<pre><code>bg_metatile_tl:
-        .byte 0, 6, 0, 0, 29, 0, 25     ; top-left tile of blocks 0, 1, 2…
-bg_metatile_tr:
-        .byte 0, 0, 0, 7, 0, 31, 26
-bg_metatile_bl:
-        .byte 0, 0, 0, 0, 0, 29, 27
-bg_metatile_br:
-        .byte 0, 0, 6, 0, 30, 0, 28
-bg_metatile_pal:
-        .byte 1, 1, 1, 1, 1, 1, 2       ; palette of each block
-bg_play_map:
-        .byte 0, 0, 0, 0, 0, 3, 4, 0, 0, 0, 1, 0, 4, 1, 0, 0   ; row 0: 16 block numbers
-        .byte 0, 4, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 4, 0, 0, 3   ; row 1
-        …
-BG_PLAY_WIDTH = 16
-BG_PLAY_HEIGHT = 30
-BG_METATILE_COUNT = 7</code></pre>
-    <ul>
-      <li><strong>Reading the values</strong>, with the comments at the top of the file: <code>; block 4 "dust": tiles $1D $00 $00 $1E, palette 1</code>. Block 4 is the fifth value of each table: <code>bg_metatile_tl</code> 29 (<code>$1D</code>), <code>_tr</code> 0, <code>_bl</code> 0, <code>_br</code> 30 (<code>$1E</code>), <code>bg_metatile_pal</code> 1. That is a 16×16 square with tile <code>$1D</code> at its top left and <code>$1E</code> at its bottom right (tile 0 is blank in <code>tiles.chr</code>), in background palette 1, <em>sky</em>. In the map, the first row <code>0, 0, 0, 0, 0, 3, 4, …</code> reads: five empty blocks, then block 3 (a bright star), then block 4 (dust), across the top of the first screen. The values in the tables are tile numbers; the values in the map are block numbers.</li>
-      <li>The <strong>block tables</strong> are read by block number: the tiles of block <code>n</code> are <code>metatile_tl,n</code>, <code>metatile_tr,n</code>, <code>metatile_bl,n</code> and <code>metatile_br,n</code>, and its palette is <code>metatile_pal,n</code>. With 1×1 blocks there is a single table, <code>metatile_tile</code>. With 4×4 blocks there are 16, <code>metatile_t0</code>…<code>t15</code> row by row, and <code>metatile_pal</code> already holds the attribute byte.</li>
-      <li>The <strong>map</strong> is one row of block numbers per map row, <code>WIDTH</code> bytes each. Block (x, y) is at <code>play_map + y × WIDTH + x</code>.</li>
-      <li>Your game turns blocks into tiles in the nametable, a row or a column at a time as the screen scrolls. The routine is in <a href="#why-blocks">Why blocks</a>.</li>
-    </ul>
+    <p><strong>The idea in one picture.</strong> Think of the map as a sticker album. You draw a few <em>stickers</em> once: each one is a square of 2×2 tiles, called a <em>block</em> (or metatile). The level is then just a grid that says which sticker goes in each square. The exported file holds both parts: the stickers, then the grid.</p>
+
+    <p><strong>Part 1: the stickers.</strong> Rock Patrol's sky uses 7 stickers. This is what they are made of; the numbers are tile numbers in <code>tiles.chr</code>, as you see them in the tile set editor:</p>
+    <table>
+      <thead><tr><th>Sticker (block)</th><th>top left</th><th>top right</th><th>bottom left</th><th>bottom right</th><th>palette</th></tr></thead>
+      <tbody>
+        <tr><td>0 · empty</td><td>0</td><td>0</td><td>0</td><td>0</td><td>1</td></tr>
+        <tr><td>1 · star</td><td>6</td><td>0</td><td>0</td><td>0</td><td>1</td></tr>
+        <tr><td>2 · star low</td><td>0</td><td>0</td><td>0</td><td>6</td><td>1</td></tr>
+        <tr><td>3 · bright star</td><td>0</td><td>7</td><td>0</td><td>0</td><td>1</td></tr>
+        <tr><td>4 · dust</td><td>29</td><td>0</td><td>0</td><td>30</td><td>1</td></tr>
+        <tr><td>5 · dust 2</td><td>0</td><td>31</td><td>29</td><td>0</td><td>1</td></tr>
+        <tr><td>6 · moon</td><td>25</td><td>26</td><td>27</td><td>28</td><td>2</td></tr>
+      </tbody>
+    </table>
+    <p>For example the moon (sticker 6) is these four tiles, put together like this, and coloured with background palette 2:</p>
+    <table style="width:auto">
+      <tbody>
+        <tr><td>tile 25</td><td>tile 26</td></tr>
+        <tr><td>tile 27</td><td>tile 28</td></tr>
+      </tbody>
+    </table>
+    <p><strong>How the file writes this table.</strong> It does not write it sticker by sticker. It writes it <em>column by column</em>: one line for the "top left" column, one for "top right", and so on. Read the table above from top to bottom in its <em>top left</em> column and you get exactly the first line of the file:</p>
+<pre><code>bg_metatile_tl:  .byte 0, 6, 0, 0, 29, 0, 25   ; "top left" column: stickers 0, 1, 2, 3, 4, 5, 6
+bg_metatile_tr:  .byte 0, 0, 0, 7, 0, 31, 26   ; "top right" column
+bg_metatile_bl:  .byte 0, 0, 0, 0, 0, 29, 27   ; "bottom left" column
+bg_metatile_br:  .byte 0, 0, 6, 0, 30, 0, 28   ; "bottom right" column
+bg_metatile_pal: .byte 1, 1, 1, 1, 1, 1, 2     ; "palette" column</code></pre>
+    <p>So the 7th number of every line (position 6, counting from 0) belongs to sticker 6, the moon: 25, 26, 27, 28 and palette 2. The names say which corner: <code>tl</code> top left, <code>tr</code> top right, <code>bl</code> bottom left, <code>br</code> bottom right. The prefix <code>bg_</code> is the one given to this map in the editor.</p>
+    <p><em>Why columns?</em> Because that is the easiest form for the 6502: with the sticker number in register Y, <code>lda bg_metatile_tl,y</code> fetches its top-left tile in one instruction, <code>lda bg_metatile_tr,y</code> its top-right tile, and so on.</p>
+    <p>You do not need to work this out by hand: the comments at the top of the file list every sticker with its tiles and palette, as in the table above.</p>
+
+    <p><strong>Part 2: the grid.</strong> <code>bg_play_map</code> is the level itself: one line per row of the level, one number per square, and each number is a <em>sticker number</em> (not a tile number).</p>
+<pre><code>bg_play_map:
+        .byte 0, 0, 0, 0, 0, 3, 4, 0, 0, 0, 1, 0, 4, 1, 0, 0   ; top row of the level
+        .byte 0, 4, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 4, 0, 0, 3   ; second row
+        …                                                       ; 30 rows in all</code></pre>
+    <p>The top row reads, from left to right: empty, empty, empty, empty, empty, <em>bright star</em>, <em>dust</em>, empty… Each line has 16 numbers because the map is 16 stickers wide, which is 32 tiles: exactly the width of the NES screen. 30 lines of stickers are 60 rows of tiles: two screens, one above the other.</p>
+    <p>On screen, the start of that top row becomes these tiles (each sticker gives two tiles on the top line and two on the line below):</p>
+    <table style="width:auto">
+      <thead><tr><th></th><th colspan="2">sticker 0</th><th colspan="2">…</th><th colspan="2">sticker 3 (bright star)</th><th colspan="2">sticker 4 (dust)</th></tr></thead>
+      <tbody>
+        <tr><td>tile line 1</td><td>0</td><td>0</td><td colspan="2">…</td><td>0</td><td>7</td><td>29</td><td>0</td></tr>
+        <tr><td>tile line 2</td><td>0</td><td>0</td><td colspan="2">…</td><td>0</td><td>0</td><td>0</td><td>30</td></tr>
+      </tbody>
+    </table>
+
+    <p><strong>Part 3: the sizes.</strong> <code>BG_PLAY_WIDTH = 16</code> and <code>BG_PLAY_HEIGHT = 30</code> are the size of the grid, in stickers; <code>BG_METATILE_COUNT = 7</code> is the number of stickers. To find the sticker in column x of row y: it is number y × 16 + x of <code>bg_play_map</code>.</p>
+
+    <p><strong>What the game does with it.</strong> When a row of the level comes into view, the game takes its 16 sticker numbers and, for each one, writes the top-left and top-right tiles on one line of the screen, then the bottom-left and bottom-right tiles on the line below. The routine is in <a href="#why-blocks">Why blocks</a>.</p>
+    <p><strong>Other sizes.</strong> With 1×1 stickers there is a single column, <code>metatile_tile</code> (each sticker is one tile). With 4×4 stickers there are 16 columns, <code>metatile_t0</code> to <code>metatile_t15</code> (the 16 tiles, row by row), and <code>metatile_pal</code> holds the NES attribute byte of the sticker.</p>
 
     <h3 id="export-metasprites">Metasprites: <code>objects.msprite.asm</code></h3>
+    <p><strong>The idea.</strong> A metasprite is a little list of sprites, like a shopping list where each line says “put this tile here”. Rock Patrol's ship is made of four tiles in a 2×2 square. This is its part of the real file:</p>
 <pre><code>spr_ship:
         .byte $00, $01, $00, $00        ; dy, tile, attributes, dx
         .byte $00, $02, $00, $08
@@ -472,26 +678,57 @@ BG_METATILE_COUNT = 7</code></pre>
         .byte $80                       ; end
 …
 spr_metasprites_lo:
-        .lobytes spr_ship, spr_shot, …
+        .lobytes spr_ship, spr_shot, spr_rock, spr_rock_turned, spr_burst, spr_burst_wide, spr_heart
 spr_metasprites_hi:
-        .hibytes spr_ship, spr_shot, …
+        .hibytes spr_ship, spr_shot, spr_rock, spr_rock_turned, spr_burst, spr_burst_wide, spr_heart
+
 SPR_MS_SHIP = 0
+SPR_MS_SHOT = 1
+SPR_MS_ROCK = 2
+…
 SPR_METASPRITE_COUNT = 7</code></pre>
+    <p><strong>One line per sprite.</strong> Each <code>.byte</code> line describes one hardware sprite with 4 numbers, always in this order:</p>
+    <table>
+      <thead><tr><th>Position</th><th>Name</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td>1st</td><td><strong>dy</strong></td><td>How many pixels below the origin the tile goes. Signed: values from <code>$80</code> up are negative, so <code>$F8</code> is −8, above the origin.</td></tr>
+        <tr><td>2nd</td><td><strong>tile</strong></td><td>The tile number in the tile set.</td></tr>
+        <tr><td>3rd</td><td><strong>attributes</strong></td><td>The NES sprite attribute byte: bits 1-0 the sprite palette (0–3), bit 5 behind the background, bit 6 flipped left-right, bit 7 flipped upside down.</td></tr>
+        <tr><td>4th</td><td><strong>dx</strong></td><td>How many pixels right of the origin the tile goes. Signed like dy.</td></tr>
+      </tbody>
+    </table>
+    <p>A line holding only <code>$80</code> ends the list. (That is why a dy of −128, which is also <code>$80</code>, is not allowed.)</p>
+    <p><strong>Reading the ship line by line:</strong></p>
     <ul>
-      <li>Each metasprite is a list of 4-byte rows, one per hardware sprite, ended by <code>$80</code>:
-        <ul>
-          <li><strong>dy</strong> and <strong>dx</strong>: the offset from the origin, signed (−128…127). Add them to the object's position.</li>
-          <li><strong>tile</strong>: the tile number.</li>
-          <li><strong>attributes</strong>: the NES sprite attribute byte. Bits 1-0 are the sprite palette, bit 5 puts the sprite behind the background, bit 6 flips it horizontally, bit 7 flips it vertically.</li>
-        </ul>
-        The rows are in the order of an OAM entry (Y, tile, attributes, X), so each one is copied across as it comes, after adding the origin to dy and dx.</li>
-      <li><strong>Reading the values</strong> of <code>spr_ship</code>: <code>$00, $01, $00, $00</code> is tile <code>$01</code>, 0 pixels below and 0 to the right of the origin, attributes <code>$00</code> (sprite palette 0, in front, not flipped). <code>$00, $02, $00, $08</code> is tile <code>$02</code>, 8 pixels to the right. The next two rows (<code>dy</code> = 8) are tiles <code>$03</code> and <code>$04</code> on the line below. So the ship is 2×2 tiles with its origin at the top left. An attribute of <code>$41</code> would be palette 1, flipped horizontally; a <code>dy</code> of <code>$F8</code> is −8, above the origin.</li>
-      <li><code>metasprites_lo</code>/<code>_hi</code> give the address of metasprite number <code>MS_&lt;NAME&gt;</code>, so the game can store a single byte per object. The drawing routine is in <a href="#metasprites">Metasprites</a>.</li>
-      <li>Animations add <code>&lt;name&gt;_anim</code>: rows <em>metasprite number, duration in frames</em>, ended by <code>$FF, loop</code>. Frames that move, mirror or recolour add <code>&lt;name&gt;_anim_fx</code>: rows <em>dx, dy, flags</em>. A hitbox adds <code>&lt;name&gt;_hitbox</code>: <em>x, y, width, height</em>. See <a href="#animations">Animations</a> and <a href="#hitbox">Hitboxes</a>.</li>
+      <li><code>$00, $01, $00, $00</code>: tile 1, 0 pixels below and 0 pixels right of the origin, attributes 0 (sprite palette 0, in front of the background, not flipped).</li>
+      <li><code>$00, $02, $00, $08</code>: tile 2, on the same line, 8 pixels to the right.</li>
+      <li><code>$08, $03, $00, $00</code>: tile 3, 8 pixels lower, under tile 1.</li>
+      <li><code>$08, $04, $00, $08</code>: tile 4, 8 pixels lower and 8 to the right.</li>
+    </ul>
+    <p>So the ship is a square of 2×2 tiles with its origin at the top-left corner:</p>
+    <table style="width:auto">
+      <tbody>
+        <tr><td>tile 1</td><td>tile 2</td></tr>
+        <tr><td>tile 3</td><td>tile 4</td></tr>
+      </tbody>
+    </table>
+    <p>Other values you will meet: the shot's line <code>$00, $05, $01, $00</code> has attributes <code>$01</code>, sprite palette 1 (<code>shot</code>). The rock's attributes are <code>$02</code>, palette 2 (<code>rock</code>). An attribute of <code>$41</code> would mean palette 1 and flipped left-right (bit 6 = <code>$40</code>).</p>
+    <p><em>Why this order?</em> The NES sprite memory (OAM) stores each sprite as Y, tile, attributes, X. The rows use the same order, so your game copies each row across, only adding the origin to dy and dx.</p>
+    <p><strong>The address tables.</strong> <code>spr_metasprites_lo</code> holds the low byte of each metasprite's address, and <code>spr_metasprites_hi</code> the high byte, in the same order. With them your game can store a single byte per object, the metasprite number, and find its list:</p>
+    <ul>
+      <li><code>SPR_MS_SHIP = 0</code> means the ship is entry 0 of these tables, <code>SPR_MS_SHOT = 1</code> entry 1, and so on.</li>
+      <li><code>SPR_METASPRITE_COUNT = 7</code> is how many metasprites the file has.</li>
+    </ul>
+    <p>The drawing routine is in <a href="#metasprites">Metasprites</a>.</p>
+    <p><strong>Also in this file</strong>, when you made them:</p>
+    <ul>
+      <li><code>&lt;name&gt;_anim</code>: an animation, rows <em>metasprite number, duration in frames</em>, ended by <code>$FF</code> and the loop byte. Read in <a href="#animations">Animations</a>.</li>
+      <li><code>&lt;name&gt;_anim_fx</code>: for animations whose frames move, mirror or recolour, rows <em>dx, dy, flags</em>.</li>
+      <li><code>&lt;name&gt;_hitbox</code>: <em>x, y, width, height</em>. Read in <a href="#hitbox">Hitboxes</a>.</li>
     </ul>
 
     <h3 id="export-entities">Entities: <code>level1.entities.asm</code></h3>
-    <p>For a layout <code>type, x, y, dir</code> with an end byte <code>$FF</code>:</p>
+    <p><strong>The idea.</strong> The table is a list of the objects of a level, one line per object, like the guest list of a party: who (the type), where (x and y), and any extra details (the fields). Here is an example with two types (bat and coin), a field <code>dir</code> (direction, left or right), the layout <code>type, x, y, dir</code> and the end byte <code>$FF</code>:</p>
 <pre><code>; per entity: type(8) x(8) y(8) dir(8) = 4 bytes; ends with $FF
 ; 2 entities, 9 bytes (9 with one byte per column)
 
@@ -510,24 +747,48 @@ LEVEL1_ENTITIES_X_BYTE = 1
 LEVEL1_ENTITIES_X_SHIFT = 0
 LEVEL1_ENTITIES_X_MASK = 255
 …</code></pre>
+    <p><strong>The header comment</strong> describes the layout. <code>type(8) x(8) y(8) dir(8) = 4 bytes</code> means each entity takes 4 columns of 8 bits each, so 4 bytes. The second line gives the total size: 2 entities of 4 bytes plus the end byte make 9 bytes.</p>
+    <p><strong>Each line of the table</strong> is one entity, and its comment says what each value is:</p>
     <ul>
-      <li>The header comment states the layout and the size, and each row says what it holds.</li>
-      <li><code>TYPE_*</code> and the field values (<code>DIR_LEFT</code>) are the numbers to compare against in the game.</li>
-      <li>For each column, <code>_BYTE</code>, <code>_SHIFT</code> and <code>_MASK</code> say where it lies in an entry. Read a column with <code>lda table+COL_BYTE,y</code>, shift right <code>COL_SHIFT</code> times, then <code>and #COL_MASK</code>. A reader written with these constants keeps working when you pack columns tighter.</li>
-      <li>With <em>Split: per screen</em>, there is one list per screen (<code>_s0</code>, <code>_s1</code>…) with <code>_lo</code>/<code>_hi</code> tables. With a pointer table, <code>&lt;table&gt;.ptr.asm</code> lists every level of the folder.</li>
+      <li><code>$00, $40, $60, $00</code>: type 0 (a bat, since <code>TYPE_BAT = 0</code>), at x = 64 and y = 96 pixels, direction 0 (left, since <code>DIR_LEFT = 0</code>).</li>
+      <li><code>$01, $78, $50, $00</code>: type 1 (a coin), at x = 120, y = 80, direction left.</li>
+      <li><code>$FF</code> marks the end of the list.</li>
     </ul>
+    <p><strong>The constants:</strong></p>
+    <ul>
+      <li><code>TYPE_BAT</code>, <code>TYPE_COIN</code>: the number of each type, to compare against in your game (<code>cmp #TYPE_BAT</code>).</li>
+      <li><code>DIR_LEFT</code>, <code>DIR_RIGHT</code>: the named values of the field <code>dir</code>.</li>
+      <li><code>LEVEL1_ENTITIES_COUNT</code>: how many entities; <code>LEVEL1_ENTITIES_ENTRY_SIZE</code>: how many bytes one entity takes.</li>
+      <li>For each column, three constants say where it lies inside an entry: <code>_BYTE</code> is which byte of the entry, <code>_SHIFT</code> how many times to shift that byte right, <code>_MASK</code> which bits to keep after the shift. Here x is byte 1, no shift, all 8 bits kept (255).</li>
+    </ul>
+    <p><strong>Why the shift and mask?</strong> To save room you can pack several columns into one byte. Say the type takes 3 bits and x (on an 8-pixel grid) 5 bits: both fit in one byte, the type in the top 3 bits and x in the bottom 5. Then <code>TYPE_SHIFT</code> is 5 and <code>TYPE_MASK</code> is 7, <code>X_SHIFT</code> is 0 and <code>X_MASK</code> is 31. To read any column, load <code>table+COL_BYTE,y</code>, shift right <code>COL_SHIFT</code> times, then <code>and #COL_MASK</code>. Code written with these constants keeps working when you change the layout.</p>
+    <p><strong>Other shapes.</strong> With <em>Split: per screen</em>, there is one list per screen (<code>level1_entities_s0</code>, <code>_s1</code>…) and <code>_lo</code>/<code>_hi</code> tables of their addresses. With templates, a <code>_templates</code> table holds each combination of values once. With a pointer table, a file <code>&lt;table&gt;.ptr.asm</code> lists the address of every level of the folder.</p>
 
     <h3 id="export-check">Keeping them in step</h3>
-    <p>An edited asset that was never exported builds a game that does not match its sources. Exporting on save prevents this. The example game also has a test that exports its assets again and compares the result with the committed files.</p>
+    <p>If you edit an asset and never export it, the game is built from old data and does not match what you see in the editor. Exporting on save prevents this. The example game also has a test that exports its assets again and compares the result with the committed files, so a forgotten export is caught.</p>
 
     <h2 id="hover">Pictures on hover</h2>
+    <p>In your code, hover a label or constant that an export defined (for example <code>SPR_MS_SHIP</code>): a picture of what it was made from appears, so you know which drawing a name stands for without leaving the code.</p>
     <figure class="shot">
       <a href="img/designer-hover.png"><img src="img/designer-hover.png" alt="Hover on SPR_MS_SHIP, line 915 of game.asm: the assembler's card (SPR_MS_SHIP = $00, the instruction's 2 cycles and bytes A9 00 at $C631), then the designer's: metasprite ship of objects.msprite.json, generated in objects.msprite.asm, 16x16 px shown x8, origin in magenta, and the ship drawn in its colours"></a>
-      <figcaption>In the code, a label or constant an asset exported shows the picture it was made from, under the language server's card: a metasprite (its origin in magenta), an animation's first frame, the palettes, a screen or a map. An <code>.incbin</code> of a tile set, a screen or palettes, or an <code>.include</code> of an exported source, shows its asset too.</figcaption>
+      <figcaption>The picture shows under the language server's card: a metasprite (its origin in magenta), an animation's first frame, the palettes, a screen or a map. An <code>.incbin</code> of a tile set, a screen or palettes, or an <code>.include</code> of an exported source, shows its asset too.</figcaption>
     </figure>
+    <p>The setting <code>winasm65Graphics.hoverPictures</code> turns these pictures off.</p>
 
     <h2 id="live">Live preview</h2>
-    <p>While a WinASM65 debug session runs, the <strong>● Live</strong> button of the tile, palette and screen editors writes each edit into the running machine, through the debugger's <code>winasm65.memory.write</code> request and the memory spaces of the <a href="bridges.html">bridge</a>: tiles into <code>CHR</code>, palettes into <code>PAL</code>, a screen into the first nametable of <code>PPU</code>. Turning it on writes the whole asset once, then only the bytes that change. The game may write over them (a screen drawn again, palettes loaded again); metasprites and maps have no live preview, since the game builds them from its own tables every frame.</p>
+    <p><strong>What for.</strong> Seeing your edits in the running game at once, without rebuilding. Change a colour, and the game on screen changes with it.</p>
+    <p><strong>How to use it.</strong></p>
+    <ol>
+      <li>Start the game with F5 (a WinASM65 debug session, see <a href="vscode.html#debug">Debugging</a>).</li>
+      <li>In the tile, palette or screen editor, press <strong>● Live</strong>.</li>
+      <li>Edit. Each change is written into the running machine.</li>
+    </ol>
+    <p><strong>What happens.</strong> When you turn Live on, the whole asset is written once. After that, only the bytes that change are written. The writes go through the debugger (its <code>winasm65.memory.write</code> request) to the emulator's <a href="bridges.html">bridge</a> (the small script that connects WinASM65 to the emulator), into its memory spaces:</p>
+    <ul>
+      <li>tiles into <code>CHR</code> (the tile memory);</li>
+      <li>palettes into <code>PAL</code> (the palette memory);</li>
+      <li>a screen into the first nametable of <code>PPU</code> (the video memory).</li>
+    </ul>
     <div class="grid-2">
       <figure class="shot">
         <a href="img/designer-live.png"><img src="img/designer-live.png" alt="The Palettes editor during a debug session, the debug toolbar above it and ● Live pressed: colour 0 of background palette 0 is now $02, dark blue"></a>
@@ -538,58 +799,86 @@ LEVEL1_ENTITIES_X_MASK = 255
         <figcaption>…and the game in Mesen2 at once, without rebuilding.</figcaption>
       </figure>
     </div>
-    <p>An emulator whose bridge cannot write a space (MesenCE's, contract 1) is reported by the editor when Live is turned on.</p>
+    <p><strong>Limits.</strong></p>
+    <ul>
+      <li>The game may write over your change (if it draws the screen again or reloads its palettes).</li>
+      <li>Metasprites and maps have no live preview: the game builds them from its own tables every frame, so they need a rebuild.</li>
+      <li>An emulator whose bridge cannot write a memory space (MesenCE's, contract 1) is reported by the editor when you turn Live on.</li>
+      <li>The edits are not saved into the game: save the asset and rebuild to keep them.</li>
+    </ul>
 
     <h2 id="import">Import PNG</h2>
-    <p><em>WinASM65 Graphics: Import PNG…</em> (Command Palette, the Explorer's menu on a <code>.png</code>, or the button of the tile and screen editors) turns a picture into assets, within the system's limits:</p>
+    <p><strong>What for.</strong> Turning a picture made in another program (a drawing, a mock-up) into assets, within the limits of the machine.</p>
+    <p><strong>How.</strong></p>
+    <ol>
+      <li>Run <em>WinASM65 Graphics: Import PNG…</em> from the Command Palette, from the Explorer's menu on a <code>.png</code> file, or with the button of the tile and screen editors.</li>
+      <li>Choose the mode: <strong>Background</strong> or <strong>Sprites</strong> (described below).</li>
+      <li>Choose the folder, a name, and whether the tiles go to a new tile set or are added to an existing one, and the machine.</li>
+    </ol>
+    <p>The two modes:</p>
     <ul>
-      <li><strong>Background</strong>: tiles, palettes and a screen, from a picture of at most 256×240 pixels. The most frequent colour becomes the shared colour 0, each 16×16 block keeps its three most frequent other colours, and the blocks are grouped into four palettes.</li>
-      <li><strong>Sprites</strong>: tiles, palettes and a metasprite file. Colour 0 is transparent, each tile gets a palette, and flipped copies of a tile are reused.</li>
+      <li><strong>Background</strong> makes tiles, palettes and a screen, from a picture of at most 256×240 pixels. The most frequent colour becomes the shared colour 0. Each 16×16 block keeps its three most frequent other colours. The blocks are then grouped into four palettes.</li>
+      <li><strong>Sprites</strong> makes tiles, palettes and a metasprite file. Colour 0 is transparent, each tile gets a palette, and a tile that is a flipped copy of another is reused (with the flip set) instead of stored twice.</li>
     </ul>
-    <p>The tiles go to a new tile set or are appended to an existing one, reusing the tiles already there. What had to be merged (colours, blocks that did not fit a palette) is reported.</p>
+    <p>When the tiles are added to an existing tile set, tiles already there are reused. Anything that had to be merged to fit the machine (colours, blocks that did not fit a palette) is reported, so you know what changed.</p>
 
     <h2 id="systems">Machines</h2>
-    <p>Each machine is a description file, <code>&lt;id&gt;.gfxsys.json</code>, read by one generic engine: no code per machine. Built in: <code>nes</code>, <code>c64</code> (with the variants <code>c64:multicolor</code>, <code>c64:sprite</code>, <code>c64:sprite-mc</code>), <code>apple2</code> (hi-res) and <code>apple2lores</code>. A new asset asks for its machine; a tile set's machine is set with <em>Set Tile Set Machine</em>.</p>
+    <p><strong>What it is.</strong> Each machine the designer supports is described by a text file, <code>&lt;id&gt;.gfxsys.json</code>. It says how big tiles are, how they are stored in bytes, how colours and palettes work, and what a screen and a sprite are. One generic engine reads these files, so no code is written per machine.</p>
+    <p>Built in:</p>
+    <ul>
+      <li><code>nes</code>;</li>
+      <li><code>c64</code>, with the variants <code>c64:multicolor</code>, <code>c64:sprite</code> and <code>c64:sprite-mc</code>;</li>
+      <li><code>apple2</code> (hi-res) and <code>apple2lores</code>.</li>
+    </ul>
+    <p>A new asset asks which machine it is for. A tile set's machine is chosen with <em>Set Tile Set Machine</em>.</p>
 
     <h3 id="add-machine">Add a machine</h3>
-    <p>Put a <code>.gfxsys.json</code> file in the workspace's <code>.winasm65/systems</code> folder, or in a folder listed in <code>winasm65Graphics.systemPaths</code> (the command line takes <code>--systems &lt;folder&gt;</code>). A file with the id of a built-in machine replaces it. VS Code completes and checks the file from its schema; an invalid file is reported and the other machines still load. Copying a built-in file (in <code>WinASM65.Graphics/Systems/Builtin</code>) is the quickest start.</p>
+    <p>You can describe a new machine without writing code:</p>
+    <ol>
+      <li>Copy a built-in file from <code>WinASM65.Graphics/Systems/Builtin</code>: it is the quickest start.</li>
+      <li>Put it in the workspace's <code>.winasm65/systems</code> folder, or in a folder listed in the setting <code>winasm65Graphics.systemPaths</code> (on the command line: <code>--systems &lt;folder&gt;</code>).</li>
+      <li>Give it a new <code>id</code> and edit it. VS Code completes and checks the file from its schema. A file with the id of a built-in machine replaces that machine.</li>
+    </ol>
+    <p>An invalid file is reported, and the other machines still load. The table lists the parts of the file and what each describes. Technical terms: <em>bpp</em> is bits per pixel (2 bpp gives 4 colour numbers); a <em>layout</em> is the way pixel bits are arranged in bytes.</p>
     <table>
       <thead><tr><th>Part</th><th>Describes</th></tr></thead>
       <tbody>
-        <tr><td><code>id</code>, <code>aliases</code>, <code>displayName</code></td><td>The name assets use, other accepted names, the name shown.</td></tr>
-        <tr><td><code>masterPalette</code>, <code>avoidColors</code></td><td>Every colour of the machine as <code>#RRGGBB</code>; colours the pickers hide.</td></tr>
-        <tr><td><code>tile</code></td><td>Size, <code>maxTiles</code> and <code>modes</code>. A mode has <code>bpp</code> and a <code>layout</code>: <code>packed</code> (C64), <code>planar-sequential</code> (NES), <code>planar-interleaved</code> (Game Boy, SNES), <code>planar-row</code> (Master System), <code>apple2-hires</code>, <code>apple2-lores</code>. It may set its own <code>width</code>, <code>height</code>, <code>bytes</code> (padding), <code>pixelAspect</code> (wide pixels), and <code>colorSources</code>: per colour index, <code>transparent</code>, <code>cell</code> (the cell's or sprite's colour), <code>register:N</code> (entry N of the palette file) or <code>master:N</code> (a fixed colour). <code>cellModeBit</code> and <code>otherwise</code> switch a cell to another mode (C64 hires cells on a multicolour screen). Modes after the first become variants <code>id:mode</code>.</td></tr>
-        <tr><td><code>colors</code></td><td>The <code>model</code>: <code>palettes</code> (NES: <code>groups</code> of palettes with their address), <code>cells</code> (C64: a colour per cell of <code>cellColorBits</code>, shared registers as groups), <code>artifact</code> (Apple II hi-res: <code>artifactColors</code> per group and column parity, <code>artifactWhite</code>, <code>artifactBlack</code>) or <code>fixed</code> (pixels are master colours).</td></tr>
-        <tr><td><code>screen</code></td><td><code>tiles</code>: a name table of <code>width</code>×<code>height</code> cells then the attributes, packed by <code>attributePacking</code>. <code>bitmap</code>: the tiles' bytes laid out at <code>rowOffset</code>, a list of <code>[count, step]</code> digits (Apple II hi-res: <code>[[8,1024],[8,128],[3,40]]</code>), padded to <code>size</code>.</td></tr>
-        <tr><td><code>sprites</code></td><td><code>tiles</code> (NES, with <code>attributeBits</code> for palette, priority and flips), <code>bitmap</code> (C64, <code>width</code>×<code>height</code> in <code>bytes</code>) or <code>software</code> (Apple II: shapes exported pre-shifted with masks by <em>Export Pre-shifted Shapes</em>).</td></tr>
+        <tr><td><code>id</code>, <code>aliases</code>, <code>displayName</code></td><td>The name assets use, other names accepted for it, and the name shown to you.</td></tr>
+        <tr><td><code>masterPalette</code>, <code>avoidColors</code></td><td>Every colour of the machine, as <code>#RRGGBB</code>; and the colours the pickers hide.</td></tr>
+        <tr><td><code>tile</code></td><td>The tile size, <code>maxTiles</code>, and the <code>modes</code>. A mode has <code>bpp</code> and a <code>layout</code>: <code>packed</code> (C64), <code>planar-sequential</code> (NES), <code>planar-interleaved</code> (Game Boy, SNES), <code>planar-row</code> (Master System), <code>apple2-hires</code>, <code>apple2-lores</code>. A mode may set its own <code>width</code>, <code>height</code>, <code>bytes</code> (padding), <code>pixelAspect</code> (wide pixels), and <code>colorSources</code>: for each colour number, where its colour comes from: <code>transparent</code>, <code>cell</code> (the cell's or sprite's colour), <code>register:N</code> (entry N of the palette file) or <code>master:N</code> (a fixed colour). <code>cellModeBit</code> and <code>otherwise</code> switch a cell to another mode (C64 hi-res cells on a multicolour screen). Modes after the first become variants <code>id:mode</code>.</td></tr>
+        <tr><td><code>colors</code></td><td>The colour <code>model</code>: <code>palettes</code> (NES: <code>groups</code> of palettes with their address), <code>cells</code> (C64: a colour per cell of <code>cellColorBits</code>, shared registers as groups), <code>artifact</code> (Apple II hi-res, where colour depends on the pixel's column: <code>artifactColors</code> per group and column parity, <code>artifactWhite</code>, <code>artifactBlack</code>) or <code>fixed</code> (pixels are master colours).</td></tr>
+        <tr><td><code>screen</code></td><td><code>tiles</code>: a name table of <code>width</code>×<code>height</code> cells, then the attributes, packed as <code>attributePacking</code> says. <code>bitmap</code>: the tiles' bytes laid out at <code>rowOffset</code>, a list of <code>[count, step]</code> pairs (Apple II hi-res: <code>[[8,1024],[8,128],[3,40]]</code>), padded to <code>size</code>.</td></tr>
+        <tr><td><code>sprites</code></td><td><code>tiles</code> (NES, with <code>attributeBits</code> for palette, priority and flips), <code>bitmap</code> (C64, <code>width</code>×<code>height</code> in <code>bytes</code>) or <code>software</code> (Apple II, which has no hardware sprites: shapes are exported pre-shifted, with masks, by <em>Export Pre-shifted Shapes</em>).</td></tr>
       </tbody>
     </table>
-    <p>Exports per machine: NES <code>.chr</code>, <code>.pal</code>, <code>.nam</code>; C64 characters, sprites (64 bytes each) and screen plus colour RAM; Apple II hi-res pages (<code>.hgr</code>, 8 KB) and lo-res pages (<code>.gr</code>, 1 KB). In lo-res, the tile editor paints whole blocks (7×4 pixels). Not yet described: the Apple IIe double hi-res and double lo-res (80 columns, auxiliary memory), and the C64 extended colour mode and FLI. A machine a description cannot express (Amiga HAM, Atari 2600 playfield) still needs an <code>IGraphicsSystem</code> written in C#.</p>
+    <p>What each built-in machine exports: NES <code>.chr</code>, <code>.pal</code>, <code>.nam</code>; C64 characters, sprites (64 bytes each), and screen plus colour RAM; Apple II hi-res pages (<code>.hgr</code>, 8 KB) and lo-res pages (<code>.gr</code>, 1 KB). In lo-res, the tile editor paints whole blocks (7×4 pixels).</p>
+    <p>Not described yet: the Apple IIe double hi-res and double lo-res (80 columns, auxiliary memory), and the C64 extended colour mode and FLI. A machine that a description cannot express (Amiga HAM, Atari 2600 playfield) would still need its graphics written in C# (an <code>IGraphicsSystem</code>).</p>
 
     <h2 id="settings">Settings and commands</h2>
+    <p>The settings of the designer, found in VS Code's Settings under “WinASM65 Graphics”. The table gives each one, its default value, and what it does:</p>
     <table>
-      <thead><tr><th>Setting</th><th>Default</th><th></th></tr></thead>
+      <thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td><code>winasm65Graphics.designerPath</code></td><td><em>empty</em></td><td>The WinASM65.Designer executable (or <code>.dll</code>, run with <code>dotnet</code>); empty: the copy shipped with the extension.</td></tr>
+        <tr><td><code>winasm65Graphics.designerPath</code></td><td><em>empty</em></td><td>The WinASM65.Designer program to use (or a <code>.dll</code>, run with <code>dotnet</code>). Empty: the copy shipped with the extension.</td></tr>
         <tr><td><code>winasm65Graphics.exportOnSave</code></td><td><code>true</code></td><td>Export an asset when it is saved, and report its problems.</td></tr>
-        <tr><td><code>winasm65Graphics.masterPaletteFile</code></td><td><code>""</code></td><td>An emulator palette file (<code>.pal</code>, 64 RGB triplets), absolute or relative to the workspace folder, whose colours the editors show instead of the built-in NES ones. Assets keep colour numbers; hover pictures keep the built-in colours.</td></tr>
+        <tr><td><code>winasm65Graphics.masterPaletteFile</code></td><td><code>""</code></td><td>An emulator palette file (<code>.pal</code>, 64 RGB triplets), absolute or relative to the workspace folder. The editors show its colours instead of the built-in NES ones. Assets still store colour numbers, and hover pictures keep the built-in colours.</td></tr>
         <tr><td><code>winasm65Graphics.systemPaths</code></td><td><code>[]</code></td><td>Folders of extra <code>.gfxsys.json</code> machines, besides the workspace's <code>.winasm65/systems</code>.</td></tr>
-        <tr><td><code>winasm65Graphics.defaultSystem</code></td><td><code>nes</code></td><td>The machine of a tile set that does not say.</td></tr>
-        <tr><td><code>winasm65Graphics.hoverPictures</code></td><td><code>true</code></td><td>Pictures when hovering exported labels and <code>.incbin</code>/<code>.include</code> lines.</td></tr>
+        <tr><td><code>winasm65Graphics.defaultSystem</code></td><td><code>nes</code></td><td>The machine of a tile set that does not say which one it is for.</td></tr>
+        <tr><td><code>winasm65Graphics.hoverPictures</code></td><td><code>true</code></td><td>Show pictures when hovering exported labels and <code>.incbin</code>/<code>.include</code> lines.</td></tr>
       </tbody>
     </table>
-    <p>Commands, under <em>WinASM65 Graphics</em>: <em>New Palette…</em>, <em>New Tile Set…</em>, <em>New Screen…</em>, <em>New Map…</em>, <em>New Metasprites…</em>, <em>New Entities…</em> (also in the Explorer's menu on a folder), <em>Export Asset</em>, <em>Export All Assets in Folder</em>, <em>Import PNG…</em>, <em>Set Tile Set Machine</em>, <em>Export Pre-shifted Shapes</em>. What each asks and does, and every key of every editor: <a href="graphics-reference.html">Designer Reference</a>.</p>
+    <p>The commands are under <em>WinASM65 Graphics</em> in the Command Palette: <em>New Palette…</em>, <em>New Tile Set…</em>, <em>New Screen…</em>, <em>New Map…</em>, <em>New Metasprites…</em>, <em>New Entities…</em> (also in the Explorer's menu on a folder), <em>Export Asset</em>, <em>Export All Assets in Folder</em>, <em>Import PNG…</em>, <em>Set Tile Set Machine</em>, <em>Export Pre-shifted Shapes</em>. What each one asks and does, and every key of every editor, is in the <a href="graphics-reference.html">Designer Reference</a>.</p>
 
     <h2 id="faq">Common problems</h2>
     <dl>
-      <dt>Why are map blocks 2×2?</dt><dd>Because the NES gives one palette to each 16×16 pixel area: a 2×2 block never needs two. Choose 4×4 or 1×1 when creating the map if you prefer; see <a href="#why-blocks">Why blocks</a>.</dd>
-      <dt>My palette does not apply to one tile of the screen.</dt><dd>The NES has one palette per 16×16 block, not per tile: the Attribute tool paints whole blocks. Draw so that tiles sharing a block use the same palette.</dd>
-      <dt>Colour 0 of my palette shows another colour.</dt><dd>The hardware shows the universal background colour (colour 0 of background palette 0) for colour 0 of every palette; a ≠ marks those that differ. <em>Share colour 0</em> makes them agree.</dd>
-      <dt>The screen or map shows greys.</dt><dd>It names no palette file, or the file is missing: choose one in the <em>Palettes</em> field.</dd>
-      <dt>Import PNG says colours were merged.</dt><dd>Each 16×16 block can only hold three colours besides the background, and four palettes in all: reduce the picture's colours, or accept the nearest ones it chose (listed in the output).</dd>
-      <dt>Too many sprites on a line.</dt><dd>The NES shows 8 sprites per scanline; the metasprite editor counts them under the drawing and warns past the limit.</dd>
-      <dt>An edit does not show in the game.</dt><dd>Exports are written on save: save, then rebuild. With ● Live during a debug session, palettes, tiles and screens change at once; maps, metasprites and entities are read by the game from its tables, so they need a rebuild.</dd>
-      <dt>A 1×1 map warns about mixed palettes.</dt><dd>Two tiles in one 2×2 area have different palettes; the NES would show only one. Give them the same palette.</dd>
+      <dt>Why are map blocks 2×2?</dt><dd>Because the NES gives one palette to each 16×16 pixel area, which is exactly 2×2 tiles: a 2×2 block never needs two palettes. You can choose 4×4 or 1×1 when you create the map; see <a href="#why-blocks">Why blocks</a>.</dd>
+      <dt>My palette does not apply to one tile of the screen.</dt><dd>The NES has one palette per 16×16 block, not per tile, so the Attribute tool paints whole blocks. Draw so that tiles sharing a block use the same palette.</dd>
+      <dt>Colour 0 of my palette shows another colour.</dt><dd>For colour 0 of every background palette, the hardware shows the universal background colour (colour 0 of background palette 0). A ≠ marks the ones that differ. <em>Share colour 0</em> makes them agree.</dd>
+      <dt>The screen or map shows only greys.</dt><dd>It names no palette file, or the file is missing. Choose one in the <em>Palettes</em> field.</dd>
+      <dt>Import PNG says colours were merged.</dt><dd>Each 16×16 block can only hold three colours besides the background, and there are four palettes in all. Reduce the picture's colours, or accept the nearest colours it chose (they are listed in the output).</dd>
+      <dt>Too many sprites on a line.</dt><dd>The NES shows 8 sprites per scanline. The metasprite editor counts them under the drawing and warns past the limit. Make the character narrower, or move some of its tiles to another line.</dd>
+      <dt>An edit does not show in the game.</dt><dd>Exports are written when you save: save, then rebuild. With ● Live during a debug session, palettes, tiles and screens change at once. Maps, metasprites and entities are read by the game from its tables, so they need a rebuild.</dd>
+      <dt>A 1×1 map warns about mixed palettes.</dt><dd>Two tiles in one 2×2 area have different palettes, and the NES would show only one. Give them the same palette.</dd>
     </dl>
   </main>
 

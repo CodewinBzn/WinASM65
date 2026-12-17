@@ -15,260 +15,283 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › <a href="graphics.html">Graphics</a> › Reference</p>
     <header class="page">
       <h1>Designer Reference</h1>
-      <p class="lede">Every editor of the Graphics Designer with its tools, keys, buttons and fields; every asset file and what its export defines; the commands, settings, machine description files, the command line and the AI tools. For a walk-through and the ideas behind them, see the <a href="graphics.html">guide</a>.</p>
+      <p class="lede">This page is the place to look things up: every editor of the Graphics Designer with its tools, keys, buttons and fields; every asset file and what its export defines; the commands, the settings, the machine description files, the command line and the AI tools. To learn the designer, start with the <a href="graphics.html">guide</a>, which explains the ideas and walks you through each feature with examples.</p>
     </header>
 
     <h2 id="common">In every editor</h2>
+    <p>These behaviours are the same in all the designer's editors:</p>
     <ul>
-      <li><strong>Undo and redo</strong> are VS Code's (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). JSON assets are edited as text underneath: dirty state, save, diff and <em>Open as Text</em> work as for any file. A stroke or a drag is one undo step.</li>
-      <li><strong>View state</strong> (zoom, tool, grids, a help band you closed) is kept per editor.</li>
-      <li><strong>Text fields</strong> apply on <kbd>Enter</kbd> or when you leave them; <kbd>Esc</kbd> puts the last value back. Keys of the editor are ignored while you type in a field.</li>
-      <li><strong>Status bar</strong>: on the left what is under the mouse, in the middle notices (errors stay), on the right a summary of the asset.</li>
-      <li><strong>Banner</strong> across the top for problems: a missing tile set, a file that is not valid JSON (with <em>Open as Text</em>).</li>
-      <li><strong>● Live</strong>: enabled while a WinASM65 debug session runs. Turned on, it writes the whole asset into the running machine once, then only the bytes that change (palettes into <code>PAL</code>, tiles into <code>CHR</code>, a screen into the first nametable). Maps, metasprites and entities have none: the game builds them from its tables.</li>
-      <li><strong>File fields</strong> (screen, map, metasprites, entities): <em>Tile set</em> and <em>Palettes</em>, paths relative to the asset; <em>…</em> chooses a file, <em>Open</em> opens it in its editor. Without a palette file the asset is drawn in greys.</li>
-      <li>The right mouse button on a drawing never opens a menu: it picks (or deletes, in the metasprite editor).</li>
+      <li><strong>Undo and redo</strong> are VS Code's own (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). One stroke or one drag is one undo step. Underneath, JSON assets are edited as text, so the “unsaved” dot, save, diff and <em>Open as Text</em> work as for any file.</li>
+      <li><strong>View state</strong> (zoom, current tool, grids, a help band you closed) is remembered for each editor.</li>
+      <li><strong>Text fields</strong> apply when you press <kbd>Enter</kbd> or leave the field. <kbd>Esc</kbd> puts the previous value back. While you type in a field, the editor's keyboard shortcuts are ignored.</li>
+      <li><strong>Status bar</strong> at the bottom: on the left, what is under the mouse; in the middle, notices (errors stay until dismissed); on the right, a summary of the asset.</li>
+      <li><strong>Banner</strong> across the top when something is wrong: a missing tile set, or a file that is not valid JSON (with an <em>Open as Text</em> button to fix it).</li>
+      <li><strong>● Live</strong>: available while a WinASM65 debug session runs. When you turn it on, it writes the whole asset into the running machine once, then only the bytes that change (palettes into <code>PAL</code>, tiles into <code>CHR</code>, a screen into the first nametable). Maps, metasprites and entities have no Live button, because the game builds them from its own tables. See <a href="graphics.html#live">Live preview</a>.</li>
+      <li><strong>File fields</strong> (screen, map, metasprite and entities editors): <em>Tile set</em> and <em>Palettes</em> name the files to draw with, as paths relative to the asset. <em>…</em> chooses a file, <em>Open</em> opens it in its own editor. Without a palette file, the asset is drawn in greys.</li>
+      <li>The <strong>right mouse button</strong> on a drawing never opens a menu. It picks what is under the mouse (or deletes, in the metasprite editor).</li>
     </ul>
 
     <h2 id="palettes">Palettes (<code>*.pal.json</code>)</h2>
-    <p>Click a colour of a palette, then a colour of the master palette: it goes there and the next colour is selected.</p>
+    <p>To set a colour, click a colour square of a palette, then a colour of the master palette: it goes into the square and the next square is selected. The table lists the other controls of the editor and what each does:</p>
     <table>
       <thead><tr><th>Control</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td>Name, Prefix</td><td>The name used in exported labels; a prefix put before every label.</td></tr>
-        <tr><td>Share colour 0</td><td>Gives every palette the colour 0 of the first background palette (the universal background colour).</td></tr>
-        <tr><td>Open as Text</td><td>The JSON in the text editor.</td></tr>
-        <tr><td>Background / Sprites</td><td>The groups of palettes, foldable (C64: one group, <em>Colour registers</em>). Each palette has a name. A ≠ marks a colour 0 that differs from the universal one, which the hardware shows instead.</td></tr>
-        <tr><td>Master palette</td><td>16 colours a row; hovering shows <code>$xx #RRGGBB</code>. Crossed-out colours repeat black or are unsafe (<code>$0D</code>).</td></tr>
-        <tr><td>+ Cycle</td><td>Makes colours of the selected palette turn round (water, lights): name, palette, first and last colour, every N frames (1–255). <em>✕</em> removes a cycle.</td></tr>
-        <tr><td>▶ Play cycles</td><td>Turns the cycles at 60 frames a second in the swatches.</td></tr>
+        <tr><td>Name, Prefix</td><td>The name used in exported labels, and a prefix put before every label (see <a href="graphics.html#export-names">Names</a>).</td></tr>
+        <tr><td>Share colour 0</td><td>Gives every palette the colour 0 of the first background palette (the universal background colour, which the NES shows for colour 0 everywhere).</td></tr>
+        <tr><td>Open as Text</td><td>Opens the JSON in the text editor.</td></tr>
+        <tr><td>Background / Sprites</td><td>The two groups of palettes, which you can fold (on the C64 there is one group, <em>Colour registers</em>). Each palette has a name. A ≠ marks a colour 0 that differs from the universal one: the hardware would show the universal one instead.</td></tr>
+        <tr><td>Master palette</td><td>All the machine's colours, 16 a row. Hovering one shows its number and RGB value (<code>$xx #RRGGBB</code>). Crossed-out colours repeat black or are unsafe on some televisions (<code>$0D</code>).</td></tr>
+        <tr><td>+ Cycle</td><td>Adds a colour cycle: colours of the selected palette that turn round (water, lights). You set a name, the palette, the first and last colour, and every how many frames it steps (1–255). <em>✕</em> removes a cycle. See <a href="graphics.html#cycles">Colour cycles</a>.</td></tr>
+        <tr><td>▶ Play cycles</td><td>Plays the cycles in the swatches, at 60 frames a second.</td></tr>
       </tbody>
     </table>
-    <p>Keys: arrows move the selected colour (left/right) or palette (up/down).</p>
+    <p>Keys: the left and right arrows move to the previous or next colour; the up and down arrows move to the previous or next palette.</p>
 
     <h2 id="tiles">Tile Set (<code>*.chr</code>)</h2>
-    <p>The sheet on the left, 16 tiles a row; the selected tile, or the 2×2 block it starts, drawn big on the right.</p>
+    <p>The sheet on the left shows the tiles, 16 a row. The selected tile, or the 2×2 block that starts at it, is drawn big on the right for editing. The first table lists the drawing tools, with their keyboard shortcut:</p>
     <table>
       <thead><tr><th>Tool</th><th>Key</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td>Pencil</td><td><kbd>B</kbd> <kbd>P</kbd></td><td>Draws pixels; right button picks a colour.</td></tr>
-        <tr><td>Eraser</td><td><kbd>E</kbd></td><td>Draws colour 0 (background, transparent in sprites).</td></tr>
-        <tr><td>Fill</td><td><kbd>G</kbd></td><td>Fills an area of one colour, across the tiles of the block.</td></tr>
-        <tr><td>Line</td><td><kbd>L</kbd></td><td>Draws a line.</td></tr>
-        <tr><td>Rectangle</td><td><kbd>R</kbd></td><td>Draws a rectangle; <kbd>Shift</kbd>: filled.</td></tr>
+        <tr><td>Pencil</td><td><kbd>B</kbd> <kbd>P</kbd></td><td>Draws pixels. The right button picks the colour under the mouse.</td></tr>
+        <tr><td>Eraser</td><td><kbd>E</kbd></td><td>Draws colour 0 (the background colour, transparent in sprites).</td></tr>
+        <tr><td>Fill</td><td><kbd>G</kbd></td><td>Fills an area of one colour, crossing into the other tiles of the 2×2 block.</td></tr>
+        <tr><td>Line</td><td><kbd>L</kbd></td><td>Draws a straight line.</td></tr>
+        <tr><td>Rectangle</td><td><kbd>R</kbd></td><td>Draws a rectangle; hold <kbd>Shift</kbd> for a filled one.</td></tr>
         <tr><td>Picker</td><td><kbd>I</kbd></td><td>Picks a colour from the tile.</td></tr>
-        <tr><td>Select</td><td><kbd>S</kbd></td><td>Frames pixels: drag them (what they leave becomes colour 0), arrows nudge (<kbd>Shift</kbd>: 8), <kbd>Delete</kbd> clears, <kbd>Esc</kbd> lets go.</td></tr>
+        <tr><td>Select</td><td><kbd>S</kbd></td><td>Frames pixels so you can move them: drag them (the place they leave becomes colour 0), nudge them with the arrows (<kbd>Shift</kbd>: 8 pixels), clear them with <kbd>Delete</kbd>, drop them with <kbd>Esc</kbd>.</td></tr>
       </tbody>
     </table>
+    <p>The second table lists the other controls of the toolbar:</p>
     <table>
       <thead><tr><th>Control</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td>Colours</td><td>The colour to draw with; keys <kbd>1</kbd>…<kbd>4</kbd>.</td></tr>
-        <tr><td>Palette file and index</td><td>Which palette the tiles are shown in (tiles hold colour numbers, not colours); <em>Greys</em> without one. C64: cell or sprite colour.</td></tr>
-        <tr><td>1×1 / 2×2</td><td>Edit one tile, or the 2×2 block the selected tile starts (a metatile, a 16×16 sprite).</td></tr>
-        <tr><td>Sheet zoom, Grid</td><td>2×–6×; the pixel grid (shown from zoom 6).</td></tr>
-        <tr><td>Copy, Paste</td><td>The selected tiles (<kbd>Ctrl</kbd>+<kbd>C</kbd>), at the selected tile (<kbd>Ctrl</kbd>+<kbd>V</kbd>).</td></tr>
-        <tr><td>Flip H, Flip V</td><td>Mirror the selected tiles (<kbd>H</kbd>, <kbd>V</kbd>).</td></tr>
-        <tr><td>Rotate</td><td>A quarter turn clockwise; a square selection turns as a whole, otherwise each tile.</td></tr>
-        <tr><td>Clear</td><td>Selected tiles to colour 0 (<kbd>Delete</kbd>).</td></tr>
-        <tr><td>Import PNG…</td><td>Tiles, palettes and a screen or metasprite from a picture, appended to this tile set.</td></tr>
+        <tr><td>Colours</td><td>The colour number to draw with; keys <kbd>1</kbd>…<kbd>4</kbd>.</td></tr>
+        <tr><td>Palette file and index</td><td>Which palette the tiles are shown in. Tiles hold colour numbers, not colours, so this only changes how you see them. Without a file: <em>Greys</em>. On the C64: the cell or sprite colour.</td></tr>
+        <tr><td>1×1 / 2×2</td><td>Edit one tile, or the 2×2 block the selected tile starts (for a metatile or a 16×16 sprite).</td></tr>
+        <tr><td>Sheet zoom, Grid</td><td>The sheet's zoom, 2× to 6×; the pixel grid (shown from zoom 6).</td></tr>
+        <tr><td>Copy, Paste</td><td>Copies the selected tiles (<kbd>Ctrl</kbd>+<kbd>C</kbd>); pastes them at the selected tile (<kbd>Ctrl</kbd>+<kbd>V</kbd>).</td></tr>
+        <tr><td>Flip H, Flip V</td><td>Mirrors the selected tiles left-right (<kbd>H</kbd>) or upside down (<kbd>V</kbd>).</td></tr>
+        <tr><td>Rotate</td><td>A quarter turn clockwise. A square selection turns as a whole; otherwise each tile turns on its own.</td></tr>
+        <tr><td>Clear</td><td>Sets the selected tiles to colour 0 (<kbd>Delete</kbd>).</td></tr>
+        <tr><td>Import PNG…</td><td>Makes tiles, palettes and a screen or metasprite from a picture, adding the tiles to this tile set.</td></tr>
         <tr><td>+16 tiles</td><td>Adds a row of blank tiles at the end.</td></tr>
       </tbody>
     </table>
-    <p>Sheet: click selects a tile, <kbd>Shift</kbd>+click or a drag selects a rectangle of tiles; arrows move the selection (up/down by a row). Apple II lo-res: a pixel paints a whole block (7×4).</p>
+    <p>In the sheet: a click selects a tile; <kbd>Shift</kbd>+click or a drag selects a rectangle of tiles; the arrows move the selection (up and down by a row). On the Apple II lo-res, one pixel paints a whole block (7×4).</p>
 
     <h2 id="screens">Screen (<code>*.screen.json</code>)</h2>
+    <p>A screen is painted tile by tile, then coloured with palettes. The first table lists the tools:</p>
     <table>
       <thead><tr><th>Tool</th><th>Key</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td>Paint</td><td><kbd>P</kbd> <kbd>B</kbd></td><td>Paints the selected tile; right button picks.</td></tr>
+        <tr><td>Paint</td><td><kbd>P</kbd> <kbd>B</kbd></td><td>Paints the selected tile. The right button picks the tile under the mouse.</td></tr>
         <tr><td>Rectangle</td><td><kbd>R</kbd></td><td>Fills a rectangle with the selected tile.</td></tr>
-        <tr><td>Pick</td><td><kbd>I</kbd></td><td>Picks the tile and palette of a cell.</td></tr>
-        <tr><td>Attribute</td><td><kbd>A</kbd></td><td>Paints the selected palette on attribute blocks (NES 16×16).</td></tr>
+        <tr><td>Pick</td><td><kbd>I</kbd></td><td>Picks the tile and the palette of a cell.</td></tr>
+        <tr><td>Attribute</td><td><kbd>A</kbd></td><td>Paints the selected palette on attribute blocks (the areas that share a palette: 16×16 pixels on the NES).</td></tr>
       </tbody>
     </table>
+    <p>The second table lists the other controls:</p>
     <table>
       <thead><tr><th>Control</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td>Palettes</td><td>The palette for the Attribute tool and the colours of the sheet; keys <kbd>1</kbd>…<kbd>4</kbd>. C64: cell colours.</td></tr>
-        <tr><td>Zoom, Grid, Attributes</td><td>1×–4×; the tile grid; the attribute grid (always shown with the Attribute tool).</td></tr>
-        <tr><td>Overscan</td><td>Shades the top and bottom 8 rows, which many televisions hide.</td></tr>
-        <tr><td>Compression</td><td><code>none</code>: the nametable as it is (<code>.nam</code>); <code>rle</code>: run-length encoded (<code>.rle</code>).</td></tr>
-        <tr><td>Import PNG…</td><td>A screen, tiles and palettes from a picture.</td></tr>
+        <tr><td>Palettes</td><td>The palette for the Attribute tool, also used to colour the sheet; keys <kbd>1</kbd>…<kbd>4</kbd>. On the C64: cell colours.</td></tr>
+        <tr><td>Zoom, Grid, Attributes</td><td>Zoom 1× to 4×; the tile grid; the attribute grid (always shown with the Attribute tool).</td></tr>
+        <tr><td>Overscan</td><td>Shades the top and bottom 8 rows of pixels, which many televisions hide.</td></tr>
+        <tr><td>Compression</td><td><code>none</code>: the export is the nametable as it is (<code>.nam</code>). <code>rle</code>: it is run-length encoded, repeated bytes stored as a count and a value (<code>.rle</code>).</td></tr>
+        <tr><td>Import PNG…</td><td>Makes a screen, tiles and palettes from a picture.</td></tr>
       </tbody>
     </table>
-    <p>Clicking the sheet selects a tile and goes back to Paint. The Apple II hi-res screen is drawn with its artifact colours.</p>
+    <p>Clicking the sheet selects a tile and goes back to the Paint tool. The Apple II hi-res screen is drawn with its artifact colours (the colours the Apple II produces from the position of pixels).</p>
 
     <h2 id="maps">Map (<code>*.map.json</code>)</h2>
+    <p>A map is painted with metatiles (blocks of tiles you build in the side panel). The first table lists the tools:</p>
     <table>
       <thead><tr><th>Tool</th><th>Key</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td>Paint</td><td><kbd>P</kbd> <kbd>B</kbd></td><td>Paints the selected metatile; right button picks.</td></tr>
-        <tr><td>Rectangle</td><td><kbd>R</kbd></td><td>Fills a rectangle.</td></tr>
-        <tr><td>Fill</td><td><kbd>G</kbd></td><td>Fills the area of one metatile.</td></tr>
+        <tr><td>Paint</td><td><kbd>P</kbd> <kbd>B</kbd></td><td>Paints the selected metatile. The right button picks the one under the mouse.</td></tr>
+        <tr><td>Rectangle</td><td><kbd>R</kbd></td><td>Fills a rectangle with it.</td></tr>
+        <tr><td>Fill</td><td><kbd>G</kbd></td><td>Fills a connected area made of one metatile.</td></tr>
         <tr><td>Pick</td><td><kbd>I</kbd></td><td>Picks the metatile of a cell.</td></tr>
       </tbody>
     </table>
+    <p>The second table lists the other controls, for the map and for the set of metatiles:</p>
     <table>
       <thead><tr><th>Control</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td>Zoom, Grid, Screens</td><td>1×–4×; the metatile grid; screen edges (orange).</td></tr>
-        <tr><td>Size, Resize</td><td>Width and height in metatiles (1–4096); cells are kept from the top left, new ones take metatile 0.</td></tr>
-        <tr><td>+ Screen →, + Screen ↓</td><td>One more screen of width or height.</td></tr>
-        <tr><td>Metatile N×N, Blocks…</td><td>The block size of the map; <em>Split into 2×2 / 1×1</em> cuts every block smaller, the map unchanged.</td></tr>
-        <tr><td>Add, Duplicate, Delete</td><td>Metatiles of the set; cells using a deleted one take metatile 0.</td></tr>
-        <tr><td>The big metatile</td><td>Click a corner, then a tile of the sheet: it goes there and the next corner is selected.</td></tr>
-        <tr><td>Name, Palette</td><td>An optional name; the palette of the block (4×4: of the quarter of the selected corner; 1×1: of the tile).</td></tr>
+        <tr><td>Zoom, Grid, Screens</td><td>Zoom 1× to 4×; the metatile grid; the screen edges (orange lines).</td></tr>
+        <tr><td>Size, Resize</td><td>Width and height in metatiles (1–4096). Cells are kept from the top left; new cells get metatile 0.</td></tr>
+        <tr><td>+ Screen →, + Screen ↓</td><td>Adds one screen of width or of height.</td></tr>
+        <tr><td>Metatile N×N, Blocks…</td><td>Shows the block size of the map. <em>Split into 2×2 / 1×1</em> cuts every block smaller; the map looks the same.</td></tr>
+        <tr><td>Add, Duplicate, Delete</td><td>Manage the metatiles of the set. Cells that used a deleted metatile get metatile 0.</td></tr>
+        <tr><td>The big metatile</td><td>Click a corner, then a tile of the sheet: the tile goes there and the next corner is selected.</td></tr>
+        <tr><td>Name, Palette</td><td>An optional name (shown in the export's comments); the palette of the block (4×4: of the quarter of the selected corner; 1×1: of the tile).</td></tr>
       </tbody>
     </table>
 
     <h2 id="metasprites">Metasprites (<code>*.msprite.json</code>)</h2>
-    <p>Left: the metasprites of the file. Middle: the selected one on a 128×128 area around its origin (the cross). Right: the tile sheet and the animations.</p>
+    <p>The editor has three columns. Left: the metasprites of the file. Middle: the selected one, on a 128×128 pixel area around its origin (the cross). Right: the tile sheet and the animations. The table lists what you can do and how:</p>
     <table>
       <thead><tr><th>Action</th><th>How</th></tr></thead>
       <tbody>
-        <tr><td>Place a tile</td><td>Choose it in the sheet, click the drawing (<kbd>Alt</kbd>+click: over another tile). Earlier tiles are drawn over later ones, as OAM order does.</td></tr>
-        <tr><td>Move a tile</td><td>Drag it; arrows nudge (<kbd>Shift</kbd>: 8 px). <em>Snap</em> 1 px or 8 px.</td></tr>
-        <tr><td>Change its tile</td><td>With a tile selected, click another in the sheet.</td></tr>
-        <tr><td>Delete a tile</td><td>Right-click it, or <kbd>Delete</kbd>.</td></tr>
-        <tr><td>Flip H, Flip V, Behind</td><td><kbd>H</kbd>, <kbd>V</kbd>, <kbd>B</kbd> (behind the background's opaque pixels).</td></tr>
-        <tr><td>Sprite palette</td><td>Keys <kbd>1</kbd>…<kbd>4</kbd>, for the selected tile and the next ones.</td></tr>
-        <tr><td>Move the origin</td><td>Drag the cross, or Origin X/Y.</td></tr>
+        <tr><td>Place a tile</td><td>Choose it in the sheet, then click the drawing (<kbd>Alt</kbd>+click to place it over another tile). Earlier tiles are drawn over later ones, as the NES sprite order does.</td></tr>
+        <tr><td>Move a tile</td><td>Drag it; the arrows nudge it (<kbd>Shift</kbd>: 8 pixels). <em>Snap</em> is 1 px or 8 px.</td></tr>
+        <tr><td>Change its tile</td><td>With a tile selected, click another tile in the sheet.</td></tr>
+        <tr><td>Delete a tile</td><td>Right-click it, or press <kbd>Delete</kbd>.</td></tr>
+        <tr><td>Flip H, Flip V, Behind</td><td><kbd>H</kbd>, <kbd>V</kbd>, <kbd>B</kbd> (behind the opaque pixels of the background).</td></tr>
+        <tr><td>Sprite palette</td><td>Keys <kbd>1</kbd>…<kbd>4</kbd>, for the selected tile and the next ones you place.</td></tr>
+        <tr><td>Move the origin</td><td>Drag the cross, or type Origin X/Y.</td></tr>
         <tr><td>Edit tile</td><td>Opens the tile set beside, on that tile (or double-click the tile).</td></tr>
         <tr><td>Previous / next metasprite</td><td><kbd>PageUp</kbd> / <kbd>PageDown</kbd>; <kbd>Esc</kbd> deselects.</td></tr>
-        <tr><td>Hitbox</td><td>Checkbox, then x, y (−128…127), w, h (1…255) from the origin; exported as <code>name_hitbox</code>.</td></tr>
+        <tr><td>Hitbox</td><td>Tick the box, then set x, y (−128…127) and w, h (1…255), measured from the origin. Exported as <code>name_hitbox</code>.</td></tr>
       </tbody>
     </table>
-    <p>Under the drawing: the tile count, the most sprites on one scanline against the machine's limit (warned past it), the size and the origin.</p>
-    <p><strong>Animations</strong>: <em>New</em> starts one with the selected metasprite; <em>Loop</em> starts again after the last frame. Each frame has a metasprite, a duration in 1/60 s (1–255), a move dx, dy (−128…127), mirrors ↔ ↕ about the origin, a palette (<em>own</em> or one for every tile), and ↑ ↓ ✕ to reorder or remove it. <em>▶ Play</em> (<kbd>Space</kbd>) plays it at 60 frames a second, <em>Onion skin</em> shows the previous frame faintly.</p>
+    <p>Under the drawing: the number of tiles, the largest number of sprites on one scanline compared with the machine's limit (with a warning past it), the size, and the origin.</p>
+    <p><strong>Animations</strong> (right column): <em>New</em> starts an animation with the selected metasprite; <em>Loop</em> makes it start again after the last frame. Each frame has:</p>
+    <ul>
+      <li>a metasprite and a duration in 1/60 s (1–255);</li>
+      <li>an optional move dx, dy (−128…127);</li>
+      <li>mirrors ↔ ↕ around the origin;</li>
+      <li>a palette: <em>own</em> (each tile keeps its palette) or one palette for every tile;</li>
+      <li>↑ ↓ ✕ to move it up, down, or remove it.</li>
+    </ul>
+    <p><em>▶ Play</em> (<kbd>Space</kbd>) plays it at 60 frames a second; <em>Onion skin</em> shows the previous frame faintly.</p>
 
     <h2 id="entities">Entities (<code>*.entities.json</code>)</h2>
+    <p>Entities are objects placed on a level. The first table lists the tools and keys:</p>
     <table>
       <thead><tr><th>Tool / key</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td>Select (<kbd>S</kbd>, <kbd>Esc</kbd>)</td><td>Click selects, drag moves (snapped to the export grid); arrows move by the grid (<kbd>Shift</kbd>: ×4).</td></tr>
-        <tr><td>Place (<kbd>P</kbd>)</td><td>Click places an entity of the type chosen in the toolbar.</td></tr>
-        <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd>, <kbd>Del</kbd></td><td>Duplicate next to itself; delete.</td></tr>
+        <tr><td>Select (<kbd>S</kbd>, <kbd>Esc</kbd>)</td><td>A click selects; a drag moves (snapped to the export grid); the arrows move by the grid (<kbd>Shift</kbd>: 4 times further).</td></tr>
+        <tr><td>Place (<kbd>P</kbd>)</td><td>A click places an entity of the type chosen in the toolbar.</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd>, <kbd>Del</kbd></td><td>Duplicates the selected entity next to itself; deletes it.</td></tr>
       </tbody>
     </table>
+    <p>The second table lists the panels of the side bar and the fields in each:</p>
     <table>
       <thead><tr><th>Panel</th><th>Fields</th></tr></thead>
       <tbody>
-        <tr><td>Entities</td><td>Name, Prefix, Background (a map or screen to draw under), Sprites (a metasprite file; boxes without one).</td></tr>
-        <tr><td>Entity #i</td><td>Type, X, Y, and a value per field (the type's default as placeholder).</td></tr>
-        <tr><td>Types</td><td>Name, Id (a number or a symbol; its index otherwise), Sprite (a metasprite or a box), a default per field. A type in use cannot be deleted.</td></tr>
-        <tr><td>Fields</td><td>Name, bits (1–16), named values (<code>a, b=SYMBOL, c=3</code>), default.</td></tr>
-        <tr><td>Export</td><td>Table name; Layout (<code>type, x, y, template, fields</code>); Header (<code>count, groups</code>); Group by and group header; Grid (1–32 px); bits of type, x, y; Order (as placed, by x, by y); Positions (absolute or gap from previous); Split (one list or per screen); End byte; Pointers (table and index); Templates (each combination once, an index per entity); Constants. The table's size is shown underneath.</td></tr>
+        <tr><td>Entities</td><td>Name, Prefix, Background (a map or screen to draw underneath), Sprites (a metasprite file; without one, entities are drawn as boxes).</td></tr>
+        <tr><td>Entity #i</td><td>The selected entity: its type, X, Y, and a value for each field (the type's default is shown greyed when empty).</td></tr>
+        <tr><td>Types</td><td>Name; Id (a number or a symbol of your code; without one, the type's position in the list); Sprite (a metasprite or a box); a default value per field. A type that is in use cannot be deleted.</td></tr>
+        <tr><td>Fields</td><td>Name; width in bits (1–16); named values (<code>a, b=SYMBOL, c=3</code>: <code>a</code> gets its position in the list (here 0), <code>b</code> a symbol, <code>c</code> the value 3); default value.</td></tr>
+        <tr><td>Export</td><td>Table name; Layout (the columns, in order, from <code>type, x, y, template, fields</code>); Header (<code>count, groups</code>); Group by and group header; Grid (1–32 px, the unit positions are stored in); bits of type, x and y; Order (as placed, by x, by y); Positions (absolute, or the gap from the previous entity); Split (one list, or one per screen); End byte; Pointers (a table of every level, and this level's index); Templates (each combination of values once, an index per entity); Constants. The table's size in bytes is shown underneath.</td></tr>
       </tbody>
     </table>
 
     <h2 id="formats">Asset files</h2>
-    <p>Every JSON asset has <code>"version": 1</code> and <code>"system"</code> (default <code>nes</code>). Paths are relative to the asset. An asset with errors exports nothing; a missing tile set or palette file is only a warning.</p>
+    <p>This section describes the JSON inside each asset, for when you edit it as text or generate it with a script. Every JSON asset has <code>"version": 1</code> and <code>"system"</code> (the machine; <code>nes</code> when missing). Paths to other files are relative to the asset. An asset with errors exports nothing; a missing tile set or palette file is only a warning.</p>
+    <p>The table gives, for each kind of file, its fields (a <code>?</code> marks an optional one, a value in brackets is the default) and the rules the designer checks:</p>
     <table>
       <thead><tr><th>File</th><th>Fields</th><th>Rules</th></tr></thead>
       <tbody>
-        <tr><td><code>*.pal.json</code></td><td><code>name</code>, <code>prefix</code>, <code>palettes</code>: [{<code>name</code>, <code>colors</code>}], <code>cycles</code>?: [{<code>name</code>, <code>palette</code>, <code>first</code> (1), <code>last</code> (3), <code>frames</code> (8)}]</td><td>As many palettes as the machine (NES 4 + 4) of <code>colorsPerPalette</code> colours; unique names; a cycle's last after its first, frames 1–255.</td></tr>
-        <tr><td><code>*.screen.json</code></td><td><code>chr</code>, <code>palettes</code>, <code>prefix</code>, <code>name</code>, <code>compression</code> (<code>none</code>|<code>rle</code>), <code>tiles</code> (one per cell, NES 960), <code>attributes</code> (one per block, NES 240)</td><td>Tiles below 256 and inside the tile set; attributes below the machine's palette count.</td></tr>
-        <tr><td><code>*.map.json</code></td><td><code>chr</code>, <code>palettes</code>, <code>prefix</code>, <code>name</code>, <code>metatileSize</code> (1|2|4, absent = 2), <code>metatiles</code>: [{<code>name</code>?, <code>tiles</code> (size², row by row; 2×2: TL TR BL BR), <code>palette</code>, <code>palettes</code>? (4×4: TL TR BL BR quarters)}], <code>width</code>, <code>height</code>, <code>cells</code></td><td>At most 256 metatiles (a cell is a byte); width × height cells; 1×1: a warning per attribute block that mixes palettes.</td></tr>
-        <tr><td><code>*.msprite.json</code></td><td><code>chr</code>, <code>palettes</code>, <code>prefix</code>, <code>metasprites</code>: [{<code>name</code>, <code>originX</code>, <code>originY</code>, <code>tiles</code>: [{<code>x</code>, <code>y</code>, <code>tile</code>, <code>palette</code>, <code>flipH</code>, <code>flipV</code>, <code>behind</code>}], <code>hitbox</code>?}], <code>animations</code>: [{<code>name</code>, <code>loop</code>, <code>frames</code>: [{<code>metasprite</code>, <code>duration</code>, <code>dx</code>?, <code>dy</code>?, <code>flipH</code>?, <code>flipV</code>?, <code>palette</code>?}]}]</td><td>Offsets from the origin −128…127 (a y of −128 is refused: it reads as the end mark <code>$80</code>); an animation has a frame; its metasprites exist.</td></tr>
-        <tr><td><code>*.entities.json</code></td><td><code>prefix</code>, <code>name</code>, <code>background</code>?, <code>sprites</code>?, <code>fields</code>, <code>types</code>, <code>entities</code>: [{<code>type</code>, <code>x</code>, <code>y</code>, <code>values</code>?}], <code>export</code>: {<code>table</code>, <code>layout</code>, <code>header</code>, <code>terminator</code>, <code>grid</code>, <code>typeBits</code>, <code>xBits</code>, <code>yBits</code>, <code>order</code>, <code>position</code>, <code>groupBy</code>, <code>groupHeader</code>, <code>templates</code>, <code>split</code>, <code>emitConstants</code>, <code>pointerTable</code>, <code>pointerIndex</code>}</td><td>A value wider than its column is an error; positions are never negative.</td></tr>
+        <tr><td><code>*.pal.json</code></td><td><code>name</code>, <code>prefix</code>, <code>palettes</code>: [{<code>name</code>, <code>colors</code>}], <code>cycles</code>?: [{<code>name</code>, <code>palette</code>, <code>first</code> (1), <code>last</code> (3), <code>frames</code> (8)}]</td><td>As many palettes as the machine has (NES 4 + 4), each of <code>colorsPerPalette</code> colours; names must be unique; a cycle's last colour comes after its first; frames 1–255.</td></tr>
+        <tr><td><code>*.screen.json</code></td><td><code>chr</code>, <code>palettes</code>, <code>prefix</code>, <code>name</code>, <code>compression</code> (<code>none</code>|<code>rle</code>), <code>tiles</code> (one per cell, NES 960), <code>attributes</code> (one per block, NES 240)</td><td>Tile numbers below 256 and inside the tile set; attributes below the machine's number of palettes.</td></tr>
+        <tr><td><code>*.map.json</code></td><td><code>chr</code>, <code>palettes</code>, <code>prefix</code>, <code>name</code>, <code>metatileSize</code> (1|2|4, 2 when missing), <code>metatiles</code>: [{<code>name</code>?, <code>tiles</code> (size², row by row; 2×2: TL TR BL BR), <code>palette</code>, <code>palettes</code>? (4×4: the TL TR BL BR quarters)}], <code>width</code>, <code>height</code>, <code>cells</code></td><td>At most 256 metatiles (a cell is one byte); width × height cells; 1×1: a warning per attribute block that mixes palettes.</td></tr>
+        <tr><td><code>*.msprite.json</code></td><td><code>chr</code>, <code>palettes</code>, <code>prefix</code>, <code>metasprites</code>: [{<code>name</code>, <code>originX</code>, <code>originY</code>, <code>tiles</code>: [{<code>x</code>, <code>y</code>, <code>tile</code>, <code>palette</code>, <code>flipH</code>, <code>flipV</code>, <code>behind</code>}], <code>hitbox</code>?}], <code>animations</code>: [{<code>name</code>, <code>loop</code>, <code>frames</code>: [{<code>metasprite</code>, <code>duration</code>, <code>dx</code>?, <code>dy</code>?, <code>flipH</code>?, <code>flipV</code>?, <code>palette</code>?}]}]</td><td>Offsets from the origin −128…127, but a y of −128 is refused (it would read as the end mark <code>$80</code>); an animation has at least one frame; its metasprites exist.</td></tr>
+        <tr><td><code>*.entities.json</code></td><td><code>prefix</code>, <code>name</code>, <code>background</code>?, <code>sprites</code>?, <code>fields</code>, <code>types</code>, <code>entities</code>: [{<code>type</code>, <code>x</code>, <code>y</code>, <code>values</code>?}], <code>export</code>: {<code>table</code>, <code>layout</code>, <code>header</code>, <code>terminator</code>, <code>grid</code>, <code>typeBits</code>, <code>xBits</code>, <code>yBits</code>, <code>order</code>, <code>position</code>, <code>groupBy</code>, <code>groupHeader</code>, <code>templates</code>, <code>split</code>, <code>emitConstants</code>, <code>pointerTable</code>, <code>pointerIndex</code>}</td><td>A value too wide for its column is an error; positions are never negative.</td></tr>
         <tr><td><code>*.chr</code></td><td>Raw tiles in the machine's encoding (NES: 16 bytes a tile).</td><td>Bytes after the last whole tile are kept and reported.</td></tr>
       </tbody>
     </table>
 
     <h2 id="exports">What exports define</h2>
-    <p>Labels are the prefix (lower case, as written, no separator added) followed by the name in snake case (<code>Ship Left</code>, <code>shipLeft</code> → <code>ship_left</code>); constants are the same in upper case.</p>
+    <p>Each asset is exported as files your program includes. Their labels are the prefix (as written, with no separator added) followed by the name in lower case with underscores (<code>Ship Left</code> and <code>shipLeft</code> both give <code>ship_left</code>). Constants are the same in upper case. The guide reads real exported files value by value in <a href="graphics.html#export">Exports</a>.</p>
+    <p>The table gives, for each kind of asset, the files written and the labels and constants they define:</p>
     <table>
       <thead><tr><th>Asset</th><th>Files</th><th>Labels and constants</th></tr></thead>
       <tbody>
-        <tr><td>Palettes</td><td><code>.pal.bin</code> (palette RAM, 32 bytes on the NES), <code>.pal.asm</code></td><td><code>palettes:</code> a row per palette; <code>PAL_&lt;NAME&gt;</code>; with cycles <code>palette_cycles:</code> rows <code>offset, count, frames</code>, <code>CYCLE_&lt;NAME&gt;</code>, <code>PALETTE_CYCLE_COUNT</code></td></tr>
-        <tr><td>Screen</td><td><code>.nam</code> (tiles), <code>.hgr</code>/<code>.gr</code> (Apple II pages) or <code>.rle</code>; <code>.screen.asm</code></td><td><code>&lt;name&gt;:</code> <code>.incbin</code>; <code>&lt;NAME&gt;_SIZE</code>. RLE: pairs of count (1–255) and value, ended by a count of 0.</td></tr>
-        <tr><td>Map</td><td><code>.map.asm</code></td><td><code>metatile_tl/tr/bl/br</code> (2×2), <code>metatile_tile</code> (1×1), <code>metatile_t0</code>…<code>t15</code> (4×4); <code>metatile_pal</code> (4×4: attribute bytes, bits 1-0 TL, 3-2 TR, 5-4 BL, 7-6 BR); <code>&lt;name&gt;_map</code>; <code>&lt;NAME&gt;_WIDTH</code>, <code>_HEIGHT</code>, <code>METATILE_COUNT</code>, <code>METATILE_SIZE</code> (when the file sets it)</td></tr>
-        <tr><td>Metasprites</td><td><code>.msprite.asm</code></td><td><code>&lt;name&gt;:</code> rows <code>.byte dy, tile, attributes, dx</code> ended by <code>$80</code>; <code>metasprites_lo/_hi</code>; <code>MS_&lt;NAME&gt;</code>, <code>METASPRITE_COUNT</code>; <code>&lt;anim&gt;_anim:</code> rows <code>metasprite, duration</code> ended by <code>$FF, loop</code>; <code>&lt;anim&gt;_anim_fx:</code> rows <code>dx, dy, flags</code>; <code>&lt;name&gt;_hitbox:</code> <code>x, y, w, h</code></td></tr>
-        <tr><td>Entities</td><td><code>.entities.asm</code>, <code>&lt;table&gt;.ptr.asm</code> with a pointer table</td><td>The table (or <code>_s0</code>… per screen with <code>_lo/_hi</code>, <code>_templates</code>); <code>TYPE_&lt;TYPE&gt;</code>, <code>&lt;FIELD&gt;_&lt;VALUE&gt;</code>, <code>&lt;TABLE&gt;_COUNT</code>, <code>_ENTRY_SIZE</code>, per column <code>_BYTE</code>, <code>_SHIFT</code>, <code>_MASK</code></td></tr>
-        <tr><td>Tile set (Apple II sprites)</td><td><code>.shapes.asm</code> (<em>Export Pre-shifted Shapes</em>)</td><td><code>&lt;name&gt;_shapes</code>: each tile in every shift, rows then mask; <code>_SHAPE_SIZE</code>, <code>_SHAPE_SHIFTS</code>, <code>_SHAPE_COUNT</code></td></tr>
+        <tr><td>Palettes</td><td><code>.pal.bin</code> (the palette memory, 32 bytes on the NES), <code>.pal.asm</code></td><td><code>palettes:</code> one row of colour numbers per palette; <code>PAL_&lt;NAME&gt;</code>, the palette's row number. With cycles: <code>palette_cycles:</code> rows <em>offset in palette memory, number of colours, frames per step</em>; <code>CYCLE_&lt;NAME&gt;</code>, the cycle's row; <code>PALETTE_CYCLE_COUNT</code>.</td></tr>
+        <tr><td>Screen</td><td><code>.nam</code> (tile numbers then attributes), <code>.hgr</code>/<code>.gr</code> (Apple II pages) or <code>.rle</code>; <code>.screen.asm</code></td><td><code>&lt;name&gt;:</code> an <code>.incbin</code> of the binary file; <code>&lt;NAME&gt;_SIZE</code>, its size in bytes. RLE: pairs of a count (1–255) and a value, ended by a count of 0.</td></tr>
+        <tr><td>Map</td><td><code>.map.asm</code></td><td>One table per tile position in a block, indexed by block number: <code>metatile_tl/tr/bl/br</code> (2×2: top left, top right, bottom left, bottom right), <code>metatile_tile</code> (1×1), <code>metatile_t0</code>…<code>t15</code> (4×4, row by row). <code>metatile_pal</code>: each block's palette (4×4: a packed attribute byte, bits 1-0 TL, 3-2 TR, 5-4 BL, 7-6 BR). <code>&lt;name&gt;_map</code>: the block numbers, row by row. <code>&lt;NAME&gt;_WIDTH</code>, <code>_HEIGHT</code> (in blocks), <code>METATILE_COUNT</code>, and <code>METATILE_SIZE</code> when the file sets it.</td></tr>
+        <tr><td>Metasprites</td><td><code>.msprite.asm</code></td><td><code>&lt;name&gt;:</code> rows <code>.byte dy, tile, attributes, dx</code>, one per sprite, ended by <code>$80</code>; <code>metasprites_lo/_hi</code>, the address of each; <code>MS_&lt;NAME&gt;</code>, its number; <code>METASPRITE_COUNT</code>. <code>&lt;anim&gt;_anim:</code> rows <em>metasprite, duration</em> ended by <code>$FF</code> and 1 (loop) or 0 (stay). <code>&lt;anim&gt;_anim_fx:</code> rows <em>dx, dy, flags</em>. <code>&lt;name&gt;_hitbox:</code> <em>x, y, width, height</em>.</td></tr>
+        <tr><td>Entities</td><td><code>.entities.asm</code>; <code>&lt;table&gt;.ptr.asm</code> with a pointer table</td><td>The table (or one list per screen, <code>_s0</code>…, with <code>_lo/_hi</code>; <code>_templates</code> with templates); <code>TYPE_&lt;TYPE&gt;</code>; <code>&lt;FIELD&gt;_&lt;VALUE&gt;</code>; <code>&lt;TABLE&gt;_COUNT</code>, <code>_ENTRY_SIZE</code>; per column <code>_BYTE</code> (which byte), <code>_SHIFT</code> (right shifts), <code>_MASK</code> (bits to keep).</td></tr>
+        <tr><td>Tile set (Apple II sprites)</td><td><code>.shapes.asm</code> (<em>Export Pre-shifted Shapes</em>)</td><td><code>&lt;name&gt;_shapes</code>: each tile in every shift, its rows then its mask; <code>_SHAPE_SIZE</code>, <code>_SHAPE_SHIFTS</code>, <code>_SHAPE_COUNT</code>.</td></tr>
       </tbody>
     </table>
 
     <h2 id="commands">Commands</h2>
+    <p>All commands are under <em>WinASM65 Graphics</em> in the Command Palette. The table says where else to find each one and what it does:</p>
     <table>
       <thead><tr><th>Command</th><th>Where</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td>New Palette… · New Tile Set… · New Screen… · New Map… · New Metasprites… · New Entities…</td><td>Command Palette; Explorer › folder › WinASM65 Graphics</td><td>Asks the folder, a name, the machine, then: a tile set's size (one or two pattern tables); the tile set and palettes of a screen, map or metasprite file (or <em>None</em>); a map's block size (2×2, 4×4, 1×1); the background and sprites of an entities file. Opens the new file.</td></tr>
-        <tr><td>Export Asset</td><td>Explorer on an asset; editor title</td><td>Saves and exports one asset; <em>Show Files</em> opens what was written.</td></tr>
-        <tr><td>Export All Assets in Folder</td><td>Explorer on a folder</td><td>Saves all, exports every asset under the folder.</td></tr>
-        <tr><td>Import PNG…</td><td>Explorer on a <code>.png</code>; tile and screen editors</td><td>Picture, mode (background or sprites), folder, name, new tile set or one to append to, machine; see <a href="graphics.html#import">Import PNG</a>.</td></tr>
-        <tr><td>Set Tile Set Machine</td><td>Explorer on a <code>.chr</code></td><td>Which machine a tile set is drawn for (kept by the workspace).</td></tr>
+        <tr><td>New Palette… · New Tile Set… · New Screen… · New Map… · New Metasprites… · New Entities…</td><td>Command Palette; Explorer › right-click a folder › WinASM65 Graphics</td><td>Asks for the folder, a name and the machine, then: a tile set's size (one or two pattern tables); the tile set and palettes of a screen, map or metasprite file (or <em>None</em>); a map's block size (2×2, 4×4, 1×1); the background and sprites of an entities file. Then opens the new file.</td></tr>
+        <tr><td>Export Asset</td><td>Explorer on an asset; editor title bar</td><td>Saves and exports one asset. <em>Show Files</em> opens what was written.</td></tr>
+        <tr><td>Export All Assets in Folder</td><td>Explorer on a folder</td><td>Saves everything, then exports every asset under the folder.</td></tr>
+        <tr><td>Import PNG…</td><td>Explorer on a <code>.png</code>; tile and screen editors</td><td>Asks for the picture, the mode (background or sprites), the folder, a name, a new tile set or one to add to, and the machine. See <a href="graphics.html#import">Import PNG</a>.</td></tr>
+        <tr><td>Set Tile Set Machine</td><td>Explorer on a <code>.chr</code></td><td>Sets which machine a tile set is drawn for (remembered by the workspace).</td></tr>
         <tr><td>Export Pre-shifted Shapes</td><td>Explorer on a <code>.chr</code></td><td>Writes <code>.shapes.asm</code> for software sprites (Apple II).</td></tr>
       </tbody>
     </table>
 
     <h2 id="settings">Settings</h2>
+    <p>The settings are under “WinASM65 Graphics” in VS Code's Settings. The table gives each one, its default, and its meaning:</p>
     <table>
       <thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead>
       <tbody>
-        <tr><td><code>winasm65Graphics.designerPath</code></td><td><em>empty</em></td><td>The WinASM65.Designer executable (or <code>.dll</code>, run with <code>dotnet</code>); empty: the copy shipped with the extension.</td></tr>
-        <tr><td><code>winasm65Graphics.defaultSystem</code></td><td><code>nes</code></td><td>The machine of a tile set not given one, proposed first for new files: <code>nes</code>, <code>c64</code>, <code>c64:multicolor</code> or a <code>.gfxsys.json</code> id.</td></tr>
-        <tr><td><code>winasm65Graphics.systemPaths</code></td><td><code>[]</code></td><td>Folders of extra machine files besides <code>.winasm65/systems</code>; restart the designer after a change.</td></tr>
-        <tr><td><code>winasm65Graphics.exportOnSave</code></td><td><code>true</code></td><td>Export an asset when saved, and report its problems.</td></tr>
-        <tr><td><code>winasm65Graphics.masterPaletteFile</code></td><td><code>""</code></td><td>An emulator <code>.pal</code> (64 RGB triplets) shown instead of the built-in NES colours; assets keep colour numbers.</td></tr>
-        <tr><td><code>winasm65Graphics.hoverPictures</code></td><td><code>true</code></td><td>Pictures when hovering exported labels and <code>.incbin</code>/<code>.include</code> of assets.</td></tr>
+        <tr><td><code>winasm65Graphics.designerPath</code></td><td><em>empty</em></td><td>The WinASM65.Designer program (or a <code>.dll</code>, run with <code>dotnet</code>). Empty: the copy shipped with the extension.</td></tr>
+        <tr><td><code>winasm65Graphics.defaultSystem</code></td><td><code>nes</code></td><td>The machine of a tile set that was not given one, also proposed first for new files: <code>nes</code>, <code>c64</code>, <code>c64:multicolor</code> or the id of a <code>.gfxsys.json</code>.</td></tr>
+        <tr><td><code>winasm65Graphics.systemPaths</code></td><td><code>[]</code></td><td>Folders of extra machine files, besides <code>.winasm65/systems</code>. Restart the designer after a change.</td></tr>
+        <tr><td><code>winasm65Graphics.exportOnSave</code></td><td><code>true</code></td><td>Export an asset when it is saved, and report its problems.</td></tr>
+        <tr><td><code>winasm65Graphics.masterPaletteFile</code></td><td><code>""</code></td><td>An emulator <code>.pal</code> file (64 RGB triplets) whose colours are shown instead of the built-in NES ones. Assets still store colour numbers.</td></tr>
+        <tr><td><code>winasm65Graphics.hoverPictures</code></td><td><code>true</code></td><td>Show pictures when hovering exported labels and <code>.incbin</code>/<code>.include</code> lines of assets.</td></tr>
       </tbody>
     </table>
 
     <h2 id="machines">Machine files (<code>*.gfxsys.json</code>)</h2>
-    <p>Loaded from the built-in set, each workspace's <code>.winasm65/systems</code>, <code>winasm65Graphics.systemPaths</code> and the command line's <code>--systems</code>; a file with a built-in id replaces it. Required: <code>id</code>, <code>masterPalette</code>, <code>tile</code>, <code>colors</code>, <code>screen</code>.</p>
+    <p>A machine file describes the graphics of a computer or console (see <a href="graphics.html#systems">Machines</a> in the guide). Machine files are loaded from the built-in set, from each workspace's <code>.winasm65/systems</code> folder, from <code>winasm65Graphics.systemPaths</code>, and from the command line's <code>--systems</code>. A file with the id of a built-in machine replaces it. Required fields: <code>id</code>, <code>masterPalette</code>, <code>tile</code>, <code>colors</code>, <code>screen</code>.</p>
+    <p>The first table lists the fields and what they mean. <em>bpp</em> is bits per pixel.</p>
     <table>
       <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
       <tbody>
-        <tr><td><code>id</code>, <code>aliases</code>, <code>displayName</code></td><td>The name assets give in <code>system</code>, other accepted names, the name shown.</td></tr>
-        <tr><td><code>masterPalette</code>, <code>avoidColors</code></td><td>Every colour as <code>#RRGGBB</code>; indexes the pickers and the importer avoid.</td></tr>
-        <tr><td><code>tile.width</code>, <code>height</code>, <code>maxTiles</code></td><td>Tile size (8×8) and the tiles one table addresses (256).</td></tr>
-        <tr><td><code>tile.modes[]</code></td><td><code>name</code>, <code>bpp</code>, <code>layout</code> (<code>packed</code>, <code>planar-sequential</code>, <code>planar-interleaved</code>, <code>planar-row</code>, <code>apple2-hires</code>, <code>apple2-lores</code>), <code>pixelAspect</code>, own <code>width</code>/<code>height</code>/<code>bytes</code>, <code>colorSources</code> (<code>transparent</code>, <code>cell</code>, <code>register:N</code>, <code>master:N</code>), <code>cellMask</code>, <code>cellModeBit</code>, <code>otherwise</code>. The first mode is the default; others are variants <code>id:mode</code>.</td></tr>
+        <tr><td><code>id</code>, <code>aliases</code>, <code>displayName</code></td><td>The name assets give in <code>system</code>, other names accepted, the name shown.</td></tr>
+        <tr><td><code>masterPalette</code>, <code>avoidColors</code></td><td>Every colour, as <code>#RRGGBB</code>; the colour numbers the pickers and the importer avoid.</td></tr>
+        <tr><td><code>tile.width</code>, <code>height</code>, <code>maxTiles</code></td><td>The tile size (8×8) and how many tiles one table can address (256).</td></tr>
+        <tr><td><code>tile.modes[]</code></td><td><code>name</code>, <code>bpp</code>, <code>layout</code> (<code>packed</code>, <code>planar-sequential</code>, <code>planar-interleaved</code>, <code>planar-row</code>, <code>apple2-hires</code>, <code>apple2-lores</code>), <code>pixelAspect</code>, own <code>width</code>/<code>height</code>/<code>bytes</code>, <code>colorSources</code> (<code>transparent</code>, <code>cell</code>, <code>register:N</code>, <code>master:N</code>), <code>cellMask</code>, <code>cellModeBit</code>, <code>otherwise</code>. The first mode is the default; the others become variants <code>id:mode</code>.</td></tr>
         <tr><td><code>colors</code></td><td><code>model</code> (<code>palettes</code>, <code>cells</code>, <code>artifact</code>, <code>fixed</code>), <code>colorsPerPalette</code>, <code>groups[]</code> {<code>name</code>, <code>kind</code> background|sprite|shared, <code>count</code>, <code>address</code>}, <code>fill</code>, <code>colorMask</code>, <code>cellColorBits</code>, <code>artifactColors</code>, <code>artifactWhite</code>, <code>artifactBlack</code>.</td></tr>
         <tr><td><code>screen</code></td><td><code>model</code> (<code>tiles</code>, <code>bitmap</code>), <code>width</code>/<code>height</code> in tiles, <code>attributeBlock</code> [w, h], <code>attributePacking</code> {<code>byteCovers</code>, <code>bitsPerBlock</code>}, <code>size</code>, <code>rowOffset</code> [[count, step]…].</td></tr>
         <tr><td><code>sprites</code></td><td><code>model</code> (<code>tiles</code>, <code>bitmap</code>, <code>software</code>), <code>width</code>, <code>height</code>, <code>bytes</code>, <code>perScanline</code>, <code>attributeBits</code> {<code>palette</code>, <code>behind</code>, <code>flipH</code>, <code>flipV</code>}.</td></tr>
       </tbody>
     </table>
+    <p>The second table summarises the built-in machines, one per row:</p>
     <table>
       <thead><tr><th>Built in</th><th>Tiles</th><th>Colours</th><th>Background</th><th>Sprites</th></tr></thead>
       <tbody>
-        <tr><td><code>nes</code> (famicom)</td><td>8×8, 2 bpp, 256</td><td>64; 4 background + 4 sprite palettes of 4</td><td>32×30 tiles, a palette per 2×2 tiles</td><td>8×8, 8 per scanline, palette, behind, flips</td></tr>
-        <tr><td><code>c64</code> (+ <code>:multicolor</code>, <code>:sprite</code>, <code>:sprite-mc</code>)</td><td>8×8 hires 1 bpp; multicolour 2 bpp, wide pixels</td><td>16; a colour per cell, shared registers <code>$D021</code>–<code>$D023</code></td><td>40×25 cells</td><td>24×21 bitmaps, 64 bytes</td></tr>
+        <tr><td><code>nes</code> (alias famicom)</td><td>8×8, 2 bpp, 256</td><td>64; 4 background + 4 sprite palettes of 4</td><td>32×30 tiles, a palette per 2×2 tiles</td><td>8×8, 8 per scanline, palette, behind, flips</td></tr>
+        <tr><td><code>c64</code> (+ <code>:multicolor</code>, <code>:sprite</code>, <code>:sprite-mc</code>)</td><td>8×8 hi-res 1 bpp; multicolour 2 bpp, wide pixels</td><td>16; a colour per cell, shared registers <code>$D021</code>–<code>$D023</code></td><td>40×25 cells</td><td>24×21 bitmaps, 64 bytes</td></tr>
         <tr><td><code>apple2</code> (hi-res)</td><td>7×8</td><td>6, artifact colours by column</td><td>40×24, 8 KB page</td><td>software (pre-shifted shapes)</td></tr>
         <tr><td><code>apple2lores</code></td><td>7×8 (two 7×4 blocks)</td><td>16 fixed</td><td>40×24, 1 KB page</td><td>software</td></tr>
       </tbody>
     </table>
 
     <h2 id="cli">Command line (WinASM65.Designer)</h2>
-    <p>Exit codes: 0 done, 1 errors, 2 bad usage; problems print as <code>file: error: $.path: message</code>.</p>
+    <p>The designer can also run without VS Code, for scripts and CI. It ends with exit code 0 when done, 1 on errors, 2 on bad usage. Problems print as <code>file: error: $.path: message</code>, where <code>$.path</code> is the place of the value in the JSON. The table lists the commands:</p>
     <table>
       <thead><tr><th>Command</th><th>Does</th></tr></thead>
       <tbody>
         <tr><td><code>export &lt;asset|folder&gt;</code></td><td>Writes the exports.</td></tr>
-        <tr><td><code>render &lt;asset&gt; -o out.png [--item name] [--scale n]</code></td><td>Draws an asset (a metasprite or animation frame with <code>--item</code>).</td></tr>
-        <tr><td><code>import &lt;png&gt; --mode background|sprites --out folder --name name [--chr existing.chr] [--system id]</code></td><td>Makes tiles, palettes and a screen or metasprite.</td></tr>
-        <tr><td><code>validate &lt;asset|folder&gt;</code></td><td>Reports problems.</td></tr>
+        <tr><td><code>render &lt;asset&gt; -o out.png [--item name] [--scale n]</code></td><td>Draws an asset to a PNG (a single metasprite or animation frame with <code>--item</code>).</td></tr>
+        <tr><td><code>import &lt;png&gt; --mode background|sprites --out folder --name name [--chr existing.chr] [--system id]</code></td><td>Makes tiles, palettes and a screen or metasprite from a picture.</td></tr>
+        <tr><td><code>validate &lt;asset|folder&gt;</code></td><td>Reports problems without exporting.</td></tr>
         <tr><td><code>systems</code></td><td>Describes the machines as JSON.</td></tr>
         <tr><td><code>shapes &lt;chr&gt; --system id</code></td><td>Writes <code>.shapes.asm</code>.</td></tr>
-        <tr><td><code>--server</code></td><td>JSON-RPC on standard input and output (what the extension uses).</td></tr>
-        <tr><td><code>--systems &lt;folder&gt;</code></td><td>Also loads the machines of a folder; repeatable.</td></tr>
+        <tr><td><code>--server</code></td><td>Answers JSON-RPC requests on standard input and output (what the extension uses).</td></tr>
+        <tr><td><code>--systems &lt;folder&gt;</code></td><td>Also loads the machines of a folder; can be given several times.</td></tr>
       </tbody>
     </table>
 
     <h2 id="mcp">AI tools (MCP)</h2>
+    <p>The same operations are offered to AI assistants by the WinASM65 MCP server (see <a href="ai.html">Tools for AI assistants</a>). The table lists the graphics tools, their parameters, and what each does:</p>
     <table>
       <thead><tr><th>Tool</th><th>Parameters</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td><code>list_assets</code></td><td><code>folder</code></td><td>The assets of a folder with kind, size and problems.</td></tr>
-        <tr><td><code>render_asset</code></td><td><code>path</code>, <code>item</code>, <code>scale</code> (1–8)</td><td>A PNG of tiles (<code>item</code> = <code>palettes.pal.json#0</code>), palettes, screen, map, metasprite (its name) or animation frame (<code>anim#frame</code>).</td></tr>
-        <tr><td><code>get_asset</code></td><td><code>path</code></td><td>The asset's JSON and problems.</td></tr>
+        <tr><td><code>list_assets</code></td><td><code>folder</code></td><td>The assets of a folder, with their kind, size and problems.</td></tr>
+        <tr><td><code>render_asset</code></td><td><code>path</code>, <code>item</code>, <code>scale</code> (1–8)</td><td>A PNG picture of tiles (with <code>item</code> = <code>palettes.pal.json#0</code> to choose the palette), palettes, a screen, a map, a metasprite (<code>item</code> = its name) or an animation frame (<code>anim#frame</code>).</td></tr>
+        <tr><td><code>get_asset</code></td><td><code>path</code></td><td>The asset's JSON and its problems.</td></tr>
         <tr><td><code>update_asset</code></td><td><code>path</code>, <code>asset</code></td><td>Writes a palette, metasprite, screen or map after validating it.</td></tr>
-        <tr><td><code>get_tiles</code></td><td><code>path</code>, <code>from</code>, <code>count</code></td><td>Tile pixels, a digit per pixel.</td></tr>
-        <tr><td><code>edit_tiles</code></td><td><code>path</code>, <code>tiles</code> [{<code>index</code>, <code>rows</code>}]</td><td>Draws tiles; past the end grows the file.</td></tr>
-        <tr><td><code>import_png</code></td><td><code>png</code>, <code>mode</code>, <code>out</code>, <code>name</code>, <code>chr</code>, <code>system</code></td><td>As Import PNG.</td></tr>
+        <tr><td><code>get_tiles</code></td><td><code>path</code>, <code>from</code>, <code>count</code></td><td>Tile pixels, one digit (colour number) per pixel.</td></tr>
+        <tr><td><code>edit_tiles</code></td><td><code>path</code>, <code>tiles</code> [{<code>index</code>, <code>rows</code>}]</td><td>Draws tiles; an index past the end makes the file grow.</td></tr>
+        <tr><td><code>import_png</code></td><td><code>png</code>, <code>mode</code>, <code>out</code>, <code>name</code>, <code>chr</code>, <code>system</code></td><td>Same as Import PNG.</td></tr>
         <tr><td><code>export_assets</code></td><td><code>path</code></td><td>Exports an asset or a folder.</td></tr>
-        <tr><td><code>describe_graphics_system</code></td><td><code>system</code></td><td>Tile size, palettes, screen, attribute blocks, sprite limits, master palette.</td></tr>
+        <tr><td><code>describe_graphics_system</code></td><td><code>system</code></td><td>The tile size, palettes, screen, attribute blocks, sprite limits and master palette of a machine.</td></tr>
       </tbody>
     </table>
   </main>

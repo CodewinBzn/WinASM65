@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Assembleur</p>
     <header class="page">
       <h1>Référence de la syntaxe</h1>
-      <p class="lede">La référence complète du langage accepté par WinASM65 : la syntaxe standard du MOS 6502, plus les formes courantes de ca65, asm6 et NESASM. Les exemples supposent que les noms qu'ils utilisent sont définis, sans les déclarer.</p>
+      <p class="lede">Tout ce que vous pouvez écrire dans un fichier source WinASM65, avec un court exemple pour chaque forme et ce qu'elle produit. WinASM65 lit la syntaxe standard du MOS 6502, plus les formes courantes de trois autres assembleurs : ca65, asm6 et NESASM. Si vous avez déjà écrit du code pour l'un d'eux, l'essentiel fonctionnera tel quel. Pour garder les exemples courts, ils utilisent des noms (<code>PPU_STATUS</code>, <code>Table</code>…) sans les définir.</p>
     </header>
 
     <aside class="sources">
@@ -38,18 +38,26 @@
 
     <!-- ============================================================ -->
     <h2 id="line">Structure d'une ligne</h2>
-    <p>Une ligne contient au plus une instruction ou une directive, éventuellement précédée d'une étiquette et suivie d'un commentaire. L'indentation n'a aucun sens : la ligne est rognée avant d'être lue. Les mnémoniques, les directives et les noms sont insensibles à la casse.</p>
-<pre><code>Start:                  ; une étiquette seule sur sa ligne (deux-points obligatoires)
-loop    lda $2002,x     ; une étiquette devant une instruction (deux-points facultatifs)
-Table:  .byte 1, 2, 3   ; une étiquette devant une directive
+    <p>Un fichier source se lit ligne par ligne. Chaque ligne fait au plus une chose : une instruction pour le processeur, ou une directive pour l'assembleur. Devant, vous pouvez placer une <em>étiquette</em> (un nom pour l'adresse de cette ligne). Après, vous pouvez placer un <em>commentaire</em> (une note pour les humains, ignorée par l'assembleur).</p>
+<pre><code>Start:                  ; a label alone on its line (colon required)
+loop    lda $2002,x     ; a label before an instruction (colon optional)
+Table:  .byte 1, 2, 3   ; a label before a directive
         bne loop</code></pre>
-    <p>Une ligne prend l'une des formes suivantes, essayées dans cet ordre :</p>
+    <p>Lisons cet exemple ligne par ligne :</p>
+    <ol>
+      <li><code>Start:</code> donne le nom <code>Start</code> à l'adresse courante. Seule sur sa ligne, une étiquette a besoin de son deux-points.</li>
+      <li><code>loop</code> nomme l'adresse de l'instruction <code>lda $2002,x</code>. Ici le deux-points est facultatif.</li>
+      <li><code>Table:</code> nomme l'adresse où sont écrits les trois octets 1, 2, 3.</li>
+      <li><code>bne loop</code> revient à <code>loop</code> tant que le résultat n'est pas nul.</li>
+    </ol>
+    <p>Les espaces en début de ligne ne veulent rien dire : indentez comme vous voulez. Majuscules et minuscules n'ont pas d'importance pour les instructions, les directives et les noms : <code>LDA</code>, <code>lda</code> et <code>Lda</code> sont identiques.</p>
+    <p>Chaque ligne doit avoir l'une des formes ci-dessous. L'assembleur les essaie dans cet ordre et prend la première qui convient. Chaque forme est expliquée plus bas sur cette page.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Forme</th><th>Exemple</th></tr></thead>
       <tbody>
-        <tr><td>Portée locale</td><td><code>{</code> … <code>}</code></td></tr>
         <tr><td>Étiquette anonyme</td><td><code>-</code>, <code>++ lda #0</code></td></tr>
+        <tr><td>Portée locale</td><td><code>{</code> … <code>}</code></td></tr>
         <tr><td>Origine</td><td><code>*= $C000</code></td></tr>
         <tr><td>Constante</td><td><code>N EQU 5</code>, <code>N .equ 5</code>, <code>N .set 5</code>, <code>N = 5</code></td></tr>
         <tr><td>Réservation</td><td><code>buffer .res 16</code></td></tr>
@@ -61,35 +69,53 @@ Table:  .byte 1, 2, 3   ; une étiquette devant une directive
       </tbody>
     </table>
     </div>
-    <p>Toute autre ligne est une erreur de syntaxe.</p>
+    <p>Une ligne qui ne correspond à aucune d'elles est une erreur de syntaxe.</p>
 
     <!-- ============================================================ -->
     <h2 id="comments">Commentaires et chaînes</h2>
-    <p>Un commentaire commence au premier <code>;</code> qui n'est pas à l'intérieur d'une chaîne ou d'un caractère. <code>.byte "a;b"</code> et <code>cmp #';'</code> gardent donc leur point-virgule. Une apostrophe isolée, comme dans <code>; wait for 2 VBlank's</code>, n'ouvre rien.</p>
-    <p>Un commentaire de bloc va de <code>/*</code> à <code>*/</code>, à l'intérieur d'une ligne ou sur autant de lignes que nécessaire :</p>
-    <pre><code>/* Moteur sonore : pulse 1 pour les effets,
-   bruit pour les explosions. */
-        lda #%00001001      /* pulse 1 et bruit */ ; activés
+    <h3>Commentaires de ligne : <code>;</code></h3>
+    <p>Un commentaire commence au premier <code>;</code> et va jusqu'à la fin de la ligne.</p>
+<pre><code>        lda #0          ; clear A
+        cmp #';'        ; this ; is a character: no comment starts here
+        .byte "a;b"     ; and this one is inside a string</code></pre>
+    <p>Un <code>;</code> à l'intérieur d'une chaîne (<code>"…"</code>) ou d'un caractère (<code>'…'</code>) ne commence pas de commentaire. Une apostrophe isolée dans un commentaire, comme dans <code>; wait for 2 VBlank's</code>, n'est qu'une lettre : elle n'ouvre rien.</p>
+
+    <h3>Commentaires de bloc : <code>/* … */</code></h3>
+    <p>Un commentaire de bloc va de <code>/*</code> à <code>*/</code>. Il peut tenir dans une ligne, ou couvrir autant de lignes que nécessaire. C'est pratique pour désactiver tout un bloc de code.</p>
+    <pre><code>/* Sound engine: pulse 1 for the effects,
+   noise for the explosions. */
+        lda #%00001001      /* pulse 1 and noise */ ; on
         sta APU_STATUS
-/* .byte 1, 2, 3            tout un bloc mis de côté ;
+/* .byte 1, 2, 3            a whole block left out ;
    .byte 4, 5, 6 */
         rts</code></pre>
-    <p>Un commentaire de bloc vaut une espace : <code>lda/*count*/#1</code> est donc <code>lda #1</code>, et du code peut suivre son <code>*/</code> sur la même ligne. Un <code>;</code> à l'intérieur ne termine rien ; <code>/*</code> à l'intérieur d'une chaîne ou d'un caractère est une donnée (<code>.byte "/*"</code>). Chaque fichier garde son propre commentaire : un commentaire resté ouvert est signalé, à la ligne de son <code>/*</code>, par <code>Unterminated comment</code>, et ne déborde jamais sur le fichier qui l'a inclus. Les commentaires de bloc ne s'imbriquent pas.</p>
-    <p>Une chaîne s'écrit entre guillemets doubles et peut contenir des virgules, des points-virgules et des séquences d'échappement :</p>
+    <p>Ici, seuls <code>lda</code>, <code>sta</code> et <code>rts</code> sont assemblés. Les deux lignes <code>.byte</code> sont dans le commentaire : elles ne produisent rien.</p>
+    <ul>
+      <li>Un commentaire de bloc compte comme un espace. <code>lda/*count*/#1</code> se lit <code>lda #1</code>. Du code peut suivre le <code>*/</code> sur la même ligne.</li>
+      <li>Un <code>;</code> dans un commentaire de bloc ne termine rien. Un <code>/*</code> dans une chaîne ou un caractère est une donnée : <code>.byte "/*"</code> écrit deux octets.</li>
+      <li>Chaque fichier a ses propres commentaires. Un <code>/*</code> jamais fermé est signalé à sa ligne par <code>Unterminated comment</code>. Il ne déborde jamais sur le fichier qui a inclus celui-ci.</li>
+      <li>Les commentaires de bloc ne s'imbriquent pas : le premier <code>*/</code> ferme le commentaire.</li>
+    </ul>
+
+    <h3>Chaînes</h3>
+    <p>Une chaîne est du texte entre guillemets doubles. Chaque caractère devient un octet. Une chaîne peut contenir des virgules, des points-virgules et des <em>séquences d'échappement</em> : une barre oblique inverse suivie d'une lettre, qui représente un octet impossible à taper directement.</p>
+<pre><code>        .byte "HI\n"    ; writes $48 $49 $0A</code></pre>
+    <p>Le tableau liste les séquences d'échappement et l'octet que donne chacune :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Séquence</th><th>Octet</th></tr></thead>
       <tbody>
-        <tr><td><code>\n</code> <code>\r</code> <code>\t</code> <code>\0</code></td><td><code>$0A</code> <code>$0D</code> <code>$09</code> <code>$00</code></td></tr>
+        <tr><td><code>\n</code> <code>\r</code> <code>\t</code> <code>\0</code></td><td><code>$0A</code> (nouvelle ligne) <code>$0D</code> (retour chariot) <code>$09</code> (tabulation) <code>$00</code> (zéro)</td></tr>
         <tr><td><code>\\</code> <code>\"</code> <code>\'</code></td><td>la barre oblique inverse, le guillemet double, l'apostrophe</td></tr>
-        <tr><td><code>\xNN</code></td><td>l'octet hexadécimal <code>NN</code></td></tr>
+        <tr><td><code>\xNN</code></td><td>l'octet dont la valeur hexadécimale est <code>NN</code> : <code>\x41</code> vaut <code>$41</code></td></tr>
       </tbody>
     </table>
     </div>
-    <p>Toute autre séquence, une chaîne non terminée ou un caractère au-delà de <code>$FF</code> est une erreur. Les noms de fichiers de <code>.include</code> et <code>.incbin</code> sont lus tels quels, sans échappement, afin qu'un chemin Windows garde ses barres obliques inverses.</p>
+    <p>Toute autre séquence, une chaîne sans guillemet fermant ou un caractère au-delà de <code>$FF</code> est une erreur. Les noms de fichier après <code>.include</code> et <code>.incbin</code> sont lus tels quels, sans échappement : un chemin Windows garde donc ses barres obliques inverses : <code>.incbin "gfx\tiles.chr"</code>.</p>
 
     <!-- ============================================================ -->
     <h2 id="numbers">Nombres et caractères</h2>
+    <p>Les nombres peuvent s'écrire dans plusieurs bases. Le code assembleur utilise beaucoup l'hexadécimal (base 16), car un octet fait exactement deux chiffres hexadécimaux. Le tableau liste toutes les formes, avec un exemple et la valeur représentée :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Forme</th><th>Exemple</th><th>Valeur</th></tr></thead>
@@ -97,28 +123,37 @@ Table:  .byte 1, 2, 3   ; une étiquette devant une directive
         <tr><td>Hexadécimal</td><td><code>$FF</code></td><td>255</td></tr>
         <tr><td>Binaire</td><td><code>%1010</code></td><td>10</td></tr>
         <tr><td>Décimal</td><td><code>123</code></td><td>123</td></tr>
-        <tr><td>Caractère</td><td><code>'A'</code> ou <code>"A"</code></td><td>65</td></tr>
+        <tr><td>Caractère</td><td><code>'A'</code> ou <code>"A"</code></td><td>65 (son code ASCII)</td></tr>
         <tr><td>Caractère échappé</td><td><code>'\n'</code>, <code>'\x41'</code></td><td>10, 65</td></tr>
         <tr><td>Booléens</td><td><code>TRUE</code>, <code>FALSE</code></td><td>1, 0</td></tr>
       </tbody>
     </table>
     </div>
-    <p><code>%</code> n'est un préfixe binaire que là où une valeur est attendue : <code>7%10</code> est un modulo et vaut 7. Les formes C <code>0x10</code> et <code>0b1010</code> ne sont pas acceptées : elles produisent une erreur, pas une valeur fausse.</p>
+<pre><code>        lda #$FF        ; A9 FF
+        lda #%00000011  ; A9 03
+        lda #'A'        ; A9 41</code></pre>
+    <p><code>%</code> commence un nombre binaire seulement là où une valeur est attendue. Entre deux valeurs, il signifie modulo (le reste d'une division) : <code>7%10</code> vaut 7. Les formes C <code>0x10</code> et <code>0b1010</code> ne sont pas acceptées. Elles donnent une erreur, jamais une valeur fausse.</p>
 
     <!-- ============================================================ -->
     <h2 id="expressions">Expressions</h2>
-    <p>Une expression combine des nombres, des caractères, des noms et des opérateurs. Par ordre de priorité décroissante :</p>
+    <p>Partout où un nombre est attendu, vous pouvez écrire un calcul à la place : une <em>expression</em>. Elle combine des nombres, des caractères, des noms et des opérateurs. L'assembleur la calcule et utilise le résultat.</p>
+<pre><code>        lda #SCREEN_W/2     ; half the screen width
+        lda Table+3         ; the 4th byte of Table
+        lda #&lt;Message       ; low byte of the address of Message
+        ldx #&gt;Message       ; high byte of the address of Message</code></pre>
+    <p>Les deux dernières lignes sont l'astuce la plus courante du code 6502. Une adresse fait 16 bits, mais un registre en contient 8. <code>&lt;</code> prend l'octet de poids faible et <code>&gt;</code> l'octet de poids fort. Si <code>Message</code> est en $C123, <code>#&lt;Message</code> vaut <code>#$23</code> et <code>#&gt;Message</code> vaut <code>#$C1</code>.</p>
+    <p>Le tableau liste les opérateurs du plus fort au plus faible. Un opérateur plus fort est calculé en premier : <code>1+2*3</code> vaut 7, car <code>*</code> (10) est plus fort que <code>+</code> (9). Utilisez des parenthèses pour changer l'ordre : <code>(1+2)*3</code> vaut 9.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Priorité</th><th>Opérateurs</th><th>Signification</th></tr></thead>
       <tbody>
-        <tr><td>11 (unaires)</td><td><code>&lt;</code> <code>&gt;</code> <code>+</code> <code>-</code> <code>~</code> <code>!</code></td><td>octet de poids faible, octet de poids fort, signe, complément, non logique</td></tr>
+        <tr><td>11 (unaire)</td><td><code>&lt;</code> <code>&gt;</code> <code>+</code> <code>-</code> <code>~</code> <code>!</code></td><td>octet de poids faible, octet de poids fort, signe, complément (tous les bits inversés), non logique</td></tr>
         <tr><td>10</td><td><code>*</code> <code>/</code> <code>%</code></td><td>multiplication, division, modulo</td></tr>
         <tr><td>9</td><td><code>+</code> <code>-</code></td><td>addition, soustraction</td></tr>
-        <tr><td>8</td><td><code>&lt;&lt;</code> <code>&gt;&gt;</code></td><td>décalages</td></tr>
-        <tr><td>7</td><td><code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code></td><td>comparaisons</td></tr>
+        <tr><td>8</td><td><code>&lt;&lt;</code> <code>&gt;&gt;</code></td><td>décalages : <code>1&lt;&lt;3</code> vaut 8</td></tr>
+        <tr><td>7</td><td><code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code></td><td>comparaisons (1 si vrai, 0 si faux)</td></tr>
         <tr><td>6</td><td><code>==</code> <code>=</code> <code>!=</code> <code>&lt;&gt;</code></td><td>égalité, inégalité</td></tr>
-        <tr><td>5</td><td><code>&amp;</code></td><td>et bit à bit</td></tr>
+        <tr><td>5</td><td><code>&amp;</code></td><td>et bit à bit : <code>$F3&amp;$0F</code> vaut <code>$03</code></td></tr>
         <tr><td>4</td><td><code>^</code></td><td>ou exclusif</td></tr>
         <tr><td>3</td><td><code>|</code></td><td>ou bit à bit</td></tr>
         <tr><td>2</td><td><code>&amp;&amp;</code>, <code>AND</code></td><td>et logique</td></tr>
@@ -126,113 +161,166 @@ Table:  .byte 1, 2, 3   ; une étiquette devant une directive
       </tbody>
     </table>
     </div>
-    <p>Les parenthèses regroupent. <code>AND</code>, <code>OR</code>, <code>TRUE</code> et <code>FALSE</code> ne sont des mots-clés qu'en tant que mots entiers, en majuscules ou en minuscules : <code>origin</code> et <code>and_mask</code> sont des noms. <code>#</code> devant l'opérande marque l'adressage immédiat.</p>
+    <p>« Unaire » signifie que l'opérateur s'applique à une seule valeur, placée après lui : <code>-5</code>, <code>&lt;Address</code>. <code>AND</code>, <code>OR</code>, <code>TRUE</code> et <code>FALSE</code> ne sont des mots-clés qu'en mots entiers, en majuscules ou en minuscules : <code>origin</code> et <code>and_mask</code> sont des noms ordinaires. Un <code>#</code> devant un opérande n'est pas un opérateur : il marque l'adressage immédiat (voir <a href="#modes">Modes d'adressage</a>).</p>
     <div class="callout">
-      <p>Une expression qui ne peut pas être évaluée est une erreur signalée sur sa ligne, au lieu de devenir silencieusement 0 :</p>
+      <p>Une expression qui ne peut pas être calculée est une erreur sur sa ligne. Elle ne devient jamais 0 en silence. Cela arrive avec :</p>
       <ul>
-        <li>un caractère inconnu (<code>lda #$12#</code>) ;</li>
-        <li>une forme mal construite : deux valeurs côte à côte, un opérateur sans opérande, des parenthèses déséquilibrées ;</li>
-        <li>une division par zéro, y compris une qui n'apparaît qu'une fois une référence en avant résolue ;</li>
-        <li>un nombre trop grand.</li>
+        <li>un caractère inconnu : <code>lda #$12#</code> ;</li>
+        <li>une forme cassée : deux valeurs côte à côte, un opérateur suivi de rien, des parenthèses qui ne correspondent pas ;</li>
+        <li>une division par zéro, même une qui n'apparaît qu'une fois connu un nom défini plus bas ;</li>
+        <li>un nombre trop grand (au-delà de 64 bits).</li>
       </ul>
     </div>
 
     <!-- ============================================================ -->
     <h2 id="pc">Compteur ordinal</h2>
-    <p><code>*</code> en position d'opérande est l'adresse de la ligne courante. Entre deux valeurs, <code>*</code> reste une multiplication. <code>*= expr</code> fixe l'origine, comme <code>.org</code>.</p>
+    <p>Le <em>compteur ordinal</em> est l'adresse où la ligne courante est assemblée. Dans une expression, il s'écrit <code>*</code>.</p>
 <pre><code>*= $C000
-        jmp *           ; boucle sur place : 4C 00 C0
-Here:   .word *+2       ; l'adresse qui suit ce mot
-        lda #2*3        ; 6, une multiplication</code></pre>
-    <p>Une expression mise en attente (parce qu'elle lit un nom défini plus bas) garde l'adresse de la ligne où elle est écrite.</p>
+        jmp *           ; loop in place: 4C 00 C0
+Here:   .word *+2       ; the address that follows this word
+        lda #2*3        ; 6, a multiplication</code></pre>
+    <p>Ligne par ligne :</p>
+    <ol>
+      <li><code>*= $C000</code> fixe l'adresse à $C000, comme <code>.org $C000</code>.</li>
+      <li><code>jmp *</code> saute à sa propre adresse, $C000 : une boucle sans fin. Elle donne <code>4C 00 C0</code> (l'opcode de <code>jmp</code>, puis $C000, octet de poids faible d'abord).</li>
+      <li><code>.word *+2</code> est en $C003, il écrit donc $C005 : l'adresse juste après le mot.</li>
+      <li>Dans <code>2*3</code>, le <code>*</code> est entre deux valeurs : c'est une multiplication.</li>
+    </ol>
+    <p>Une expression mise en attente (parce qu'elle utilise un nom défini plus bas) garde l'adresse de la ligne où elle est écrite.</p>
 
     <!-- ============================================================ -->
     <h2 id="labels">Étiquettes</h2>
+    <p>Une étiquette donne un nom à une adresse : vous écrivez <code>jmp MainLoop</code> au lieu de <code>jmp $C04A</code>. L'assembleur calcule l'adresse pour vous, et la met à jour quand vous ajoutez du code au-dessus.</p>
     <h3>Étiquettes globales</h3>
-    <p>Un nom commence par une lettre ou <code>_</code>, suivi de lettres, de chiffres ou de <code>_</code>. Seul sur sa ligne, il prend un deux-points ; devant une instruction ou une directive, le deux-points est facultatif. Une étiquette globale qui prend une adresse ouvre une nouvelle portée pour les étiquettes locales.</p>
+    <p>Un nom commence par une lettre ou <code>_</code>, suivi de lettres, de chiffres ou de <code>_</code> : <code>Reset</code>, <code>_tmp</code>, <code>Level2</code>. Seule sur sa ligne, une étiquette prend un deux-points. Devant une instruction ou une directive, le deux-points est facultatif. Une étiquette globale qui nomme une adresse ouvre aussi une nouvelle <em>portée</em> pour les étiquettes locales (voir ci-dessous).</p>
+<pre><code>Reset:              ; Reset = this address
+        sei
+MainLoop jmp MainLoop</code></pre>
 
     <h3>Étiquettes locales : <code>@name</code></h3>
-    <p>Un nom qui commence par <code>@</code> appartient à la dernière étiquette globale. Le même nom peut donc être réutilisé dans la routine suivante :</p>
+    <p>Les petites boucles ont aussi besoin de noms, et en inventer un nouveau à chaque fois est fatigant. Un nom qui commence par <code>@</code> est <em>local</em> : il appartient à la dernière étiquette globale au-dessus de lui. Vous pouvez donc réutiliser le même nom dans la routine suivante :</p>
 <pre><code>Clear:
         ldx #0
 @loop:  sta $0200,x
         inx
-        bne @loop
+        bne @loop       ; Clear's @loop
         rts
 Copy:
-@loop:  lda $0300,x     ; un autre @loop
+@loop:  lda $0300,x     ; another @loop, Copy's
         dex
         bne @loop</code></pre>
-    <p>Une constante ou une réservation (<code>.res</code>) n'ouvre pas de portée. Dans une macro ou un bloc <code>.rep</code>, une étiquette locale appartient à l'expansion : chaque appel a la sienne. Référencer une étiquette locale d'une autre portée, ou en définir une avant toute étiquette globale, est une erreur.</p>
+    <ul>
+      <li>Une constante ou une réservation (<code>.res</code>) n'ouvre pas de nouvelle portée. Seule une étiquette qui nomme une adresse le fait.</li>
+      <li>Dans une macro ou un bloc <code>.rep</code>, une étiquette locale appartient à cette seule expansion. Chaque appel a sa propre copie : une macro contenant une boucle peut donc servir plusieurs fois.</li>
+      <li>Utiliser une étiquette locale d'une autre portée est une erreur. En définir une avant toute étiquette globale aussi.</li>
+    </ul>
 
     <h3>Étiquettes anonymes : <code>-</code> et <code>+</code></h3>
-    <p>Comme dans asm6, une ligne qui commence par <code>-</code> ou <code>+</code> définit une étiquette anonyme. Elle peut être seule ou suivie d'une instruction. Un opérande composé uniquement de <code>-</code> désigne l'étiquette <code>-</code> la plus proche en arrière ; un opérande composé uniquement de <code>+</code>, l'étiquette <code>+</code> la plus proche en avant.</p>
+    <p>Pour les sauts très courts, vous pouvez vous passer de nom, comme dans asm6. Une ligne qui commence par <code>-</code> ou <code>+</code> définit une <em>étiquette anonyme</em>. Elle peut être seule ou suivie d'une instruction. Dans un opérande, <code>-</code> seul signifie « l'étiquette <code>-</code> la plus proche au-dessus », et <code>+</code> seul « l'étiquette <code>+</code> la plus proche en dessous ».</p>
 <pre><code>        ldx #8
 -       dex
-        bne -           ; retour à la ligne "-"
+        bne -           ; back to the "-" line
         beq +
         nop
-+       rts             ; cible de "beq +"</code></pre>
-    <p>Des suites de longueurs différentes sont des étiquettes distinctes : <code>bne --</code> vise la ligne <code>--</code> la plus proche, pas le deuxième <code>-</code>. Une étiquette anonyme introuvable est signalée (« No anonymous label '+' after this line »).</p>
-    <p>Les étiquettes locales et anonymes ne sont jamais exportées (fichiers <code>.symb</code>, tables d'export des modules) : deux unités d'un même projet ne résolvent pas leurs <code>+</code> l'une contre l'autre. Un <a href="modules.html">module</a> garde en revanche ses étiquettes locales dans sa propre table d'étiquettes locales, afin que ses propres références vers elles puissent être relogées ; les étiquettes anonymes en sont exclues.</p>
++       rts             ; target of "beq +"</code></pre>
+    <p>Des suites de longueurs différentes sont des étiquettes différentes. <code>bne --</code> va à la ligne <code>--</code> la plus proche, pas au deuxième <code>-</code>. Cela permet d'imbriquer deux boucles. Une étiquette anonyme introuvable est signalée (« No anonymous label '+' after this line »).</p>
+    <p>Les étiquettes locales et anonymes ne sont jamais exportées (ni dans les fichiers <code>.symb</code>, ni dans les tables d'export des modules). Deux unités d'un même projet ne confondent donc jamais leurs étiquettes <code>+</code>. Un <a href="modules.html">module</a> garde toutefois ses étiquettes locales dans sa propre table d'étiquettes locales, pour que ses propres références vers elles puissent être déplacées (relogées). Les étiquettes anonymes n'y figurent pas.</p>
 
-    <h3>Portées lexicales</h3>
-    <p><code>{</code> et <code>}</code> ouvrent et ferment une portée : les noms définis à l'intérieur n'en sortent pas.</p>
+    <h3>Portées lexicales : <code>{ }</code></h3>
+    <p><code>{</code> et <code>}</code>, chacun seul sur sa ligne, ouvrent et ferment une portée. Les noms définis à l'intérieur ne sont plus visibles après le <code>}</code>.</p>
+<pre><code>{
+tmp = 5         ; only exists between the braces
+        lda #tmp
+}</code></pre>
 
     <!-- ============================================================ -->
     <h2 id="constants">Constantes</h2>
+    <p>Une constante est un nom pour un nombre qui n'est pas une adresse : une largeur d'écran, une couleur, un registre matériel. Elle n'écrit aucun octet. Il y a quatre façons d'en écrire une, et elles diffèrent sur un point : pouvez-vous changer la valeur ensuite ? Le tableau les liste :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Forme</th><th>Redéfinissable</th><th>Usage</th></tr></thead>
       <tbody>
-        <tr><td><code>N = expr</code></td><td>oui</td><td>valeur de travail, compteur dans un <code>.rep</code></td></tr>
+        <tr><td><code>N = expr</code></td><td>oui</td><td>une valeur de travail, comme un compteur dans un <code>.rep</code></td></tr>
         <tr><td><code>N .set expr</code></td><td>oui</td><td>la même chose, à la manière de ca65</td></tr>
-        <tr><td><code>N EQU expr</code>, <code>N .equ expr</code></td><td>non</td><td>constante : une seconde définition avec une autre valeur est une erreur (la même valeur est acceptée)</td></tr>
+        <tr><td><code>N EQU expr</code>, <code>N .equ expr</code></td><td>non</td><td>une vraie constante. Une seconde définition avec une autre valeur est une erreur ; la même valeur est acceptée.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Les directives <code>.equ</code> et <code>.set</code> ne s'utilisent qu'après un nom ; seules, elles sont une erreur.</p>
-    <p>Une constante peut lire un nom défini plus bas : elle est alors calculée dès que ce nom est connu.</p>
+<pre><code>PPU_CTRL EQU $2000      ; a hardware register
+LIVES    = 3
+         lda #LIVES     ; A9 03
+         sta PPU_CTRL   ; 8D 00 20
+LIVES    = 5            ; fine: = can change</code></pre>
+    <p><code>.equ</code> et <code>.set</code> ne fonctionnent qu'après un nom. Seuls, ils sont une erreur. Une constante peut utiliser un nom défini plus bas : elle est calculée dès que ce nom est connu.</p>
 
     <!-- ============================================================ -->
     <h2 id="directives">Directives</h2>
-    <p>Une directive commence par un point. Une directive inconnue est une erreur (elle était autrefois ignorée silencieusement).</p>
+    <p>Une directive est un ordre donné à l'assembleur, pas une instruction pour le processeur. Elle commence toujours par un point. Une directive inconnue est une erreur (les anciennes versions l'ignoraient en silence).</p>
 
     <h3>Placement</h3>
+    <p>Ces directives décident <em>où</em> vont les octets suivants, ou mettent des adresses de côté. Le tableau les liste, puis chacune a un exemple.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Directive</th><th>Effet</th></tr></thead>
       <tbody>
-        <tr><td><code>.org expr</code>, <code>*= expr</code></td><td>Fixe l'adresse d'assemblage.</td></tr>
-        <tr><td><code>.pad address[, byte]</code></td><td>Remplit jusqu'à l'adresse (avec 0 par défaut). Une adresse déjà dépassée est une erreur.</td></tr>
+        <tr><td><code>.org expr</code>, <code>*= expr</code></td><td>Fixe l'adresse du prochain octet.</td></tr>
+        <tr><td><code>.pad address[, byte]</code></td><td>Remplit d'octets (0 par défaut) jusqu'à l'adresse. Une adresse déjà dépassée est une erreur.</td></tr>
         <tr><td><code>.align n[, byte]</code></td><td>Remplit jusqu'au prochain multiple de <code>n</code>, qui doit être une puissance de deux.</td></tr>
         <tr><td><code>.memarea expr</code></td><td>Fixe le début de la zone de réservation utilisée par <code>.res</code>.</td></tr>
-        <tr><td><code>name .res n</code></td><td>Donne au nom l'adresse courante de la zone de réservation, puis l'avance de <code>n</code>. N'émet rien.</td></tr>
+        <tr><td><code>name .res n</code></td><td>Donne au nom l'adresse courante de la zone de réservation, puis avance la zone de <code>n</code>. N'écrit rien.</td></tr>
         <tr><td><code>.res n</code></td><td>Avance la zone de réservation sans nommer l'espace.</td></tr>
-        <tr><td><code>.cpu name</code></td><td>Change de jeu d'instructions à partir de cette ligne : <code>6502</code>, <code>6502x</code>, <code>65c02</code>, <code>r65c02</code> ou <code>w65c02</code>, les noms qu'accepte <code>-cpu</code>. Une source peut ainsi indiquer à quel processeur elle est destinée.</td></tr>
+        <tr><td><code>.cpu name</code></td><td>Change de jeu d'instructions à partir de cette ligne : <code>6502</code>, <code>6502x</code>, <code>65c02</code>, <code>r65c02</code> ou <code>w65c02</code>, les mêmes noms que <code>-cpu</code>. Un source peut ainsi dire pour quel processeur il est écrit.</td></tr>
       </tbody>
     </table>
     </div>
+<pre><code>        .org $C000      ; code starts at $C000
+        lda #1          ; $C000: A9 01
+        .pad $C010      ; 14 zero bytes, $C002 to $C00F
+        .align 256      ; zeros up to $C100
+        .org $FFFA
+        .word Nmi, Reset, Irq   ; the three NES vectors</code></pre>
+    <p><strong>Réserver des variables.</strong> <code>.res</code> sert pour la RAM : vous nommez des cases mémoire sans rien écrire dans le programme. Imaginez des étiquettes collées sur des boîtes vides d'une étagère.</p>
+<pre><code>        .memarea $0300  ; RAM area starts at $0300
+score   .res 2          ; score = $0300, 2 bytes
+lives   .res 1          ; lives = $0302
+        .res 5          ; skip $0303 to $0307
+timer   .res 1          ; timer = $0308</code></pre>
+    <p><strong>Choisir le processeur.</strong></p>
+<pre><code>        .cpu 65c02
+        stz $10         ; 64 10, a 65C02 instruction</code></pre>
 
     <h3>Données</h3>
+    <p>Ces directives écrivent des octets dans le programme : tables, textes, graphismes. Le tableau les liste, puis l'exemple montre les octets que chacune écrit.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Directive</th><th>Effet</th></tr></thead>
       <tbody>
-        <tr><td><code>.byte</code> (alias <code>.db</code>, <code>.byt</code>)</td><td>Un octet par valeur ; une chaîne donne ses octets. Valeurs de -128 à 255.</td></tr>
-        <tr><td><code>.word</code> (alias <code>.dw</code>, <code>.addr</code>)</td><td>Un mot de 16 bits par valeur, octet de poids faible en premier.</td></tr>
-        <tr><td><code>.asciiz</code></td><td>Comme <code>.byte</code>, suivi d'un octet nul.</td></tr>
-        <tr><td><code>.lobytes e, …</code> / <code>.hibytes e, …</code></td><td>L'octet de poids faible (ou fort) de chaque valeur : une table d'adresses scindée en deux tables.</td></tr>
-        <tr><td><code>.dsb n[, byte]</code> (alias <code>.ds</code>, <code>.fill</code>)</td><td><code>n</code> octets de la valeur donnée (0 par défaut). Émet, contrairement à <code>.res</code>.</td></tr>
+        <tr><td><code>.byte</code> (alias <code>.db</code>, <code>.byt</code>)</td><td>Un octet par valeur. Une chaîne donne ses octets. Valeurs de -128 à 255.</td></tr>
+        <tr><td><code>.word</code> (alias <code>.dw</code>, <code>.addr</code>)</td><td>Un mot de 16 bits par valeur, octet de poids faible d'abord.</td></tr>
+        <tr><td><code>.asciiz</code></td><td>Comme <code>.byte</code>, suivi d'un octet nul (une chaîne à la C).</td></tr>
+        <tr><td><code>.lobytes e, …</code> / <code>.hibytes e, …</code></td><td>L'octet de poids faible (ou fort) de chaque valeur : une table d'adresses coupée en deux tables d'octets.</td></tr>
+        <tr><td><code>.dsb n[, byte]</code> (alias <code>.ds</code>, <code>.fill</code>)</td><td><code>n</code> octets de la valeur donnée (0 par défaut). Contrairement à <code>.res</code>, elle les écrit.</td></tr>
         <tr><td><code>.dsw n[, word]</code></td><td><code>n</code> mots de la valeur donnée.</td></tr>
-        <tr><td><code>.incbin "file"[, start[, length]]</code></td><td>Les octets d'un fichier, à partir d'un décalage donné et sur une longueur donnée ; le fichier entier par défaut. Une plage hors du fichier est une erreur.</td></tr>
-        <tr><td><code>.include "file"</code></td><td>Assemble une autre source à cet endroit (chemin relatif au fichier courant).</td></tr>
+        <tr><td><code>.incbin "file"[, start[, length]]</code></td><td>Les octets d'un fichier, à partir d'un décalage et sur une longueur ; tout le fichier par défaut. Une plage hors du fichier est une erreur.</td></tr>
+        <tr><td><code>.include "file"</code></td><td>Assemble un autre fichier source à cet endroit. Le chemin est relatif au fichier courant.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Les arguments sont séparés par les virgules qui ne sont pas à l'intérieur d'une chaîne, d'un caractère ou de parenthèses. Une valeur qui ne tient pas dans son champ est une erreur, pas une troncature. Le nombre d'octets de <code>.dsb</code>, <code>.pad</code> et <code>.align</code> doit être connu sur la ligne elle-même.</p>
+<pre><code>        .byte 1, $FF, -1, "AB"   ; 01 FF FF 41 42
+        .word $1234, Reset       ; 34 12, then the address of Reset
+        .asciiz "OK"             ; 4F 4B 00
+        .dsb 3, $EA              ; EA EA EA
+        .dsw 2, $0102            ; 02 01 02 01
+        .incbin "tiles.chr", 16, 32  ; 32 bytes of the file, from offset 16
+        .include "sound.asm"     ; the whole of sound.asm, assembled here</code></pre>
+    <p><strong>Tables d'adresses coupées.</strong> Pour sauter via une table de routines, le code 6502 garde souvent les octets de poids faible dans une table et les octets de poids fort dans une autre, pour qu'un seul registre d'index lise les deux :</p>
+<pre><code>JumpLo: .lobytes Walk, Jump, Fall    ; low byte of each address
+JumpHi: .hibytes Walk, Jump, Fall    ; high byte of each address</code></pre>
+    <p>Si <code>Walk</code> est en $C100, <code>Jump</code> en $C180 et <code>Fall</code> en $C200, cela écrit <code>00 80 00</code>, puis <code>C1 C1 C2</code>.</p>
+    <p>Les arguments sont séparés par des virgules qui ne sont ni dans une chaîne, ni dans un caractère, ni entre parenthèses. Une valeur qui ne tient pas dans son champ est une erreur, pas une troncature silencieuse. Le nombre d'octets de <code>.dsb</code>, <code>.pad</code> et <code>.align</code> doit être connu sur la ligne même : il ne peut pas utiliser un nom défini plus bas.</p>
 
     <h3>Assemblage conditionnel</h3>
+    <p>L'assemblage conditionnel garde ou écarte des parties du source selon une valeur. Il permet à un même fichier de produire plusieurs versions, par exemple PAL et NTSC.</p>
 <pre><code>.if PAL
         lda #50
 .elseif DENDY
@@ -240,43 +328,71 @@ Copy:
 .else
         lda #60
 .endif</code></pre>
-    <p><code>.if expr</code>, <code>.ifdef name</code>, <code>.ifndef name</code>, <code>.elseif expr</code>, <code>.else</code>, <code>.endif</code>, jusqu'à 255 niveaux d'imbrication. La condition d'un <code>.elseif</code> n'est lue que si aucune branche précédente n'a été prise ; un <code>.else</code> ou un <code>.elseif</code> après un <code>.else</code> est une erreur.</p>
+    <p>Si <code>PAL</code> n'est pas nul, seul le premier <code>lda</code> est assemblé. Sinon, si <code>DENDY</code> n'est pas nul, le deuxième. Sinon le troisième. Les lignes non retenues ne produisent rien du tout.</p>
+    <ul>
+      <li><code>.if expr</code> : le bloc est gardé si la valeur n'est pas nulle.</li>
+      <li><code>.ifdef name</code> / <code>.ifndef name</code> : gardé si le nom est (ou n'est pas) défini à cette ligne.</li>
+      <li><code>.elseif expr</code>, <code>.else</code>, <code>.endif</code> : les autres branches, et la fin.</li>
+    </ul>
+    <p>Les blocs peuvent s'imbriquer jusqu'à 255 niveaux. La condition d'un <code>.elseif</code> n'est lue que si aucune branche précédente n'a été prise. Un <code>.else</code> ou <code>.elseif</code> après un <code>.else</code> est une erreur.</p>
 
     <h3>Diagnostics</h3>
+    <p>Ces directives permettent à votre source de se vérifier lui-même et d'arrêter la construction quand quelque chose ne va pas. Le tableau les liste :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Directive</th><th>Effet</th></tr></thead>
       <tbody>
         <tr><td><code>.error "message"</code></td><td>Erreur sur cette ligne : la construction échoue.</td></tr>
         <tr><td><code>.warning "message"</code></td><td>Avertissement : la construction continue.</td></tr>
-        <tr><td><code>.assert expr[, "message"]</code></td><td>Erreur si l'expression est fausse. Si elle lit un nom défini plus bas, elle est vérifiée une fois l'unité terminée.</td></tr>
+        <tr><td><code>.assert expr[, "message"]</code></td><td>Erreur si l'expression est fausse (nulle). Si elle utilise un nom défini plus bas, elle est vérifiée une fois tout le fichier lu.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Dans une branche conditionnelle qui n'est pas assemblée, ces directives ne font rien.</p>
+<pre><code>        .assert * &lt;= $FFFA, "code runs into the vectors"
+.ifndef MAPPER
+        .warning "no MAPPER given, using 0"
+.endif</code></pre>
+    <p>Dans une branche conditionnelle non assemblée, ces directives ne font rien.</p>
 
     <h3>Tests de routines</h3>
-    <p>Une construction ignore entièrement les blocs <code>.test</code> … <code>.endtest</code>, <code>.bench</code> … <code>.endbench</code> et <code>.setup</code> … <code>.endsetup</code> : ils n'émettent rien et ne définissent rien. <code>WinASM65.Tooling --test</code> et la vue Testing de VS Code les exécutent sur le 6502 intégré, avec <code>.expect</code>, <code>.log</code> et <code>.testorg</code> à l'intérieur. Voir <a href="routines.html">Tests de routines et simulateur</a>.</p>
+    <p>Vous pouvez écrire de petits tests pour vos routines directement dans le source. Une construction normale ignore entièrement les blocs <code>.test</code> … <code>.endtest</code>, <code>.bench</code> … <code>.endbench</code> et <code>.setup</code> … <code>.endsetup</code> : ils n'écrivent rien et ne définissent rien. <code>WinASM65.Tooling --test</code> et la vue Testing de VS Code les exécutent sur le 6502 intégré, avec <code>.expect</code>, <code>.log</code> et <code>.testorg</code> à l'intérieur. Voir <a href="routines.html">Tests de routines et simulateur</a>.</p>
 
     <h3>Modules et fin</h3>
-    <p><code>.export a, b</code> et <code>.import sym[, module]</code> déclarent les noms échangés entre modules relogeables (voir <a href="modules.html#directives">Modules, éditeur de liens, visionneuse</a>). <code>.export</code> accepte plusieurs noms, mais doit venir après leurs définitions ; <code>.import</code> accepte un symbole par ligne, et un second nom sur la ligne est le module censé le fournir. <code>.end</code> arrête l'assemblage du fichier.</p>
+    <p>Un <em>module</em> est un morceau de programme assemblé seul, puis réuni aux autres par l'éditeur de liens. <code>.export</code> et <code>.import</code> déclarent les noms que les modules partagent (voir <a href="modules.html#directives">Modules, éditeur de liens, visionneuse</a>).</p>
+<pre><code>PlaySound:  rts
+            .export PlaySound, Volume   ; after their definitions
+            .import DrawText            ; one name per line
+            .import Font, gfx           ; Font, expected from module gfx
+            .end                        ; nothing after this is read</code></pre>
+    <ul>
+      <li><code>.export a, b</code> accepte plusieurs noms, mais doit venir après leurs définitions.</li>
+      <li><code>.import sym[, module]</code> accepte un nom par ligne. Un second mot est le module censé le fournir.</li>
+      <li><code>.end</code> arrête l'assemblage du fichier.</li>
+    </ul>
 
     <!-- ============================================================ -->
     <h2 id="macros">Macros et répétitions</h2>
+    <p>Une <em>macro</em> est un morceau de code qui porte un nom. Écrire ce nom colle le code, avec vos arguments mis en place. Cela évite de retaper les mêmes lignes encore et encore.</p>
 <pre><code>.macro vblank label, register
 label:  bit register
         bpl label
-.endmacro           ; ou .endm
+.endmacro           ; or .endm
 
         vblank wait1, $2002</code></pre>
+    <p>La dernière ligne colle le corps avec <code>label</code> remplacé par <code>wait1</code> et <code>register</code> par <code>$2002</code>. Cela revient à écrire :</p>
+<pre><code>wait1:  bit $2002
+        bpl wait1</code></pre>
     <ul>
-      <li><code>.macro name p1, p2</code> … <code>.endmacro</code> (alias <code>.endm</code>) définit une macro ; on l'appelle par son nom suivi des arguments.</li>
-      <li>Les paramètres sont remplacés en tant que mots entiers : un paramètre nommé <code>x</code> ne réécrit pas <code>tax</code>.</li>
-      <li>Les arguments sont séparés comme ceux d'une directive. S'il y a plus d'arguments que de paramètres, le dernier paramètre reçoit tout le reste : <code>get ($10),y</code> passe l'opérande entier à une macro à un seul paramètre.</li>
-      <li><code>.rep n</code> … <code>.endrep</code> (alias <code>.rept</code>, <code>.endr</code>) répète un bloc <code>n</code> fois.</li>
-      <li>Les macros et les répétitions ne s'imbriquent pas. Chaque expansion a ses propres étiquettes locales.</li>
-      <li><strong>Noms construits à partir de valeurs.</strong> Une expression entre accolades collée à un nom, <code>name{expr}</code>, est remplacée par sa valeur en décimal lorsque la ligne est assemblée. Chaque passage d'un <code>.rep</code> et chaque appel de macro voit donc sa propre valeur, et un paramètre de macro donne sa valeur, pas son texte. Des accolades seules sur une ligne ouvrent et ferment toujours une portée, et le texte des chaînes est laissé tel quel.</li>
+      <li><code>.macro name p1, p2</code> … <code>.endmacro</code> (alias <code>.endm</code>) définit une macro. On l'appelle par son nom suivi des arguments.</li>
+      <li>Les paramètres ne sont remplacés qu'en mots entiers : un paramètre nommé <code>x</code> ne modifie pas <code>tax</code>.</li>
+      <li>Les arguments sont séparés comme ceux d'une directive. S'il y a plus d'arguments que de paramètres, le dernier paramètre reçoit tout le reste : <code>get ($10),y</code> passe l'opérande entier <code>($10),y</code> à une macro à un paramètre.</li>
+      <li>On ne peut pas définir de macro dans une autre macro, ni imbriquer des blocs <code>.rep</code>. Chaque expansion a ses propres étiquettes locales.</li>
     </ul>
+    <p><strong>Répétition.</strong> <code>.rep n</code> … <code>.endrep</code> (alias <code>.rept</code>, <code>.endr</code>) écrit un bloc <code>n</code> fois.</p>
+<pre><code>.rep 3
+        asl a
+.endrep             ; 0A 0A 0A: A multiplied by 8</code></pre>
+    <p><strong>Noms construits à partir de valeurs.</strong> Une expression entre accolades collée à un nom, <code>name{expr}</code>, est remplacée par sa valeur en décimal au moment où la ligne est assemblée. Chaque passage d'un <code>.rep</code> et chaque appel de macro voit donc sa propre valeur, et un paramètre de macro donne sa valeur, pas son texte. Des accolades seules sur une ligne ouvrent et ferment toujours une portée, et le texte des chaînes reste tel quel.</p>
 <pre><code>i = 0
 .rep 10
 tmp{i}  = $10 + i           ; tmp0 = $10 … tmp9 = $19
@@ -284,11 +400,14 @@ i = i + 1
 .endrep
 
 .macro var n, value
-v{n}_x  = value              ; var 3, 7 définit v3_x
+v{n}_x  = value              ; var 3, 7 defines v3_x
 .endmacro</code></pre>
+    <p>Dans le premier bloc, le premier passage définit <code>tmp0 = $10</code>, le deuxième <code>tmp1 = $11</code>, et ainsi de suite jusqu'à <code>tmp9 = $19</code>.</p>
 
     <!-- ============================================================ -->
     <h2 id="modes">Modes d'adressage</h2>
+    <p>Un <em>mode d'adressage</em> est la façon dont une instruction trouve son opérande : un nombre écrit dans l'instruction, une adresse mémoire, une adresse plus un registre… La même instruction a un opcode (et une taille) différent pour chaque mode. <code>lda #$10</code> charge le nombre $10. <code>lda $10</code> charge l'octet stocké à l'adresse $10.</p>
+    <p>Le tableau liste chaque mode, comment l'écrire, un exemple, et la taille de l'instruction en octets. La <em>page zéro</em> désigne les 256 premiers octets de la mémoire ($0000–$00FF) : leurs adresses tiennent sur un octet, l'instruction est donc plus courte et plus rapide.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Mode</th><th>Syntaxe</th><th>Exemple</th><th>Octets</th></tr></thead>
@@ -305,26 +424,26 @@ v{n}_x  = value              ; var 3, 7 définit v3_x
         <tr><td>Indirect indexé Y</td><td><code>($nn),y</code></td><td><code>lda ($10),y</code></td><td>2</td></tr>
         <tr><td>Relatif</td><td>cible</td><td><code>bne loop</code></td><td>2</td></tr>
         <tr><td>Indirect page zéro (65C02)</td><td><code>($nn)</code></td><td><code>lda ($10)</code></td><td>2</td></tr>
-        <tr><td>Absolu indexé indirect (65C02)</td><td><code>($nnnn,x)</code></td><td><code>jmp ($1234,x)</code></td><td>3</td></tr>
+        <tr><td>Indirect indexé absolu (65C02)</td><td><code>($nnnn,x)</code></td><td><code>jmp ($1234,x)</code></td><td>3</td></tr>
         <tr><td>Page zéro + relatif (R65C02)</td><td><code>$nn,target</code></td><td><code>bbr0 $10,loop</code></td><td>3</td></tr>
       </tbody>
     </table>
     </div>
     <ul>
-      <li><strong>Choix de la page zéro.</strong> Une valeur connue entre 0 et 255 prend la forme page zéro lorsque l'instruction en a une. Une référence en avant prend la forme absolue, sauf si l'instruction n'existe qu'en page zéro (<code>stx name,y</code>, <code>sax</code>, <code>rmb</code>…).</li>
-      <li><strong><code>A</code> comme opérande.</strong> <code>A</code> n'est l'accumulateur que pour une instruction qui possède cette forme (ASL, LSR, ROL, ROR ; INC et DEC sur le 65C02). Partout ailleurs, c'est un nom : <code>lda A</code> lit le symbole <code>A</code>.</li>
-      <li><strong>Formes inexistantes.</strong> Une instruction écrite dans un mode qu'elle ne possède pas est une erreur (« STX does not support absolute,X addressing »). Auparavant, l'octet <code>$FF</code> était émis sans aucun message.</li>
-      <li><strong>Branchements relatifs.</strong> Un déplacement hors de -128…127 est une erreur, signalée sur la ligne du branchement même lorsque la cible est définie plus bas.</li>
+      <li><strong>Le choix de la page zéro.</strong> Vous ne choisissez pas entre page zéro et absolu : c'est la valeur qui décide. Une valeur connue entre 0 et 255 prend la forme page zéro quand l'instruction en a une. Ainsi <code>lda $10</code> et <code>lda $0010</code> donnent tous deux <code>A5 10</code>. Un nom défini plus bas prend la forme absolue, car sa taille doit être fixée avant que sa valeur soit connue. L'exception est une instruction qui n'existe qu'en page zéro (<code>stx name,y</code>, <code>sax</code>, <code>rmb</code>…). Astuce : définissez vos variables de page zéro en haut du fichier.</li>
+      <li><strong><code>A</code> comme opérande.</strong> <code>A</code> désigne l'accumulateur seulement pour une instruction qui a cette forme (ASL, LSR, ROL, ROR ; INC et DEC sur le 65C02). Partout ailleurs, c'est un nom : <code>lda A</code> lit le symbole <code>A</code>.</li>
+      <li><strong>Les formes qui n'existent pas.</strong> Une instruction écrite dans un mode qu'elle n'a pas est une erreur (« STX does not support absolute,X addressing »). Les anciennes versions écrivaient l'octet <code>$FF</code> sans aucun message.</li>
+      <li><strong>Les branchements relatifs.</strong> Un branchement (<code>bne</code>, <code>beq</code>…) ne peut sauter qu'entre -128 et 127 octets. Plus loin, c'est une erreur, signalée sur la ligne du branchement même quand la cible est définie plus bas.</li>
     </ul>
 
     <!-- ============================================================ -->
     <h2 id="cpus">Processeurs</h2>
-    <p>Le processeur se choisit avec <code>-cpu</code> sur la ligne de commande ou avec <code>Target.Cpu</code> dans <code>config.json</code>. Voir aussi <a href="cpus.html">Processeurs et cœur d'émulation</a>.</p>
+    <p>Le 6502 existe en plusieurs versions. Les plus récentes ont ajouté des instructions. Vous choisissez la vôtre avec <code>-cpu</code> sur la ligne de commande, avec <code>Target.Cpu</code> dans <code>config.json</code>, ou avec <code>.cpu</code> dans le source. Le tableau liste les noms utilisables, leurs autres graphies, et ce que contient chaque jeu. Voir aussi <a href="cpus.html">Processeurs et cœur d'émulation</a>.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Nom</th><th>Alias</th><th>Jeu d'instructions</th></tr></thead>
       <tbody>
-        <tr><td><code>6502</code></td><td><code>nmos</code>, <code>nmos6502</code></td><td>Les 56 instructions documentées du 6502 NMOS (151 opcodes).</td></tr>
+        <tr><td><code>6502</code></td><td><code>nmos</code>, <code>nmos6502</code></td><td>Les 56 instructions documentées du 6502 NMOS d'origine (151 opcodes). La NES, le C64 et l'Apple II l'utilisent.</td></tr>
         <tr><td><code>6502x</code></td><td><code>nmos6502x</code>, <code>6502illegal</code></td><td>Le 6502 plus ses opcodes non documentés stables.</td></tr>
         <tr><td><code>65c02</code></td><td><code>cmos</code></td><td>Le 65C02 : BRA, PHX, PHY, PLX, PLY, STZ, TRB, TSB, <code>(zp)</code>, <code>jmp (abs,x)</code>, BIT étendu, INC/DEC A.</td></tr>
         <tr><td><code>r65c02</code></td><td><code>rockwell</code></td><td>Le 65C02 plus RMB0-7, SMB0-7, BBR0-7, BBS0-7.</td></tr>
@@ -334,6 +453,7 @@ v{n}_x  = value              ; var 3, 7 définit v3_x
     </div>
 
     <h3>Opcodes non documentés (<code>6502x</code>)</h3>
+    <p>Le 6502 d'origine exécute aussi des opcodes que son fabricant n'a jamais documentés. Certains sont utiles (<code>LAX</code> charge A et X d'un coup) et beaucoup de programmes NES et C64 s'en servent. Le tableau donne l'octet d'opcode, en hexadécimal, de chacun dans chaque mode ; une case vide signifie que cette forme n'existe pas. Par exemple, <code>lax $10</code> donne <code>A7 10</code>.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Mnémonique</th><th>imm</th><th>zp</th><th>zp,x</th><th>zp,y</th><th>abs</th><th>abs,x</th><th>abs,y</th><th>(zp,x)</th><th>(zp),y</th><th>impl.</th></tr></thead>
@@ -356,83 +476,87 @@ v{n}_x  = value              ; var 3, 7 définit v3_x
       </tbody>
     </table>
     </div>
-    <p>Exclus :</p>
+    <p>Deux groupes sont laissés de côté exprès :</p>
     <ul>
-      <li><strong>Les opcodes instables</strong>, dont le résultat dépend de la puce : ANE/XAA <code>$8B</code>, LXA <code>$AB</code>, SHA, SHX, SHY, TAS.</li>
-      <li><strong>Les encodages en double</strong> d'une instruction qui en a déjà un : SBC <code>$EB</code>, ANC <code>$2B</code>, les autres codes NOP et JAM. Le désassembleur les affiche sous forme de <code>.byte</code>.</li>
+      <li><strong>Les opcodes instables</strong>, dont le résultat change d'une puce à l'autre : ANE/XAA <code>$8B</code>, LXA <code>$AB</code>, SHA, SHX, SHY, TAS.</li>
+      <li><strong>Les encodages en double</strong> d'une instruction qui en a déjà un : SBC <code>$EB</code>, ANC <code>$2B</code>, les autres codes NOP et JAM. Le désassembleur les affiche en <code>.byte</code>.</li>
     </ul>
 
     <h3>Instructions de bits Rockwell et WDC</h3>
+    <p>Le R65C02 et le W65C02 peuvent mettre à 1, mettre à 0 ou tester un bit d'un octet de page zéro en une seule instruction. <code>n</code> est le numéro du bit, de 0 à 7, écrit dans le nom : <code>rmb3</code> met le bit 3 à 0. Le tableau les liste, comment les écrire, comment leur opcode est construit, et ce qu'elles font :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Mnémonique (n = 0 à 7)</th><th>Syntaxe</th><th>Opcode</th><th>Effet</th></tr></thead>
       <tbody>
-        <tr><td>RMBn</td><td><code>rmb3 $10</code></td><td><code>$07 + n×$10</code></td><td>Met à 0 le bit n de l'octet en page zéro.</td></tr>
+        <tr><td>RMBn</td><td><code>rmb3 $10</code></td><td><code>$07 + n×$10</code></td><td>Met à 0 le bit n de l'octet de page zéro.</td></tr>
         <tr><td>SMBn</td><td><code>smb3 $10</code></td><td><code>$87 + n×$10</code></td><td>Met le bit n à 1.</td></tr>
-        <tr><td>BBRn</td><td><code>bbr0 $10,target</code></td><td><code>$0F + n×$10</code></td><td>Branche si le bit n vaut 0. Le déplacement est compté depuis la fin de l'instruction (3 octets).</td></tr>
+        <tr><td>BBRn</td><td><code>bbr0 $10,target</code></td><td><code>$0F + n×$10</code></td><td>Branche si le bit n vaut 0. La distance se compte depuis la fin de l'instruction (3 octets).</td></tr>
         <tr><td>BBSn</td><td><code>bbs7 $10,target</code></td><td><code>$8F + n×$10</code></td><td>Branche si le bit n vaut 1.</td></tr>
         <tr><td>WAI (W65C02)</td><td><code>wai</code></td><td><code>$CB</code></td><td>Attend une interruption.</td></tr>
-        <tr><td>STP (W65C02)</td><td><code>stp</code></td><td><code>$DB</code></td><td>Arrête l'horloge jusqu'à la réinitialisation.</td></tr>
+        <tr><td>STP (W65C02)</td><td><code>stp</code></td><td><code>$DB</code></td><td>Arrête l'horloge jusqu'au reset.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Le cœur d'exécution du moniteur n'implémente que les 151 opcodes NMOS documentés. Les instructions ci-dessus s'assemblent et se désassemblent, mais ne s'exécutent pas dans ce cœur.</p>
+    <p>Exemple : <code>rmb3 $10</code> donne <code>37 10</code> ($07 + 3×$10 = $37).</p>
+    <p>Le cœur d'exécution du moniteur n'exécute que les 151 opcodes NMOS documentés. Les instructions ci-dessus s'assemblent et se désassemblent, mais ne s'exécutent pas dans ce cœur.</p>
 
     <!-- ============================================================ -->
     <h2 id="errors">Messages d'erreur</h2>
-    <p>Chaque message est signalé sur la ligne qui l'a provoqué, sous la forme <code>Line N - File f - Type message</code> (ou <code>file:line: error: message</code> avec <code>WinASM65.Tooling --build</code>).</p>
+    <p>Quand quelque chose ne va pas, chaque message est signalé sur la ligne qui l'a provoqué, sous la forme <code>Line N - File f - Type message</code> (ou <code>file:line: error: message</code> avec <code>WinASM65.Tooling --build</code>).</p>
     <div class="grid-2">
       <figure class="shot">
-        <a href="../img/cli-errors.png"><img src="../img/cli-errors.png" alt="Une console exécutant WinASM65 sur une source contenant quatre fautes et listant une erreur par ligne"></a>
+        <a href="../img/cli-errors.png"><img src="../img/cli-errors.png" alt="Une console qui lance WinASM65 sur un source contenant quatre fautes et liste une erreur par ligne"></a>
         <figcaption>La ligne de commande : un message par ligne fautive, avec son numéro de ligne et son fichier.</figcaption>
       </figure>
       <figure class="shot">
-        <a href="../img/vscode-diagnostics.png"><img src="../img/vscode-diagnostics.png" alt="Le panneau Problems de VS Code listant trois erreurs WinASM65 aux lignes 738 à 740 de game.asm, les lignes fautives étant soulignées"></a>
+        <a href="../img/vscode-diagnostics.png"><img src="../img/vscode-diagnostics.png" alt="Le panneau Problems de VS Code liste trois erreurs WinASM65 aux lignes 738 à 740 de game.asm, les lignes fautives étant soulignées"></a>
         <figcaption>Les mêmes messages dans VS Code, pendant la frappe. <a href="vscode.html#diagnostics">En savoir plus</a></figcaption>
       </figure>
     </div>
+    <p>Le tableau liste les messages que vous pouvez voir, et ce qui cause chacun :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Message</th><th>Cause</th></tr></thead>
       <tbody>
-        <tr><td>Unknown instruction or macro 'foo'</td><td>Un mot en position de mnémonique qui n'est ni une instruction du processeur ni une macro.</td></tr>
+        <tr><td>Unknown instruction or macro 'foo'</td><td>Un mot en position d'instruction qui n'est ni une instruction du processeur ni une macro. Vérifiez l'orthographe, ou le <code>-cpu</code> choisi.</td></tr>
         <tr><td>X does not support … addressing</td><td>L'instruction n'existe pas dans ce mode.</td></tr>
         <tr><td>Unknown directive '.xxx'</td><td>Directive inconnue.</td></tr>
-        <tr><td>Invalid token '…' in expression '…'</td><td>Caractère non reconnu dans une expression.</td></tr>
-        <tr><td>Malformed expression '…'</td><td>Deux valeurs côte à côte, un opérateur sans opérande, des parenthèses déséquilibrées.</td></tr>
+        <tr><td>Invalid token '…' in expression '…'</td><td>Un caractère qui ne peut pas apparaître dans une expression.</td></tr>
+        <tr><td>Malformed expression '…'</td><td>Deux valeurs côte à côte, un opérateur suivi de rien, des parenthèses qui ne correspondent pas.</td></tr>
         <tr><td>Division by zero in '…'</td><td>Division ou modulo par zéro.</td></tr>
         <tr><td>Number '…' is too large</td><td>Un nombre au-delà de 64 bits.</td></tr>
-        <tr><td>Unterminated string literal / Invalid escape sequence</td><td>Chaîne non fermée, échappement inconnu.</td></tr>
-        <tr><td>Unterminated comment: this /* is never closed by */</td><td>Un commentaire de bloc resté ouvert à la fin de son fichier ; signalé à la ligne de son <code>/*</code>.</td></tr>
-        <tr><td>Value N is out of range for a 1-byte (2-byte) operand</td><td>Valeur trop grande pour son champ.</td></tr>
-        <tr><td>Relative jump is too big</td><td>Branchement au-delà de 127 octets.</td></tr>
+        <tr><td>Unterminated string literal / Invalid escape sequence</td><td>Une chaîne sans guillemet fermant, ou un échappement inconnu.</td></tr>
+        <tr><td>Unterminated comment: this /* is never closed by */</td><td>Un commentaire de bloc encore ouvert à la fin de son fichier. Signalé à la ligne de son <code>/*</code>.</td></tr>
+        <tr><td>Value N is out of range for a 1-byte (2-byte) operand</td><td>La valeur est trop grande pour son champ.</td></tr>
+        <tr><td>Relative jump is too big</td><td>Un branchement à plus de 127 octets. Utilisez un <code>jmp</code>, ou inversez la condition et sautez par-dessus un <code>jmp</code>.</td></tr>
         <tr><td>Undefined symbol: name. Define it, or declare it with .import when another module provides it.</td><td>Un nom jamais défini (ni importé).</td></tr>
         <tr><td>Constant 'n' already defined with a different value</td><td>Une seconde définition <code>EQU</code> avec une autre valeur.</td></tr>
-        <tr><td>Local label '@x' is not defined in the scope of 'G'</td><td>Étiquette locale référencée hors de sa portée.</td></tr>
-        <tr><td>Local label '@x' has no global label before it</td><td>Étiquette locale sans étiquette globale avant elle.</td></tr>
+        <tr><td>Local label '@x' is not defined in the scope of 'G'</td><td>Une étiquette locale utilisée hors de sa portée.</td></tr>
+        <tr><td>Local label '@x' has no global label before it</td><td>Une étiquette locale sans étiquette globale au-dessus.</td></tr>
         <tr><td>No anonymous label '-' before (after) this line</td><td>Étiquette anonyme introuvable.</td></tr>
         <tr><td>.pad target is below the current address</td><td><code>.pad</code> vers une adresse déjà dépassée.</td></tr>
         <tr><td>.align requires a positive power of two</td><td>Alignement invalide.</td></tr>
-        <tr><td>.incbin offset/length outside 'f'</td><td>Plage hors du fichier.</td></tr>
+        <tr><td>.incbin offset/length outside 'f'</td><td>La plage sort du fichier.</td></tr>
         <tr><td>.else/.elseif after .else</td><td>Une branche après le <code>.else</code>.</td></tr>
-        <tr><td>Assertion failed: …</td><td><code>.assert</code> faux.</td></tr>
-        <tr><td>Cannot build the name: …</td><td>Un <code>name{expr}</code> dont l'expression est indéfinie, négative, ou n'a pas d'accolade fermante.</td></tr>
-        <tr><td>Exported symbol 'x' is not defined in this unit.</td><td><code>.export</code> d'un nom non défini à cet endroit (la définition doit venir d'abord).</td></tr>
-        <tr><td>X expects …</td><td>Nombre ou type d'arguments incorrect, ou valeur qui doit être connue sur la ligne elle-même.</td></tr>
+        <tr><td>Assertion failed: …</td><td>Un <code>.assert</code> faux.</td></tr>
+        <tr><td>Cannot build the name: …</td><td>Un <code>name{expr}</code> dont l'expression est indéfinie, négative, ou sans accolade fermante.</td></tr>
+        <tr><td>Exported symbol 'x' is not defined in this unit.</td><td><code>.export</code> d'un nom non défini à cet endroit (la définition doit venir avant).</td></tr>
+        <tr><td>X expects …</td><td>Mauvais nombre ou type d'arguments, ou une valeur qui doit être connue sur la ligne même.</td></tr>
       </tbody>
     </table>
     </div>
 
     <!-- ============================================================ -->
     <h2 id="omissions">Ce qui n'est pas pris en charge</h2>
+    <p>Si vous apportez du code d'un autre assembleur, ces formes devront être modifiées :</p>
     <ul>
-      <li><strong>Les directives sans point</strong> (<code>org</code>, <code>db</code> à la manière d'asm6) : elles entreraient en collision avec les étiquettes et les macros. Seul <code>EQU</code> s'écrit sans point.</li>
+      <li><strong>Les directives sans point</strong> (<code>org</code>, <code>db</code> à la manière d'asm6) : elles seraient confondues avec des étiquettes et des macros. Seul <code>EQU</code> s'écrit sans point.</li>
       <li><strong><code>.dc.b</code> / <code>.dc.w</code></strong> (style 68000) : utilisez <code>.byte</code> / <code>.word</code>.</li>
       <li><strong><code>.proc</code>, <code>.scope</code>, <code>.segment</code> de ca65</strong> : les portées sont <code>{ }</code> et les étiquettes locales ; les segments sont décrits dans <code>config.json</code> (voir <a href="segments.html">Projets et segments</a>).</li>
-      <li><strong>Les étiquettes locales écrites <code>.name</code></strong> : le point introduit les directives, d'où le choix de <code>@name</code>.</li>
-      <li><strong>Plusieurs instructions par ligne</strong>, et les commentaires <code>*</code> en colonne 1.</li>
+      <li><strong>Les étiquettes locales écrites <code>.name</code></strong> : le point introduit les directives, d'où <code>@name</code>.</li>
+      <li><strong>Plusieurs instructions sur une ligne</strong>, et les commentaires <code>*</code> en colonne 1.</li>
       <li><strong>Les fonctions</strong> dans les expressions (<code>.defined()</code>, <code>.sizeof()</code>…).</li>
-      <li><strong>Les macros et <code>.rep</code> imbriqués.</strong></li>
+      <li><strong>Les macros imbriquées et les <code>.rep</code> imbriqués.</strong></li>
     </ul>
 
     <footer>
@@ -440,7 +564,7 @@ v{n}_x  = value              ; var 3, 7 définit v3_x
     </footer>
   </main>
 
-  <aside class="toc" aria-label="Sur cette page"></aside>
+  <aside class="toc" aria-label="On this page"></aside>
 </div>
 </body>
 </html>

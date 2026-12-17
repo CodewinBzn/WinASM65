@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Outils</p>
     <header class="page">
       <h1>Outils pour les assistants IA</h1>
-      <p class="lede">L'assembleur, le débogueur et les outils graphiques de WinASM65 sont proposés aux assistants IA via le Model Context Protocol (MCP). Un assistant comme Claude Code, Claude Desktop, GitHub Copilot ou Cursor peut alors construire un projet, lire ses erreurs et ses listings, l'exécuter dans l'émulateur, s'arrêter sur un point d'arrêt, inspecter les registres et la mémoire, et modifier les graphismes, comme le fait une personne dans VS Code.</p>
+      <p class="lede">Un assistant IA comme Claude Code, Claude Desktop, GitHub Copilot ou Cursor peut travailler sur votre projet WinASM65 comme vous le faites dans VS Code. Il peut construire le projet et lire ses erreurs, lancer le jeu dans l'émulateur, s'arrêter sur un point d'arrêt, regarder les registres et la mémoire, et modifier les graphismes. WinASM65 propose ces capacités sous forme d'« outils » via le Model Context Protocol (MCP), la façon standard dont les assistants IA appellent des programmes extérieurs. Cette page montre comment connecter un assistant et ce que fait chaque outil.</p>
     </header>
 
     <aside class="sources">
@@ -31,17 +31,18 @@
     </aside>
 
     <h2 id="connect">Connecter un assistant</h2>
-    <p>Le serveur est un mode de <code>WinASM65.Tooling</code>, le même programme que l'extension VS Code exécute pour son débogueur et son serveur de langage : <code>WinASM65.Tooling.exe --mcp</code>. Il parle MCP sur son entrée et sa sortie standard.</p>
+    <p>Les outils sont servis par un programme que vous avez déjà : <code>WinASM65.Tooling</code>, le même programme que l'extension VS Code exécute pour son débogueur et son serveur de langage. Démarré avec <code>WinASM65.Tooling.exe --mcp</code>, il devient un <em>serveur MCP</em> : l'assistant le démarre, lui envoie des requêtes sur son entrée standard et lit les réponses sur sa sortie standard. Vous n'avez qu'à indiquer à votre assistant comment le démarrer.</p>
 
     <h3 id="vscode">Dans VS Code</h3>
-    <p>Rien à faire : avec VS Code 1.101 ou ultérieur, l'extension WinASM65 propose le serveur aux agents de l'éditeur (le mode agent de Copilot et d'autres). Il apparaît sous le nom <strong>WinASM65</strong> dans <em>MCP: List Servers</em> et démarre lorsqu'un agent utilise pour la première fois l'un de ses outils.</p>
+    <p>Rien à faire. Avec VS Code 1.101 ou ultérieur, l'extension WinASM65 propose le serveur aux agents de l'éditeur (le mode agent de Copilot et d'autres). Il apparaît sous le nom <strong>WinASM65</strong> dans la commande <em>MCP: List Servers</em>, et démarre la première fois qu'un agent utilise l'un de ses outils.</p>
 
     <h3 id="claude-code">Claude Code</h3>
-<pre><code>claude mcp add winasm65 -- "C:\Users\you\.vscode\extensions\codewinbzn.winasm65-0.4.0-win32-x64\bin\WinASM65.Tooling.exe" --mcp</code></pre>
-    <p>N'importe quelle copie de <code>WinASM65.Tooling.exe</code> convient : celle livrée dans le dossier <code>bin</code> de l'extension, ou une construction du dépôt (<code>dotnet run --project WinASM65.Tooling -- --mcp</code>).</p>
+    <p>Exécutez ceci une fois dans un terminal, avec le chemin de votre copie du programme :</p>
+<pre><code>claude mcp add winasm65 -- "C:\Users\you\.vscode\extensions\codewinbzn.winasm65-0.6.0-win32-x64\bin\WinASM65.Tooling.exe" --mcp</code></pre>
+    <p><code>winasm65</code> est le nom que reçoit le serveur dans Claude Code. Tout ce qui suit <code>--</code> est la commande qui le démarre. N'importe quelle copie de <code>WinASM65.Tooling.exe</code> convient : celle livrée dans le dossier <code>bin</code> de l'extension (comme ci-dessus, avec votre nom d'utilisateur et la version installée dans le chemin), ou une construction du dépôt (<code>dotnet run --project WinASM65.Tooling -- --mcp</code>).</p>
 
     <h3 id="other-clients">Claude Desktop, Cursor et autres clients</h3>
-    <p>Les clients configurés par un fichier JSON prennent la même commande :</p>
+    <p>Les clients configurés par un fichier JSON prennent la même commande. Ajoutez une entrée comme celle-ci à leur fichier de configuration :</p>
 <pre><code>{
   "mcpServers": {
     "winasm65": {
@@ -50,80 +51,89 @@
     }
   }
 }</code></pre>
+    <p><code>command</code> est le programme à démarrer (en JSON, chaque barre oblique inverse d'un chemin Windows s'écrit deux fois) et <code>args</code> ses arguments.</p>
 
     <h2 id="tools">Les outils</h2>
-    <p>Chaque outil indique ce qu'il peut faire dans ses annotations MCP : les outils <em>en lecture seule</em> ne font que regarder ; les autres écrivent des fichiers, démarrent un émulateur ou modifient sa mémoire. Vous demander votre accord avant l'exécution d'un outil est le rôle de l'assistant, selon ses propres réglages de permissions. Un outil qui échoue renvoie la raison sous forme de texte exploitable par l'assistant (une erreur de construction avec son fichier et sa ligne, un point d'arrêt sur une ligne sans code, une mémoire que l'émulateur ne propose pas).</p>
+    <p>Les outils sont regroupés ci-dessous par sujet. Dans chaque tableau, la dernière colonne dit ce qu'un outil peut faire : les outils <em>en lecture seule</em> ne font que regarder ; les outils qui <em>écrivent</em> écrivent des fichiers, démarrent un émulateur ou modifient son état ; les outils <em>destructifs</em> écrasent des données. Chaque outil le déclare à l'assistant (dans ses « annotations » MCP). Vous demander votre accord avant l'exécution d'un outil est le rôle de l'assistant, selon ses propres réglages de permissions.</p>
+    <p>Quand un outil échoue, il renvoie la raison sous forme de texte exploitable par l'assistant : une erreur de construction avec son fichier et sa ligne, un point d'arrêt sur une ligne sans code, une mémoire que l'émulateur ne propose pas.</p>
 
     <h3 id="code-tools">Code</h3>
+    <p>Des outils pour construire et comprendre le code. Le tableau donne chaque outil, ce qu'il fait et son effet :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Outil</th><th>Ce qu'il fait</th><th>Effet</th></tr></thead>
       <tbody>
-        <tr><td><code>build_project</code></td><td>Construit un projet (son config.json) et écrit l'image ; renvoie la réussite, le chemin et la taille de l'image, la cible, et chaque diagnostic sous la forme <code>file:line: message</code>.</td><td>écrit</td></tr>
-        <tr><td><code>assemble</code></td><td>Assemble un fragment de texte source, sans projet : listing (adresse, octets, ligne) et diagnostics. CPU optionnel.</td><td>lecture seule</td></tr>
-        <tr><td><code>get_listing</code></td><td>Le listing d'un fichier source d'un projet, éventuellement limité à une plage de lignes.</td><td>lecture seule</td></tr>
-        <tr><td><code>find_symbol</code></td><td>Les étiquettes et constantes correspondant à une expression régulière, avec leurs valeurs et l'unité qui les définit.</td><td>lecture seule</td></tr>
-        <tr><td><code>describe_instruction</code></td><td>Ce que fait un mnémonique, les drapeaux qu'il modifie, et chaque mode d'adressage avec opcode, longueur et cycles, pour un CPU.</td><td>lecture seule</td></tr>
-        <tr><td><code>list_systems</code></td><td>Les systèmes cibles, les CPU et les adaptateurs d'émulateurs.</td><td>lecture seule</td></tr>
-        <tr><td><code>get_config_schema</code></td><td>Les clés de config.json, avec un exemple.</td><td>lecture seule</td></tr>
+        <tr><td><code>build_project</code></td><td>Construit un projet (à partir de son <code>config.json</code>) et écrit le fichier de sortie. Renvoie s'il a réussi, le chemin et la taille du fichier de sortie, la cible, et chaque erreur ou avertissement sous la forme <code>file:line: message</code>.</td><td>écrit</td></tr>
+        <tr><td><code>assemble</code></td><td>Assemble un morceau de texte source, sans projet. Renvoie le listing (adresse, octets, ligne) et les éventuelles erreurs. Le CPU peut être choisi.</td><td>lecture seule</td></tr>
+        <tr><td><code>get_listing</code></td><td>Le listing (adresse et octets de chaque ligne) d'un fichier source d'un projet, éventuellement de quelques lignes seulement.</td><td>lecture seule</td></tr>
+        <tr><td><code>find_symbol</code></td><td>Les étiquettes et constantes dont le nom correspond à une expression régulière, avec leurs valeurs et l'unité qui les définit.</td><td>lecture seule</td></tr>
+        <tr><td><code>describe_instruction</code></td><td>Ce que fait une instruction, les drapeaux qu'elle modifie, et chaque mode d'adressage avec son opcode, sa longueur et ses cycles, pour un CPU donné.</td><td>lecture seule</td></tr>
+        <tr><td><code>list_systems</code></td><td>Les systèmes cibles, CPU et émulateurs que WinASM65 prend en charge.</td><td>lecture seule</td></tr>
+        <tr><td><code>get_config_schema</code></td><td>Les clés de <code>config.json</code>, avec un exemple.</td><td>lecture seule</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3 id="debug-tools">Débogage</h3>
-    <p>Les outils de débogage pilotent le même débogueur que VS Code (<a href="tooling.html#dap">l'adaptateur de débogage</a>), à l'intérieur du processus serveur : le lancement, les points d'arrêt et les arrêts se comportent et échouent exactement comme dans l'éditeur. L'émulateur est celui que nomme le config.json du projet (<a href="bridges.html#config">section Emulator</a>), ou celui donné à <code>debug_launch</code>.</p>
+    <p>Les outils de débogage pilotent le même débogueur que VS Code (<a href="tooling.html#dap">l'adaptateur de débogage</a>), à l'intérieur du serveur. Le lancement, les points d'arrêt et les arrêts se comportent donc, et échouent, exactement comme dans l'éditeur. L'émulateur est celui que nomme le <code>config.json</code> du projet (<a href="bridges.html#config">section Emulator</a>), ou celui donné à <code>debug_launch</code>. Le tableau liste les outils :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Outil</th><th>Ce qu'il fait</th><th>Effet</th></tr></thead>
       <tbody>
-        <tr><td><code>debug_launch</code></td><td>Construit, démarre l'émulateur avec son pont, pose les points d'arrêt donnés sous la forme <code>file:line</code>, lance l'exécution, et renvoie l'état si le programme s'est arrêté dans les <code>waitSeconds</code>.</td><td>écrit</td></tr>
+        <tr><td><code>debug_launch</code></td><td>Construit le projet, démarre l'émulateur avec son pont, pose les points d'arrêt donnés sous la forme <code>file:line</code>, lance l'exécution, et renvoie l'état si le programme s'est arrêté dans les <code>waitSeconds</code>.</td><td>écrit</td></tr>
         <tr><td><code>debug_attach</code></td><td>Se connecte à un émulateur qui exécute déjà un pont.</td><td>écrit</td></tr>
-        <tr><td><code>set_breakpoints</code></td><td>Remplace les points d'arrêt d'un fichier ; indique où chacun a été placé ou pourquoi il n'a pas pu l'être.</td><td>écrit</td></tr>
-        <tr><td><code>continue</code>, <code>step</code>, <code>pause</code></td><td>Reprendre, avancer pas à pas (par-dessus, dedans, dehors) ou arrêter ; renvoient le nouvel état.</td><td>écrit</td></tr>
+        <tr><td><code>set_breakpoints</code></td><td>Remplace les points d'arrêt d'un fichier, et indique où chacun a été placé ou pourquoi il n'a pas pu l'être.</td><td>écrit</td></tr>
+        <tr><td><code>continue</code>, <code>step</code>, <code>pause</code></td><td>Reprendre, avancer pas à pas (par-dessus, dedans, dehors) ou arrêter ; chacun renvoie le nouvel état.</td><td>écrit</td></tr>
         <tr><td><code>get_state</code></td><td>Où et pourquoi le programme s'est arrêté (fichier, ligne, son texte, routine), les registres et drapeaux, et la sortie de la console de débogage.</td><td>lecture seule</td></tr>
-        <tr><td><code>read_memory</code></td><td>Un vidage hexadécimal de la mémoire du CPU ou d'un autre espace mémoire de la machine (sur la NES : <code>PPU</code>, <code>PAL</code>, <code>OAM</code>, <code>CHR</code>).</td><td>lecture seule</td></tr>
-        <tr><td><code>write_memory</code></td><td>Écrit des octets dans un espace mémoire.</td><td>destructif</td></tr>
-        <tr><td><code>evaluate</code></td><td>Un registre, un symbole ou <code>$address</code> ; une ligne commençant par <code>&gt;</code> est une commande du moniteur.</td><td>lecture seule</td></tr>
-        <tr><td><code>describe_machine</code></td><td>Le système, ses mémoires et vues, et l'émulateur avec ses capacités.</td><td>lecture seule</td></tr>
+        <tr><td><code>read_memory</code></td><td>Un vidage hexadécimal de la mémoire du CPU, ou d'une autre mémoire de la machine (sur la NES : mémoire vidéo <code>PPU</code>, palettes <code>PAL</code>, sprites <code>OAM</code>, tuiles <code>CHR</code>).</td><td>lecture seule</td></tr>
+        <tr><td><code>write_memory</code></td><td>Écrit des octets dans une mémoire.</td><td>destructif</td></tr>
+        <tr><td><code>evaluate</code></td><td>La valeur d'un registre, d'un symbole ou d'une <code>$address</code>. Une ligne commençant par <code>&gt;</code> est envoyée comme commande du moniteur.</td><td>lecture seule</td></tr>
+        <tr><td><code>describe_machine</code></td><td>Le système, ses mémoires et vues, et l'émulateur avec ce qu'il sait faire.</td><td>lecture seule</td></tr>
         <tr><td><code>debug_stop</code></td><td>Termine la session et ferme l'émulateur qu'elle a démarré.</td><td>écrit</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3 id="graphics-tools">Graphismes</h3>
-    <p>Les outils graphiques travaillent sur les mêmes fichiers de ressources que le <a href="graphics.html">designer graphique</a> de VS Code, avec la même validation et le même format de fichier : un assistant et une personne peuvent travailler à tour de rôle sur une même ressource.</p>
+    <p>Les outils graphiques travaillent sur les mêmes fichiers de ressources que le <a href="graphics.html">designer graphique</a> de VS Code, avec les mêmes vérifications et le même format de fichier. Vous et un assistant pouvez donc travailler à tour de rôle sur une même ressource. Le tableau les liste (leurs paramètres sont dans la <a href="graphics-reference.html#mcp">référence du designer</a>) :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Outil</th><th>Ce qu'il fait</th><th>Effet</th></tr></thead>
       <tbody>
-        <tr><td><code>list_assets</code></td><td>Les ressources d'un dossier avec leur type, leur taille et leurs problèmes.</td><td>lecture seule</td></tr>
-        <tr><td><code>render_asset</code></td><td>Dessine une ressource sous forme d'image PNG que l'assistant voit : des tuiles avec une palette, des palettes, un écran, une carte, un métasprite ou une image d'animation.</td><td>lecture seule</td></tr>
+        <tr><td><code>list_assets</code></td><td>Les ressources d'un dossier, avec leur type, leur taille et leurs problèmes.</td><td>lecture seule</td></tr>
+        <tr><td><code>render_asset</code></td><td>Dessine une ressource sous forme d'image PNG que l'assistant peut voir : des tuiles avec une palette, des palettes, un écran, une carte, un métasprite ou une image d'animation.</td><td>lecture seule</td></tr>
         <tr><td><code>get_asset</code></td><td>Le JSON d'une ressource et ses problèmes.</td><td>lecture seule</td></tr>
-        <tr><td><code>update_asset</code></td><td>Remplace une ressource JSON après l'avoir validée ; rien n'est écrit si elle contient des erreurs, qui sont renvoyées avec leur chemin JSON.</td><td>écrit</td></tr>
-        <tr><td><code>get_tiles</code>, <code>edit_tiles</code></td><td>Les pixels des tuiles sous forme de lignes de chiffres de couleur, lus ou dessinés.</td><td>lecture seule, écrit</td></tr>
-        <tr><td><code>import_png</code></td><td>Un PNG converti en tuiles, palettes et un écran ou un métasprite, dans les limites de couleurs de la machine.</td><td>écrit</td></tr>
-        <tr><td><code>export_assets</code></td><td>Les fichiers que l'assembleur inclut (.bin, .nam, .rle, .asm avec étiquettes) pour une ressource ou un dossier.</td><td>écrit</td></tr>
-        <tr><td><code>describe_graphics_system</code></td><td>Les règles graphiques de la machine et sa palette maîtresse.</td><td>lecture seule</td></tr>
+        <tr><td><code>update_asset</code></td><td>Remplace une ressource JSON après l'avoir vérifiée. Rien n'est écrit si elle contient des erreurs ; les erreurs sont renvoyées avec leur emplacement dans le JSON.</td><td>écrit</td></tr>
+        <tr><td><code>get_tiles</code>, <code>edit_tiles</code></td><td>Lire ou dessiner les pixels des tuiles, donnés sous forme de lignes de chiffres de couleur (<code>0</code>–<code>3</code> sur la NES).</td><td>lecture seule, écrit</td></tr>
+        <tr><td><code>import_png</code></td><td>Transforme un PNG en tuiles, palettes et un écran ou un métasprite, dans les limites de couleurs de la machine.</td><td>écrit</td></tr>
+        <tr><td><code>export_assets</code></td><td>Écrit les fichiers que l'assembleur inclut (<code>.bin</code>, <code>.nam</code>, <code>.rle</code>, <code>.asm</code> avec étiquettes) pour une ressource ou un dossier.</td><td>écrit</td></tr>
+        <tr><td><code>describe_graphics_system</code></td><td>Les règles graphiques d'une machine et sa palette maîtresse.</td><td>lecture seule</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3 id="knowledge-tools">Connaissances NES</h3>
-    <p>Un petit assistant, comme un modèle local, connaît peu la NES et invente ce qu'il ignore. Ces outils lui donnent des faits vérifiés et du code testé issus de <code>knowledge/nes</code>, livré à côté du serveur (ou du dossier que nomme <code>WINASM65_KNOWLEDGE</code>) : douze pages (carte mémoire, registres et mémoire du PPU, sprites, timing, manettes, son, NROM, palettes, syntaxe et projets WinASM65, le flux de travail graphique), dix-neuf routines que les tests assemblent et exécutent en partie sur le cœur CPU, et un jeu modèle qui se construit.</p>
+    <p>Un petit assistant, comme un modèle qui tourne sur votre propre ordinateur, connaît peu la NES et a tendance à inventer ce qu'il ignore. Ces outils lui donnent à la place des faits vérifiés et du code testé. Ils lisent le dossier <code>knowledge/nes</code>, livré à côté du serveur (ou le dossier que nomme la variable d'environnement <code>WINASM65_KNOWLEDGE</code>), qui contient :</p>
+    <ul>
+      <li>douze pages : carte mémoire, registres et mémoire du PPU, sprites, timing, manettes, son, NROM (le type de cartouche le plus simple), palettes, syntaxe et projets WinASM65, et le flux de travail graphique ;</li>
+      <li>dix-neuf routines, que les tests assemblent et exécutent en partie sur le cœur CPU ;</li>
+      <li>un jeu modèle qui se construit.</li>
+    </ul>
+    <p>Le tableau liste les outils :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Outil</th><th>Ce qu'il fait</th><th>Effet</th></tr></thead>
       <tbody>
-        <tr><td><code>nes_reference</code></td><td>Une page par nom ou mot-clé ; un sujet inconnu liste les pages et les routines.</td><td>lecture seule</td></tr>
-        <tr><td><code>nes_search</code></td><td>Les trois sections qui correspondent le mieux à une requête, avec leur fichier et leur titre.</td><td>lecture seule</td></tr>
-        <tr><td><code>nes_snippet</code></td><td>Une routine avec son en-tête : but, entrées, sorties, registres modifiés, les variables et constantes dont elle a besoin.</td><td>lecture seule</td></tr>
-        <tr><td><code>new_nes_project</code></td><td>Un nouveau jeu NROM à partir du modèle (palettes, un texte, un sprite, la manette) dans un dossier vide.</td><td>écrit</td></tr>
+        <tr><td><code>nes_reference</code></td><td>Une page, par nom ou mot-clé. Un sujet inconnu renvoie la liste des pages et des routines.</td><td>lecture seule</td></tr>
+        <tr><td><code>nes_search</code></td><td>Les trois sections qui correspondent le mieux à une question, avec leur fichier et leur titre.</td><td>lecture seule</td></tr>
+        <tr><td><code>nes_snippet</code></td><td>Une routine avec son en-tête : à quoi elle sert, ses entrées et sorties, les registres qu'elle modifie, et les variables et constantes dont elle a besoin.</td><td>lecture seule</td></tr>
+        <tr><td><code>new_nes_project</code></td><td>Crée un nouveau jeu NROM à partir du modèle (palettes, un texte, un sprite, la manette) dans un dossier vide.</td><td>écrit</td></tr>
       </tbody>
     </table>
     </div>
 
     <h2 id="example">Un exemple de session</h2>
-    <p>Ce que voit un assistant lorsqu'il débogue le <a href="example.html">jeu d'exemple</a> (avec le vrai Mesen2) :</p>
+    <p>Voici ce qu'un assistant envoie et reçoit lorsqu'il débogue le <a href="example.html">jeu d'exemple</a> avec le vrai Mesen2. Chaque bloc commence par l'outil appelé et ses arguments, suivis de la réponse :</p>
 <pre><code>build_project {"config": "example_rock_patrol/config.json"}
   Build succeeded.
   Image: …\example_rock_patrol\rock_patrol.nes (40976 bytes)
@@ -139,17 +149,24 @@ read_memory {"space": "PAL", "address": "$00", "length": 32}
   PAL $0000-$001F:
   $0000  0F 30 10 00 0F 00 10 30  0F 07 17 27 0F 30 10 00
   $0010  0F 30 21 11 0F 16 27 38  0F 07 17 27 0F 16 27 37</code></pre>
+    <p>Étape par étape :</p>
+    <ol>
+      <li><code>build_project</code> construit le jeu : la construction a réussi et a écrit un fichier <code>.nes</code> de 40976 octets.</li>
+      <li><code>debug_launch</code> démarre Mesen2 avec un point d'arrêt à la ligne 139 de <code>game.asm</code>, et attend jusqu'à 20 secondes. Le programme s'y est arrêté, dans la routine NMI (celle que la NES appelle à chaque image), à l'adresse <code>$C0DF</code>, sur l'instruction <code>pha</code>. Les registres suivent. Dans <code>nv-bdIZC</code>, une lettre majuscule est un drapeau levé : ici I (interruptions désactivées), Z (zéro) et C (retenue).</li>
+      <li><code>read_memory</code> lit les 32 octets de la mémoire des palettes (<code>PAL</code>). Ce sont les palettes du jeu : la première ligne contient les quatre palettes de fond, la seconde les quatre palettes de sprites, les mêmes valeurs que <a href="graphics.html#export-palettes"><code>game.pal.asm</code></a>.</li>
+    </ol>
 
     <h2 id="protocol">Détails du protocole</h2>
+    <p>Pour celles et ceux qui écrivent leur propre client ou vérifient la compatibilité :</p>
     <ul>
-      <li>Transport : stdio, un message JSON-RPC 2.0 par ligne (le transport stdio de MCP). Les diagnostics du serveur vont sur la sortie d'erreur standard.</li>
-      <li>Versions : <code>2025-06-18</code>, <code>2025-03-26</code> et <code>2024-11-05</code> ; la version du client est utilisée lorsque le serveur la parle.</li>
+      <li>Transport : entrée et sortie standard, un message JSON-RPC 2.0 par ligne (le transport « stdio » de MCP). Les messages de diagnostic du serveur vont sur la sortie d'erreur standard.</li>
+      <li>Versions du protocole : <code>2025-06-18</code>, <code>2025-03-26</code> et <code>2024-11-05</code>. La version du client est utilisée lorsque le serveur la parle.</li>
       <li>Méthodes : <code>initialize</code>, <code>ping</code>, <code>tools/list</code>, <code>tools/call</code>. Les notifications sont acceptées et ne reçoivent pas de réponse.</li>
-      <li>Une seule session de débogage à la fois ; <code>debug_launch</code> termine la précédente.</li>
+      <li>Une seule session de débogage à la fois : <code>debug_launch</code> termine la précédente.</li>
     </ul>
 
     <h2 id="checking">Vérifier le serveur</h2>
-    <p><code>McpServerTests</code> couvre le protocole et chaque outil sur une machine factice.</p>
+    <p>La classe de tests <code>McpServerTests</code> couvre le protocole et chaque outil, sur une machine factice.</p>
 
     <footer>
       <p>Les formats de ressources sont décrits sur la page du <a href="graphics.html">designer graphique</a>.</p>

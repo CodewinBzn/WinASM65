@@ -14,16 +14,25 @@
   <main>
     <header class="page">
       <h1>WinASM65</h1>
-      <p class="lede">Un assembleur, éditeur de liens et débogueur 6502 pour Windows. Il assemble pour la NES, le Commodore 64, l'Apple II, les Atari 8 bits, le BBC Micro et une douzaine d'autres systèmes, et il débogue le résultat en direct dans un émulateur (Mesen2 pour la NES, ou tout émulateur doté d'un pont WinASM65), depuis un moniteur en terminal ou depuis VS Code. Une seconde extension VS Code dessine les graphismes d'un jeu, et chaque outil est aussi proposé aux assistants d'IA via un serveur MCP.</p>
+      <p class="lede">WinASM65 vous aide à écrire des programmes et des jeux pour les anciens ordinateurs et consoles équipés du processeur 6502 : la NES, le Commodore 64, l'Apple II, les Atari 8 bits, le BBC Micro et une douzaine d'autres systèmes. Il fonctionne sous Windows.</p>
     </header>
+
+    <p>Vous écrivez votre programme en langage d'assemblage 6502, dans de simples fichiers texte. WinASM65 fait ensuite quatre choses pour vous :</p>
+    <ol>
+      <li><strong>Il assemble.</strong> L'<em>assembleur</em> transforme votre texte en octets que le processeur exécute.</li>
+      <li><strong>Il assemble les morceaux.</strong> Un programme plus gros est découpé en plusieurs fichiers. WinASM65 les réunit en un seul fichier que la machine peut charger, par exemple une image de cartouche <code>.nes</code> (une <em>ROM</em>) ou un programme C64 <code>.prg</code>.</li>
+      <li><strong>Il vous aide à trouver les bogues.</strong> Le <em>débogueur</em> vous permet d'arrêter votre programme pendant qu'il tourne dans un <em>émulateur</em> (un programme qui imite la console sur votre PC), de regarder sa mémoire et de l'exécuter une instruction à la fois. Vous pouvez le faire depuis VS Code ou depuis une fenêtre de terminal. Pour la NES, l'émulateur est Mesen2. D'autres émulateurs fonctionnent s'ils ont un <em>pont</em> WinASM65, un petit script qui permet à WinASM65 de dialoguer avec eux.</li>
+      <li><strong>Il vous aide à dessiner.</strong> Une seconde extension VS Code, le Graphics Designer, vous permet de dessiner les tuiles, les palettes, les écrans et les sprites d'un jeu, et les écrit sous forme de fichiers d'assembleur que votre programme inclut.</li>
+    </ol>
+    <p>Chacun de ces outils peut aussi être piloté par un assistant d'IA (Claude, Copilot et d'autres) via un <em>serveur MCP</em>, une manière standard pour les assistants d'appeler des outils.</p>
 
     <figure class="shot">
       <a href="../img/vscode-debug.png"><img src="../img/vscode-debug.png" alt="VS Code en pause sur la ligne 139 de game.asm, la première instruction de NMI dans Rock Patrol, avec les registres (PC = $C0DF), la pile d'appels et le panneau Memory"></a>
-      <figcaption><a href="example.html">Rock Patrol</a>, le jeu NES écrit pour cette documentation, en pause sur un point d'arrêt à la première instruction de son gestionnaire NMI. Le programme tourne dans Mesen2 ; le panneau Memory à droite montre les 2 Ko de RAM de travail de la console.</figcaption>
+      <figcaption>Voici à quoi ressemble le débogage. <a href="example.html">Rock Patrol</a> est un petit jeu NES écrit pour cette documentation. Ici, il est arrêté sur un <em>point d'arrêt</em> (une ligne où vous avez demandé au programme de faire une pause) à la première instruction de sa routine NMI, le code que la NES exécute au début de chaque image. Le jeu lui-même tourne dans l'émulateur Mesen2. À gauche, vous voyez les registres du processeur ; à droite, le panneau Memory montre les 2 Ko de RAM de travail de la console.</figcaption>
     </figure>
 
     <h2 id="what">Ce qu'il fait</h2>
-    <p>WinASM65 a commencé comme un simple exécutable d'assembleur et est devenu une petite chaîne d'outils. Chaque partie est un projet distinct de <code>WinASM65.sln</code>, et chacune est utilisable seule :</p>
+    <p>WinASM65 a commencé comme un simple assembleur et est devenu un ensemble d'outils. Chaque carte ci-dessous est un outil. Vous pouvez utiliser chacun seul, et chacun a sa propre page. Cliquez sur une carte pour la lire.</p>
     <div class="grid-3">
       <a class="card" href="assembler.html"><h4>Assembleur</h4><p>Assembleur 6502 en deux passes : syntaxe MOS plus les formes courantes de ca65, asm6 et NESASM, macros, étiquettes locales et anonymes, cinq CPU.</p></a>
       <a class="card" href="segments.html"><h4>Projets</h4><p>Un <code>config.json</code> assemble plusieurs unités, les relie par leurs fichiers de symboles et les combine en une seule image, par exemple une ROM iNES.</p></a>
@@ -37,7 +46,14 @@
     </div>
 
     <h2 id="solution">La solution</h2>
-    <p>Treize projets .NET dans <code>WinASM65.sln</code> (huit bibliothèques ou programmes et cinq projets de tests) et deux extensions VS Code. Les flèches sont des références de projet : tout ce qui relève du débogage dépend de l'assembleur, et rien dans l'assembleur ne dépend du débogage ni des graphismes. Les projets graphiques ne référencent pas du tout l'assembleur.</p>
+    <p>Cette partie s'adresse à ceux qui veulent construire WinASM65 eux-mêmes ou modifier son code. Si vous voulez seulement l'utiliser, vous pouvez passer directement à <a href="#flow">De la source à un émulateur en pause</a>.</p>
+    <p>Le code source est une <em>solution</em> Visual Studio, <code>WinASM65.sln</code> : un fichier qui regroupe plusieurs projets. Elle contient treize projets .NET (huit bibliothèques ou programmes, et cinq projets de tests). À côté se trouvent deux extensions VS Code écrites en TypeScript.</p>
+    <p>Dans le dessin ci-dessous, chaque boîte est un projet. Une flèche de A vers B signifie « A utilise B » (une <em>référence de projet</em>). Trois choses à remarquer :</p>
+    <ul>
+      <li>Tout ce qui relève du débogage utilise l'assembleur.</li>
+      <li>L'assembleur n'utilise rien du côté débogage ni du côté graphismes.</li>
+      <li>Les projets graphiques n'utilisent pas du tout l'assembleur.</li>
+    </ul>
     <div class="figure">
       <svg viewBox="0 0 900 440" role="img" aria-label="Références de projet : vscode-extension lance WinASM65.Tooling, et graphics-extension lance WinASM65.Designer. WinASM65.Tooling référence WinASM65.Monitor.Core et WinASM65.Graphics ; WinASM65.Monitor référence WinASM65.Monitor.Core ; WinASM65.Designer référence WinASM65.Graphics. WinASM65.Monitor.Core référence WinASM65 et WinASM65.Systems ; WinASM65.Graphics référence WinASM65.Systems ; WinASM65.Systems référence WinASM65.Monitor.Abstractions. Monitor.Core dialogue avec le pont de l'émulateur en TCP.">
         <defs>
@@ -106,6 +122,7 @@
       </svg>
     </div>
 
+    <p>Le tableau liste chaque projet. « Type » indique s'il s'agit d'un programme que vous pouvez lancer (exe), d'une bibliothèque utilisée par d'autres projets, ou d'autre chose. « Rôle » dit ce qu'il contient, et « Page » où il est documenté.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Projet</th><th>Type</th><th>Rôle</th><th>Page</th></tr></thead>
@@ -126,7 +143,7 @@
     </div>
 
     <h2 id="flow">De la source à un émulateur en pause</h2>
-    <p>Le chemin que suit une source quand vous appuyez sur F5 dans VS Code, et où chaque étape est documentée :</p>
+    <p>Que se passe-t-il quand vous appuyez sur <strong>F5</strong> dans VS Code ? Vos fichiers texte passent par cinq étapes avant que vous voyiez votre jeu en pause dans l'émulateur. Le dessin montre les étapes, et la liste en dessous explique chacune, avec un lien vers la page qui en dit plus.</p>
     <div class="figure">
       <svg viewBox="0 0 900 200" role="img" aria-label="Flux de données : les sources et config.json sont assemblés en unités, combinés en une ROM, chargés dans Mesen2 ; le listing devient une carte des sources utilisée par le débogueur">
         <defs>
@@ -161,14 +178,15 @@
       </svg>
     </div>
     <ol>
-      <li><strong>Assembler.</strong> Chaque unité du projet est assemblée, puis résolue à l'aide des fichiers de symboles des unités dont elle dépend ; chacune produit un fichier objet, un fichier de symboles et un listing en mémoire. <a href="assembler.html">Chaîne d'assemblage</a>, <a href="segments.html">Projets et segments</a>.</li>
-      <li><strong>Combiner.</strong> Les fichiers objets et les fichiers binaires (en-tête, données CHR) sont concaténés dans la ROM, chacun complété jusqu'à sa taille déclarée. <a href="segments.html#combine">Combinaison</a>.</li>
-      <li><strong>Lancer.</strong> L'émulateur configuré par le projet démarre avec la ROM et son script de pont (Mesen2 et <code>bridge_mesen2.lua</code> pour la NES) ; le pont ouvre un port TCP. <a href="bridges.html">Ponts d'émulateur</a>.</li>
-      <li><strong>Mettre en correspondance.</strong> Les listings deviennent une carte des sources : chaque octet émis connaît son fichier et sa ligne. Les points d'arrêt posés sur des lignes de source deviennent des adresses. <a href="tooling.html#dap">Debug adapter</a>.</li>
-      <li><strong>Déboguer.</strong> Le pont signale l'arrêt de l'exécution ; l'adaptateur en fait un cadre de pile, des registres et de la mémoire. <a href="vscode.html">Extension VS Code</a>, <a href="monitor.html">Moniteur</a>.</li>
+      <li><strong>Assembler.</strong> Un projet est fait de plusieurs fichiers source, appelés <em>unités</em>. Chaque unité est assemblée séparément. Une unité peut utiliser des noms (étiquettes) définis dans une autre unité. Elle les trouve dans le <em>fichier de symboles</em> de cette unité, une petite table de noms et de leurs valeurs. Chaque unité produit un <em>fichier objet</em> (ses octets), un fichier de symboles et un <em>listing</em> (un tableau qui montre, pour chaque ligne, son adresse et ses octets). <a href="assembler.html">Chaîne d'assemblage</a>, <a href="segments.html">Projets et segments</a>.</li>
+      <li><strong>Combiner.</strong> Les fichiers objets et d'autres fichiers binaires (comme l'en-tête de la cartouche et les données graphiques CHR) sont collés bout à bout dans la ROM. Chaque morceau est complété par des zéros jusqu'à la taille que vous avez déclarée pour lui. <a href="segments.html#combine">Combinaison</a>.</li>
+      <li><strong>Lancer.</strong> L'émulateur désigné dans votre projet démarre avec la ROM et son script de pont. Pour la NES, c'est Mesen2 avec <code>bridge_mesen2.lua</code>. Le pont ouvre un port réseau (TCP) pour que le débogueur puisse lui parler. <a href="bridges.html">Ponts d'émulateur</a>.</li>
+      <li><strong>Mettre en correspondance.</strong> Les listings deviennent une <em>carte des sources</em> : pour chaque octet de la ROM, elle sait quel fichier et quelle ligne l'ont produit. C'est ainsi qu'un point d'arrêt posé sur une ligne de texte devient un point d'arrêt sur une adresse mémoire. <a href="tooling.html#dap">Debug adapter</a>.</li>
+      <li><strong>Déboguer.</strong> Quand le programme s'arrête, le pont prévient le débogueur. Le débogueur vous montre alors où il s'est arrêté (la pile d'appels), les registres et la mémoire. <a href="vscode.html">Extension VS Code</a>, <a href="monitor.html">Moniteur</a>.</li>
     </ol>
 
     <h2 id="tour">Petite visite</h2>
+    <p>Quelques images des outils au travail, toutes sur le jeu Rock Patrol. Cliquez sur une image pour la voir en taille réelle, ou sur « En savoir plus » pour lire la description de la fonction.</p>
     <div class="grid-2">
       <figure class="shot">
         <a href="../img/vscode-hover-instruction.png"><img src="../img/vscode-hover-instruction.png" alt="Fiche au survol de l'instruction adc FallSpeed,y dans game.asm"></a>
@@ -197,6 +215,7 @@
     </div>
 
     <h2 id="reading">Par où commencer la lecture</h2>
+    <p>Choisissez la ligne qui correspond à ce que vous voulez faire :</p>
     <ul>
       <li>Pour <strong>utiliser</strong> WinASM65 : <a href="getting-started.html">Prise en main</a>, le <a href="example.html">jeu d'exemple</a>, puis la <a href="syntax.html">référence de la syntaxe</a>.</li>
       <li>Pour <strong>modifier l'assembleur</strong> : <a href="assembler.html">Chaîne d'assemblage</a> et <a href="cpus.html">CPU</a>.</li>

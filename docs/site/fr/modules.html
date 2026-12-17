@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Assembleur</p>
     <header class="page">
       <h1>Modules, éditeur de liens, visualiseur</h1>
-      <p class="lede">En plus d'assembler directement vers une image gravable, WinASM65 peut produire des modules <code>.w65</code> relogeables : du code qui publie des noms plutôt que des adresses. Les modules sont regroupés dans des archives <code>.w65a</code>, réunis par un éditeur de liens qui résout les noms et corrige chaque site qui dépend de l'un d'eux, et inspectés avec un visualiseur HTML hors ligne.</p>
+      <p class="lede">D'habitude, WinASM65 transforme votre source directement en fichier fini, avec chaque adresse déjà fixée. Les modules sont une autre façon de travailler : vous écrivez une routine une fois, vous l'assemblez en module <code>.w65</code>, et vous la réutilisez dans plusieurs programmes. Un module dit « je fournis <code>print</code> » ou « j'ai besoin de <code>print</code> », par son nom, au lieu de fixer des adresses. Cette page explique comment fabriquer des modules, les regrouper dans des archives <code>.w65a</code>, les assembler avec l'éditeur de liens, et regarder à l'intérieur avec le visualiseur.</p>
     </header>
 
     <aside class="sources">
@@ -35,21 +35,30 @@
     </aside>
 
     <h2 id="why">Pourquoi des modules</h2>
-    <p>Le système de modules suit le modèle des DLL Windows, et délibérément pas le format O65 de cc65 : le but est de partager des routines entre projets, pas d'être compatible avec ca65 et ld65. Une DLL expose <strong>des noms, pas des adresses</strong>, et l'éditeur de liens résout les noms de symboles entre modules. Un module distingue donc un symbole qu'il <em>définit</em> (et peut exporter) d'un symbole qu'il <em>référence</em> (qui doit être résolu ailleurs).</p>
+    <p>Imaginez une boîte à outils de routines que vous utilisez dans chaque jeu : afficher une chaîne, lire le joystick, effacer l'écran. Avec les modules, vous assemblez cette boîte à outils une seule fois, et chaque programme dit simplement de quels outils il a besoin, par leur nom. Un outil appelé <strong>éditeur de liens</strong> assemble ensuite les morceaux et remplit les vraies adresses.</p>
+    <p>Quelques mots utilisés sur cette page :</p>
+    <ul>
+      <li>Un <strong>export</strong> est un nom qu'un module offre aux autres (« je fournis <code>print</code> »).</li>
+      <li>Un <strong>import</strong> est un nom dont un module a besoin et qu'un autre module fournit (« j'ai besoin de <code>print</code> »).</li>
+      <li>Un <strong>segment</strong> est un bloc d'octets dans un module, avec l'adresse pour laquelle il a été écrit.</li>
+      <li>Une <strong>relocation</strong> est une note qui dit « à cet endroit du code se trouve une adresse de <code>print</code> ; écris-y la vraie valeur quand tu la connaîtras ».</li>
+      <li>L'<strong>édition de liens</strong> consiste à placer tous les segments en mémoire, retrouver chaque nom, et écrire les vraies valeurs à chaque relocation.</li>
+    </ul>
+    <p>La conception suit volontairement les DLL de Windows, et non le format O65 des outils cc65 : le but est de partager des routines entre projets, pas d'être compatible avec ca65 et ld65. Si vous connaissez Windows, ce tableau fait la correspondance :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Notion des DLL Windows</th><th>Équivalent WinASM65</th></tr></thead>
       <tbody>
         <tr><td><code>__declspec(dllexport)</code></td><td>la directive <code>.export</code> dans la source</td></tr>
         <tr><td><code>dllimport</code></td><td>la directive <code>.import</code>, résolue par nom</td></tr>
-        <tr><td>Tables d'export et d'import</td><td>les mêmes, dans le fichier <code>.w65</code></td></tr>
-        <tr><td>Adresse de base de l'image, rebasage</td><td>origine du segment plus relocations</td></tr>
+        <tr><td>Tables d'exports et d'imports</td><td>les mêmes, dans le fichier <code>.w65</code></td></tr>
+        <tr><td>Adresse de base, rebasage</td><td>origine du segment plus relocations</td></tr>
         <tr><td><code>LoadLibrary</code></td><td>le stub d'exécution (cibles texte) ou le kernal GEOS</td></tr>
         <tr><td>Dependency Walker</td><td>le <a href="#viewer">visualiseur</a> HTML, et l'erreur d'import non satisfait</td></tr>
       </tbody>
     </table>
     </div>
-    <p>La voie des modules existe <strong>à côté</strong> du mode direct, jamais à sa place. Le mode direct écrit toujours un bloc placé à son adresse réelle, gravable sans éditeur de liens. Le mode module écrit un <code>.w65</code> qui n'est pas gravable : il contient des segments non placés et des relocations non résolues. <code>WinASM65 link</code> refait des modules une image gravable.</p>
+    <p>Les modules sont un chemin <strong>supplémentaire</strong> ; le chemin normal reste. En mode normal (direct), vous obtenez toujours un fichier placé à sa vraie adresse, prêt à lancer ou à graver, sans éditeur de liens. En mode module, vous obtenez un fichier <code>.w65</code> qui ne peut pas tourner seul : ses segments ne sont pas encore placés et ses adresses ne sont pas remplies. <code>WinASM65 link</code> retransforme les modules en un fichier exécutable.</p>
 
     <div class="figure">
       <svg viewBox="0 0 900 330" role="img" aria-label="Flux des modules : lib.asm et app.asm sont assemblés avec -format w65 en lib.w65 et app.w65 ; WinASM65 archive les regroupe dans demo.w65a ; WinASM65 link, view et geos consomment modules ou archives et produisent une image plate, un rapport HTML ou un disque GEOS">
@@ -64,7 +73,7 @@
         <rect class="box-a" x="10" y="150" width="120" height="50" rx="8"/>
         <text x="70" y="180" text-anchor="middle" font-weight="600">app.asm</text>
 
-        <!-- assembleur -->
+        <!-- assembler -->
         <rect class="box-a" x="170" y="85" width="150" height="70" rx="8"/>
         <text x="245" y="113" text-anchor="middle" font-weight="600">Assembleur</text>
         <text x="245" y="134" text-anchor="middle" class="muted" font-size="12">-format w65</text>
@@ -82,7 +91,7 @@
         <text x="595" y="113" text-anchor="middle" font-weight="600">demo.w65a</text>
         <text x="595" y="134" text-anchor="middle" class="muted" font-size="12">WinASM65 archive</text>
 
-        <!-- consommateurs -->
+        <!-- consumers -->
         <rect class="box-d" x="700" y="20" width="190" height="60" rx="8"/>
         <text x="795" y="45" text-anchor="middle" font-weight="600">WinASM65 link</text>
         <text x="795" y="65" text-anchor="middle" class="muted" font-size="12">image plate : .bin, .prg, .nes…</text>
@@ -106,25 +115,25 @@
         <text x="550" y="312" text-anchor="middle" class="muted" font-size="12">les modules peuvent aussi être donnés directement, sans archive</text>
       </svg>
     </div>
-    <p class="caption">Les trois consommateurs acceptent indifféremment les modules <code>.w65</code> et les archives <code>.w65a</code> ; <code>link</code> et <code>geos</code> développent une archive en ses membres (et les archives qu'elle référence) avant que l'éditeur de liens ne s'exécute.</p>
+    <p class="caption">Le trajet complet. Les trois outils de droite (<code>link</code>, <code>view</code>, <code>geos</code>) acceptent indifféremment des modules <code>.w65</code> et des archives <code>.w65a</code>. <code>link</code> et <code>geos</code> déballent d'abord une archive en ses modules (et les archives auxquelles elle fait référence), puis font l'édition de liens.</p>
 
     <h2 id="directives">.export et .import</h2>
-    <p>Deux directives transforment une unité ordinaire en module. Toutes deux sont traitées dans <code>ModuleDirectives.cs</code> ; leurs arguments sont séparés par des virgules et des espaces.</p>
+    <p>Deux directives transforment une source ordinaire en module. Leurs arguments sont séparés par des virgules ou des espaces.</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Directive</th><th>Effet</th></tr></thead>
+      <thead><tr><th>Directive</th><th>Ce qu'elle fait</th></tr></thead>
       <tbody>
-        <tr><td><code>.export a, b, …</code></td><td>Publie un ou plusieurs noms. Chaque nom doit déjà être défini <strong>à cette ligne</strong> : la directive recherche le symbole au moment où elle s'exécute, si bien qu'un <code>.export</code> placé avant la définition échoue avec « Exported symbol 'x' is not defined in this unit. » Placez les exports après le code, comme le fait <code>lib.asm</code> ci-dessous.</td></tr>
-        <tr><td><code>.import name</code><br><code>.import name, module</code></td><td>Déclare un nom qu'un autre module fournit. <strong>Un symbole par ligne</strong> : le premier mot est le symbole, un second mot est le module censé l'exporter. <code>.import print, newline</code> importe donc <code>print</code> depuis un module appelé <code>newline</code> ; il n'importe pas deux noms.</td></tr>
+        <tr><td><code>.export a, b, …</code></td><td>Offre un ou plusieurs noms aux autres modules. Chaque nom doit déjà être défini <strong>à cette ligne</strong> : la directive cherche le nom au moment où elle est atteinte. Un <code>.export</code> placé avant l'étiquette échoue donc avec « Exported symbol 'x' is not defined in this unit. » Mettez vos exports après le code, comme le fait <code>lib.asm</code> ci-dessous.</td></tr>
+        <tr><td><code>.import name</code><br><code>.import name, module</code></td><td>Indique que ce module a besoin d'un nom fourni par un autre module. <strong>Un seul nom par ligne.</strong> Le premier mot est le nom ; un second mot facultatif est le module que vous attendez comme fournisseur. Attention : <code>.import print, newline</code> importe <code>print</code> depuis un module appelé <code>newline</code>. Il n'importe <em>pas</em> deux noms.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Un import déclaré est ce qui permet à un module de s'assembler seul : à la fin de l'unité, un nom toujours indéfini est une erreur (« Undefined symbol: x. Define it, or declare it with .import when another module provides it. ») sauf si un <code>.import</code> l'a déclaré. Le nom du module attendu est indicatif : l'éditeur de liens résout par nom de symbole seulement, et le visualiseur affiche le nom dans sa colonne « expected from ».</p>
+    <p>Pourquoi <code>.import</code> compte : normalement, un nom encore inconnu à la fin du fichier est une erreur (« Undefined symbol: x. Define it, or declare it with .import when another module provides it. »). Avec un <code>.import</code>, le module peut être assemblé seul, et l'éditeur de liens trouvera le nom plus tard. Le nom du module attendu n'est qu'une indication : l'éditeur de liens trouve les noms par leur nom seul, et le visualiseur affiche l'indication dans sa colonne « expected from ».</p>
 
     <h2 id="building">Construire un module</h2>
-    <p>Choisir le format de sortie <code>w65</code> écrit un module au lieu d'un exécutable. Les deux sources d'exemple utilisées pour les captures d'écran :</p>
+    <p>Voici deux petites sources pour le Commodore 64, utilisées pour tous les exemples et captures de cette page. À gauche, une minuscule bibliothèque qui affiche du texte. À droite, un programme qui l'utilise.</p>
     <div class="grid-2">
-<pre><code>; Une petite bibliothèque : affiche la chaîne terminée par zéro pointée par (ptr) sur un C64.
+<pre><code>; A tiny library: prints the zero-terminated string at (ptr) on a C64.
 CHROUT = $FFD2
 ptr = $FB
     .org $C000
@@ -142,7 +151,7 @@ newline:
     lda #13
     jmp CHROUT
     .export print, newline</code></pre>
-<pre><code>; Le programme : importe print et newline depuis la bibliothèque.
+<pre><code>; The program: imports print and newline from the library.
 ptr = $FB
     .import print
     .import newline
@@ -160,35 +169,40 @@ start:
 message:
     .asciiz "HELLO FROM WINASM65"</code></pre>
     </div>
-    <p class="caption"><code>lib.asm</code> (à gauche) et <code>app.asm</code> (à droite). Rien dans les exemples n'exporte <code>clear_screen</code> : l'import est laissé non satisfait à dessein, pour que le visualiseur ait quelque chose à signaler.</p>
+    <p class="caption"><code>lib.asm</code> (à gauche) et <code>app.asm</code> (à droite). Personne n'exporte <code>clear_screen</code> : cet import est laissé non satisfait exprès, pour que le visualiseur ait un problème à montrer.</p>
+    <p>Pour construire les deux modules :</p>
+    <ol>
+      <li>Assemblez la bibliothèque avec le format de sortie <code>w65</code> : <code>WinASM65 -f lib.asm -t c64 -format w65 -o lib.w65</code></li>
+      <li>Faites de même pour le programme : <code>WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></li>
+    </ol>
 <pre><code>WinASM65 -f lib.asm -t c64 -format w65 -o lib.w65
 WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
-    <p>Ce que fait <code>BuildModule</code> dans <code>AssemblerEngine.cs</code> à la fin de l'assemblage :</p>
+    <p>Ce que WinASM65 met dans le module, et les règles qu'il suit :</p>
     <ul>
-      <li><strong>Un module exige une déclaration.</strong> Une unité sans <code>.export</code> ni <code>.import</code> ne produit pas de module, et <code>-format w65</code> s'arrête avec « Format 'w65' needs a module: the source declares no .export and no .import. »</li>
-      <li><strong>Un segment par bloc d'origine.</strong> L'émetteur contient un seul tampon plat ; il est redécoupé à chaque origine enregistrée, si bien qu'une unité comportant plusieurs <code>.org</code> donne plusieurs segments, chacun avec sa propre origine, ses octets et ses relocations. Les segments sont nommés d'après le module dans l'ordre de la source : <code>lib_0</code>, <code>lib_1</code>… Une unité à bloc unique obtient un segment nommé d'après le module lui-même. Les blocs vides sont conservés comme segments de longueur nulle plutôt que fusionnés avec un voisin.</li>
-      <li><strong>L'adresse de chargement de la cible est aussi un bloc.</strong> Avec <code>-t c64</code>, l'origine par défaut <code>$0801</code> ouvre le premier bloc : les deux exemples obtiennent donc un segment vide <code>_0</code> en <code>$0801</code>, et leur code se trouve dans le segment <code>_1</code>. L'éditeur de liens ignore les segments vides.</li>
-      <li><strong>Les exports</strong> deviennent un indice de segment et un décalage dans ce segment, jamais une adresse absolue. Une étiquette exportée du deuxième bloc pointe vers le deuxième segment.</li>
-      <li><strong>Étiquettes locales</strong> : toute autre étiquette définie par la source (y compris les étiquettes <code>@local</code>, stockées sous la forme <code>print@next</code>) va dans la table des étiquettes locales du module, pour que les références du module à celles-ci puissent être relogées. Les étiquettes anonymes et les constantes sont laissées de côté.</li>
-      <li><strong>Les relocations</strong> enregistrées par l'émetteur sont rattachées au segment dans lequel tombe leur décalage dans le tampon. Chaque opérande ou champ de données dont l'expression a lu un nom en produit une.</li>
-      <li>Chaque segment est de type <code>ro</code>, alignement 1, banque 0 : le format peut décrire <code>rw</code>, <code>bss</code>, l'alignement et les banques, mais l'assembleur ne les produit pas encore.</li>
+      <li><strong>Un module a besoin d'au moins un <code>.export</code> ou un <code>.import</code>.</strong> Sans l'un ou l'autre, il n'y a pas de module, et <code>-format w65</code> s'arrête avec « Format 'w65' needs a module: the source declares no .export and no .import. »</li>
+      <li><strong>Chaque <code>.org</code> commence un nouveau segment.</strong> Une source avec plusieurs <code>.org</code> donne plusieurs segments, chacun avec sa propre adresse de départ, ses octets et ses relocations. Ils sont nommés d'après le module, dans l'ordre de la source : <code>lib_0</code>, <code>lib_1</code>… Une source avec un seul bloc donne un seul segment, nommé comme le module lui-même. Les blocs vides sont gardés comme segments de longueur nulle plutôt que fusionnés avec un voisin.</li>
+      <li><strong>L'adresse de chargement de la cible ouvre aussi un bloc.</strong> Avec <code>-t c64</code>, l'adresse de départ par défaut <code>$0801</code> ouvre un premier bloc avant votre <code>.org</code>. Les deux exemples ont donc un segment vide <code>_0</code> à <code>$0801</code>, et leur code est dans le segment <code>_1</code>. L'éditeur de liens ignore les segments vides, donc c'est sans conséquence.</li>
+      <li><strong>Les exports</strong> sont stockés sous la forme « numéro de segment + distance depuis le début du segment », jamais comme une adresse fixe. Une étiquette exportée dans le deuxième bloc pointe dans le deuxième segment.</li>
+      <li><strong>Les étiquettes locales</strong> : toutes les autres étiquettes de la source (y compris les étiquettes <code>@local</code>, stockées sous la forme <code>print@next</code>) vont dans la table des étiquettes locales du module, pour que les références du module vers elles puissent être corrigées quand il est déplacé. Les étiquettes anonymes et les constantes (<code>ptr = $FB</code>) sont laissées de côté.</li>
+      <li><strong>Les relocations</strong> : chaque opérande ou valeur de donnée dont l'expression utilise un nom en produit une, rattachée au segment où elle tombe.</li>
+      <li>Chaque segment est en lecture seule (<code>ro</code>), alignement 1, banque 0. Le format de fichier sait décrire <code>rw</code>, <code>bss</code>, l'alignement et les banques, mais l'assembleur ne les produit pas encore.</li>
     </ul>
 
     <h2 id="image">L'intérieur d'un module</h2>
-    <p>En mémoire, un module est un <code>ModuleImage</code> (<code>Modules/ModuleImage.cs</code>) : cinq listes, écrites sur le disque dans cet ordre par <code>W65Format</code>.</p>
+    <p>Un module contient cinq listes. Voyez-le comme un colis avec son bordereau : la marchandise (les segments), la liste de ce qu'il offre (les exports), la liste de ce dont il a besoin (les imports), la liste de ses étiquettes privées, et la liste des endroits à remplir plus tard (les relocations).</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Partie</th><th>Classe</th><th>Contient</th></tr></thead>
+      <thead><tr><th>Partie</th><th>Classe</th><th>Contenu</th></tr></thead>
       <tbody>
-        <tr><td>Segments</td><td><code>ModuleSegment</code></td><td>Nom, octets, type (<code>Ro</code>, <code>Rw</code>, <code>Bss</code>), alignement, banque, et l'origine pour laquelle l'unité a été écrite. L'origine n'est pas un placement : c'est là que l'éditeur de liens place le segment lorsque rien d'autre ne le contraint. Un segment <code>bss</code> réserve de l'espace et ne stocke aucun octet.</td></tr>
-        <tr><td>Exports</td><td><code>ModuleExport</code></td><td>Nom, indice de segment, décalage dans le segment.</td></tr>
-        <tr><td>Imports</td><td><code>ModuleImport</code></td><td>Nom, et le module censé le fournir (peut être vide). Un nom n'est importé qu'une fois.</td></tr>
-        <tr><td>Étiquettes locales</td><td><code>ModuleSymbol</code></td><td>Nom, indice de segment, décalage : les étiquettes définies et non exportées. Une redéfinition remplace l'entrée précédente.</td></tr>
-        <tr><td>Relocations</td><td><code>RelocationRecord</code></td><td>Segment, décalage, largeur (1 ou 2), type, l'adresse telle qu'assemblée, le symbole cible, et le fichier source et la ligne d'où vient le site.</td></tr>
+        <tr><td>Segments</td><td><code>ModuleSegment</code></td><td>Nom, octets, type (<code>Ro</code>, <code>Rw</code>, <code>Bss</code>), alignement, banque, et l'adresse de départ pour laquelle le code a été écrit. Cette adresse n'est pas un placement définitif : c'est là que l'éditeur de liens met le segment quand rien d'autre n'en décide. Un segment <code>bss</code> réserve de la place et ne stocke aucun octet.</td></tr>
+        <tr><td>Exports</td><td><code>ModuleExport</code></td><td>Nom, numéro de segment, distance dans le segment.</td></tr>
+        <tr><td>Imports</td><td><code>ModuleImport</code></td><td>Nom, et le module attendu comme fournisseur (peut être vide). Un nom n'est importé qu'une fois.</td></tr>
+        <tr><td>Étiquettes locales</td><td><code>ModuleSymbol</code></td><td>Nom, numéro de segment, distance : les étiquettes définies et non exportées. Une redéfinition remplace l'entrée précédente.</td></tr>
+        <tr><td>Relocations</td><td><code>RelocationRecord</code></td><td>Segment, distance, largeur (1 ou 2 octets), type, l'adresse telle qu'assemblée, le nom visé, et le fichier source et la ligne d'où elle vient.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>La provenance est la raison d'être de l'enregistrement de relocation : une résolution ratée peut nommer le symbole, le module et la ligne qui en a besoin, au lieu d'un nombre dans un fichier inconnu.</p>
+    <p>Garder le fichier source et la ligne dans chaque relocation, c'est tout l'intérêt : quand quelque chose ne peut pas être résolu, l'erreur peut nommer le symbole, le module et la ligne qui en a besoin, au lieu d'un nombre dans un fichier inconnu.</p>
 
     <div class="figure">
       <svg viewBox="0 0 900 440" role="img" aria-label="Disposition de lib.w65, 374 octets : un en-tête de 16 octets, puis les tables des segments, des exports, des imports, des relocations et des étiquettes locales, puis les données des segments au décalage 356. Les exports, les étiquettes locales et les relocations pointent vers un segment et un décalage ; la table des segments pointe vers les données">
@@ -201,7 +215,7 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
 
         <rect class="box-c" x="20" y="36" width="420" height="44" rx="6"/>
         <text x="36" y="63" font-weight="600">En-tête</text>
-        <text x="425" y="63" text-anchor="end" class="muted" font-size="12">0–15 · "W65" 0, v1.1, tables 340, données en 356</text>
+        <text x="425" y="63" text-anchor="end" class="muted" font-size="12">0–15 · "W65" 0, v1.1, tables 340, données à 356</text>
 
         <rect class="box-a" x="20" y="88" width="420" height="44" rx="6"/>
         <text x="36" y="115" font-weight="600">Table des segments</text>
@@ -227,9 +241,9 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
         <text x="36" y="375" font-weight="600">Données des segments</text>
         <text x="425" y="375" text-anchor="end" class="muted" font-size="12">356–373 · A0 00 B1 FB F0 06 20 D2 FF …</text>
 
-        <!-- références -->
+        <!-- references -->
         <rect class="box-b" x="560" y="200" width="320" height="100" rx="8"/>
-        <text x="720" y="228" text-anchor="middle" font-weight="600">indice de segment + décalage</text>
+        <text x="720" y="228" text-anchor="middle" font-weight="600">numéro de segment + décalage</text>
         <text x="720" y="250" text-anchor="middle" class="muted" font-size="12">jamais une adresse absolue :</text>
         <text x="720" y="268" text-anchor="middle" class="muted" font-size="12">l'éditeur de liens ajoute l'adresse placée</text>
         <text x="720" y="286" text-anchor="middle" class="muted" font-size="12">du segment</text>
@@ -239,21 +253,30 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
         <path class="line" d="M440,318 L560,285" marker-end="url(#arrow-layout)"/>
         <path class="line" d="M440,110 Q 520 110 520 240 Q 520 370 446 370" stroke-dasharray="5 4" marker-end="url(#arrow-layout)"/>
         <text x="528" y="140" class="muted" font-size="12">décalage absolu dans le fichier</text>
-        <text x="20" y="420" class="muted" font-size="12.5">Chaque table commence par un compte sur 4 octets ; chaque chaîne est une longueur sur 4 octets suivie d'octets UTF-8. Tous les entiers sont petit-boutistes.</text>
+        <text x="20" y="420" class="muted" font-size="12.5">Chaque table commence par un compte sur 4 octets ; chaque chaîne est une longueur sur 4 octets suivie d'octets UTF-8. Tous les entiers sont en little-endian.</text>
       </svg>
     </div>
+    <p>Comment lire l'image, avec le vrai <code>lib.w65</code> (374 octets) :</p>
+    <ul>
+      <li>La <strong>table des exports</strong> indique <code>print 1+0</code> : <code>print</code> est dans le segment 1, à la distance 0 de son début. <code>newline 1+13</code> : 13 octets plus loin. Comptez les octets de <code>print</code> dans <code>lib.asm</code> et vous en trouverez 13.</li>
+      <li>La <strong>table des segments</strong> liste <code>lib_0</code> (vide, le bloc de l'adresse de chargement C64) et <code>lib_1</code> (les 18 octets de code).</li>
+      <li>La <strong>table des imports</strong> est vide : la bibliothèque n'a besoin de rien.</li>
+      <li>La <strong>table des relocations</strong> liste 5 endroits à remplir.</li>
+      <li>Les <strong>données des segments</strong> commencent par <code>A0 00</code>, c'est-à-dire <code>ldy #0</code>, puis <code>B1 FB</code>, c'est-à-dire <code>lda ($FB),y</code>, et ainsi de suite.</li>
+    </ul>
 
     <h2 id="format">Le format de fichier .w65</h2>
-    <p>La disposition ci-dessous est celle que <code>W65Format.cs</code> écrit et lit. Tous les entiers sont petit-boutistes. Une <em>chaîne</em> est une longueur sur 4 octets suivie d'autant d'octets UTF-8. Chaque table commence par un nombre d'entrées sur 4 octets.</p>
-<pre><code>[ en-tête                     16 octets ]
-[ table des segments                    ]
-[ table des exports                     ]
-[ table des imports                     ]
-[ table des relocations                 ]
-[ table des étiquettes locales  1.1+    ]
-[ données des segments                  ]</code></pre>
+    <p>Cette section est une référence octet par octet, pour qui veut lire ou écrire des fichiers <code>.w65</code> avec ses propres outils. Quelques conventions valent partout : tous les nombres sont en little-endian (octet de poids faible en premier). Une <em>chaîne</em> est une longueur sur 4 octets suivie d'autant d'octets UTF-8. Chaque table commence par le nombre de ses entrées, sur 4 octets. Les parties viennent dans cet ordre :</p>
+<pre><code>[ header              16 bytes ]
+[ segment table                ]
+[ export table                 ]
+[ import table                 ]
+[ relocation table             ]
+[ local label table   1.1+     ]
+[ segment data                 ]</code></pre>
 
     <h3>En-tête</h3>
+    <p>Les 16 premiers octets. Lisez chaque ligne ainsi : où elle commence dans le fichier, combien d'octets, et ce qu'elle contient.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Décalage</th><th>Taille</th><th>Champ</th></tr></thead>
@@ -262,33 +285,35 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
         <tr><td><code>$04</code></td><td>2</td><td>version du format, majeure (1)</td></tr>
         <tr><td><code>$06</code></td><td>2</td><td>version du format, mineure (1)</td></tr>
         <tr><td><code>$08</code></td><td>4</td><td>longueur des tables</td></tr>
-        <tr><td><code>$0C</code></td><td>4</td><td>position absolue des données des segments</td></tr>
+        <tr><td><code>$0C</code></td><td>4</td><td>position des données des segments, comptée depuis le début du fichier</td></tr>
       </tbody>
     </table>
     </div>
-    <p>La signature est <code>W65</code>, pas <code>o65</code> : un fichier qui commence par <code>o65</code> est un objet cc65, pas un module WinASM65. Un lecteur rejette toute version majeure autre que 1.</p>
+    <p>La « signature » (magic) dit ce qu'est le fichier. C'est <code>W65</code>, pas <code>o65</code> : un fichier qui commence par <code>o65</code> est un objet cc65, pas un module WinASM65. Un lecteur refuse toute version majeure autre que 1.</p>
 
     <h3>Tables</h3>
+    <p>Les champs d'une entrée de chaque table, dans l'ordre, avec leur taille en octets entre parenthèses :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Table</th><th>Champs de chaque entrée</th></tr></thead>
       <tbody>
         <tr><td>Segments</td><td>nom (chaîne) · taille (4) · alignement (4) · type (1 : 0 <code>ro</code>, 1 <code>rw</code>, 2 <code>bss</code>) · banque (1, <code>$FF</code> pour <code>bss</code>) · décalage dans le fichier (4) · origine (2)</td></tr>
-        <tr><td>Exports</td><td>nom (chaîne) · indice de segment (4) · décalage dans le segment (4)</td></tr>
+        <tr><td>Exports</td><td>nom (chaîne) · numéro de segment (4) · décalage dans le segment (4)</td></tr>
         <tr><td>Imports</td><td>nom (chaîne) · module attendu (chaîne, vide s'il n'est pas donné)</td></tr>
-        <tr><td>Relocations</td><td>indice de segment (4) · décalage dans le segment (4) · largeur (1) · type (1) · adresse telle qu'assemblée (2) · symbole cible (chaîne) · fichier source (chaîne) · ligne source (4)</td></tr>
-        <tr><td>Étiquettes locales</td><td>nom (chaîne) · indice de segment (4) · décalage (4)</td></tr>
+        <tr><td>Relocations</td><td>numéro de segment (4) · décalage dans le segment (4) · largeur (1) · type (1) · adresse telle qu'assemblée (2) · symbole visé (chaîne) · fichier source (chaîne) · ligne source (4)</td></tr>
+        <tr><td>Étiquettes locales</td><td>nom (chaîne) · numéro de segment (4) · décalage (4)</td></tr>
       </tbody>
     </table>
     </div>
     <ul>
-      <li><strong>Décalages absolus.</strong> Le décalage d'un segment dans le fichier se mesure depuis le début du fichier, comme toute autre position. Puisque les données suivent les tables, leur base n'est connue qu'une fois les tables dimensionnées : l'écrivain sérialise les tables une première fois pour les mesurer, puis à nouveau avec les vrais décalages. Un segment <code>bss</code> ou vide a le décalage 0 et aucun octet.</li>
-      <li><strong>La version 1.1</strong> a ajouté la table des étiquettes locales. C'est la dernière table et la version mineure indique si elle est présente : un lecteur 1.0 s'arrête après les relocations et l'ignore, et un fichier 1.0 se relit avec une table vide au lieu d'étiquettes inventées à partir des octets du code.</li>
-      <li><strong>Les fichiers corrompus</strong> produisent un diagnostic (« bad magic », « truncated », « a table runs past the end of the file », « segment data runs past the end of the file ») plutôt qu'une exception.</li>
+      <li><strong>Les décalages dans le fichier comptent depuis le début du fichier.</strong> Comme les données viennent après les tables, leur position n'est connue qu'une fois les tables mesurées. L'écrivain écrit donc les tables une première fois pour les mesurer, puis une seconde fois avec les vraies positions. Un segment <code>bss</code> ou vide a le décalage 0 et aucun octet.</li>
+      <li><strong>La version 1.1</strong> a ajouté la table des étiquettes locales. C'est la dernière table, et la version mineure indique si elle est présente. Un lecteur 1.0 s'arrête après les relocations et l'ignore. Un fichier 1.0 se relit avec une table vide, au lieu d'étiquettes inventées à partir des octets du code.</li>
+      <li><strong>Les fichiers abîmés</strong> produisent une erreur claire (« bad magic », « truncated », « a table runs past the end of the file », « segment data runs past the end of the file ») plutôt qu'un plantage.</li>
     </ul>
 
     <h2 id="relocations">Types de relocation</h2>
-    <p>Le type d'un site est décidé par <code>RelocationRecord.TypeFor</code> d'après le rôle de l'expression (adresse, immédiat, branchement, donnée), d'après la largeur restante après l'optimisation en page zéro, et d'après un sélecteur d'octet <code>&lt;</code> ou <code>&gt;</code>. Jamais d'après la valeur numérique : <code>lda #$05</code> et <code>lda label</code> se ressemblent, seul le mode d'adressage les distingue.</p>
+    <p>Chaque relocation a un type qui dit à l'éditeur de liens <em>comment</em> écrire la valeur : un octet ou deux, une adresse complète ou seulement son octet de poids faible, une distance de branchement… Le type vient de la façon dont le nom est utilisé dans l'instruction (comme adresse, valeur immédiate, cible de branchement ou donnée), de la largeur de l'opérande, et d'un <code>&lt;</code> ou <code>&gt;</code> placé devant. Il ne vient jamais du nombre lui-même : <code>lda #$05</code> et <code>lda label</code> se ressemblent en tant que nombres, seul le mode d'adressage les distingue.</p>
+    <p>Le tableau donne le code de type stocké dans le fichier, son nom, le nombre d'octets qu'il remplit, un exemple d'instruction, et ce que l'éditeur de liens y écrit :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Code</th><th>Type</th><th>Largeur</th><th>Exemple</th><th>Ce qu'écrit l'éditeur de liens</th></tr></thead>
@@ -299,111 +324,130 @@ WinASM65 -f app.asm -t c64 -format w65 -o app.w65</code></pre>
         <tr><td>4</td><td><code>Rel8</code></td><td>1</td><td><code>bne @next</code></td><td>la distance signée depuis la fin du champ ; erreur hors de -128…127</td></tr>
         <tr><td>5</td><td><code>Data8</code></td><td>1</td><td><code>.byte COUNT</code></td><td>une valeur sur un octet ; erreur si supérieure à <code>$FF</code></td></tr>
         <tr><td>6</td><td><code>Data16</code></td><td>2</td><td><code>.word TABLE</code></td><td>la valeur sur 16 bits</td></tr>
-        <tr><td>7</td><td><code>Seg</code></td><td>2</td><td>—</td><td>une adresse de segment ; définie, jamais produite par l'assembleur</td></tr>
+        <tr><td>7</td><td><code>Seg</code></td><td>2</td><td>—</td><td>une adresse de segment ; défini, jamais produit par l'assembleur</td></tr>
         <tr><td>8</td><td><code>LowByte</code></td><td>1</td><td><code>lda #&lt;message</code></td><td>l'octet de poids faible de la valeur résolue</td></tr>
         <tr><td>9</td><td><code>HighByte</code></td><td>1</td><td><code>lda #&gt;message</code></td><td>l'octet de poids fort de la valeur résolue</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Le sélecteur compte sur les noms importés : l'évaluateur ne peut pas appliquer <code>&lt;</code> ou <code>&gt;</code> à une valeur qu'il ne connaît pas encore, le choix voyage donc dans le type de relocation et l'éditeur de liens l'applique après le placement. Sur un champ de deux octets, le sélecteur est abandonné, et seul le sélecteur le plus externe compte. Les types de relocation sont <code>abs16</code>, <code>zp8</code>, <code>rel8</code> et <code>seg</code>, plus <code>imm8</code>, <code>data8</code>/<code>data16</code> (nécessaires à GEOS) et <code>low8</code>/<code>high8</code> (découverts en exécutant du code lié sur une NES émulée).</p>
+    <p>Pourquoi <code>LowByte</code> et <code>HighByte</code> existent : quand <code>message</code> est importé, sa valeur est inconnue pendant l'assemblage, donc l'assembleur ne peut pas en prendre l'octet de poids faible ou fort. Le choix est alors stocké dans le type de relocation, et l'éditeur de liens prend l'octet une fois l'adresse connue. Sur un champ de deux octets, le <code>&lt;</code>/<code>&gt;</code> est abandonné, et seul le plus extérieur compte. Les types de base sont <code>abs16</code>, <code>zp8</code>, <code>rel8</code> et <code>seg</code> ; <code>imm8</code> et <code>data8</code>/<code>data16</code> ont été ajoutés parce que GEOS en a besoin, et <code>low8</code>/<code>high8</code> après que l'exécution de code lié sur une NES émulée a montré qu'ils étaient nécessaires.</p>
 
     <h2 id="archives">Archives</h2>
-    <p>Une archive (<code>.w65a</code>, <code>ModuleArchive.cs</code>) regroupe plusieurs modules et peut référencer d'autres archives.</p>
+    <p>Une archive (<code>.w65a</code>) est un sac de modules, comme un <code>.zip</code> de routines : vous donnez un seul fichier à l'éditeur de liens au lieu de plusieurs. Une archive peut aussi faire référence à d'autres archives dont elle a besoin.</p>
+    <p>Pour en créer une, listez les modules et donnez un nom à l'archive :</p>
 <pre><code>WinASM65 archive lib.w65 app.w65 -o demo.w65a</code></pre>
+    <p>WinASM65 répond avec les modules qu'il a regroupés :</p>
 <pre><code>Archived 2 module(s) -&gt; demo.w65a
   lib
   app</code></pre>
-<pre><code>[ signature "W65A"         4 ]
-[ version majeure 2 ][ mineure 2 ]   1.0
-[ nombre de membres        4 ]
-[ longueur des tables      4 ]
-[ début des membres        4 ]   absolu
-[ table des membres         ]   par membre : nom, décalage absolu, longueur
-[ table des références      ]   compte, puis chemins d'archives
-[ blocs des membres         ]   chacun un module .w65 complet</code></pre>
+    <p>Règles bonnes à connaître :</p>
     <ul>
-      <li><strong>Pas d'index de symboles stocké.</strong> L'index est l'union des tables d'export des membres, calculée à l'ouverture de l'archive. Une copie stockée pourrait diverger des membres.</li>
-      <li><strong>Les références</strong> s'ajoutent avec <code>-ref other.w65a</code> (répétable). Une référence est un chemin relatif à l'archive qui la nomme, de sorte qu'une bibliothèque peut être déplacée avec ses dépendants. La résolution est transitive, et une archive référencée est placée avant l'archive qui en a besoin dans l'ordre d'édition des liens.</li>
-      <li><strong>Un cycle de références est une erreur</strong>, même si la résolution pourrait se poursuivre : il traduit toujours une erreur dans la configuration de la construction. Le message nomme toute la chaîne : « Archive reference cycle: a.w65a -&gt; b.w65a -&gt; a.w65a. »</li>
-      <li><strong>Un nom exporté deux fois est une erreur</strong>, pas un avertissement, et les deux fournisseurs sont nommés : « Symbol 'X' is exported by both lib.w65a (base) and other.w65a (extra). » En choisir un en silence lierait un appel à la mauvaise routine.</li>
-      <li>La signature d'archive <code>W65A</code> commence par la signature de module <code>W65</code> : chaque lecteur teste donc d'abord s'il s'agit d'une archive.</li>
+      <li><strong>Les références à d'autres archives</strong> s'ajoutent avec <code>-ref other.w65a</code> (à répéter pour plusieurs). Une référence est un chemin relatif à l'archive qui la nomme, de sorte qu'une bibliothèque peut être déplacée avec les archives qui l'utilisent. Les références sont suivies en cascade (une archive référencée par une archive référencée est aussi utilisée), et une archive référencée est placée avant l'archive qui en a besoin.</li>
+      <li><strong>Une boucle de références est une erreur</strong> (A référence B, qui référence A), même si WinASM65 pourrait s'en accommoder : cela signale toujours une erreur dans votre organisation. Le message montre toute la chaîne : « Archive reference cycle: a.w65a -&gt; b.w65a -&gt; a.w65a. »</li>
+      <li><strong>Un nom exporté deux fois est une erreur</strong>, pas un avertissement, et les deux fournisseurs sont nommés : « Symbol 'X' is exported by both lib.w65a (base) and other.w65a (extra). » En choisir un en silence pourrait envoyer un appel vers la mauvaise routine.</li>
+      <li><strong>Pas de liste de noms stockée.</strong> La liste de tout ce qu'une archive offre est reconstruite à partir des exports de ses modules à chaque ouverture de l'archive. Une copie stockée pourrait devenir périmée.</li>
     </ul>
+    <p>La disposition du fichier, pour référence :</p>
+<pre><code>[ magic "W65A"            4 ]
+[ version major 2 ][ minor 2 ]   1.0
+[ member count            4 ]
+[ length of the tables    4 ]
+[ start of the members    4 ]   absolute
+[ member table             ]   per member: name, absolute offset, length
+[ reference table          ]   count, then archive paths
+[ member blobs             ]   each one a complete .w65 module</code></pre>
+    <p>La signature d'archive <code>W65A</code> commence par la signature de module <code>W65</code>, donc chaque lecteur teste d'abord s'il s'agit d'une archive.</p>
 
     <h2 id="linker">L'éditeur de liens</h2>
+    <p>L'éditeur de liens prend des modules (et des archives) et en fait un seul fichier exécutable. La commande :</p>
 <pre><code>WinASM65 link &lt;module.w65 | archive.w65a&gt;... -o &lt;image&gt; [-format &lt;fmt&gt;] [-shift &lt;n&gt;]</code></pre>
-    <p>La sortie est par défaut <code>out.bin</code> au format brut <code>bin</code> ; <code>-format</code> accepte les mêmes formats exécutables que l'assembleur (<code>prg</code>, <code>nes</code>, <code>xex</code>…, voir <a href="targets.html">Cibles et formats</a>), avec l'adresse la plus basse de l'image comme adresse de chargement. Les archives sont développées avant que l'éditeur de liens ne s'exécute, si bien que <code>Linker.Link</code> ne voit jamais qu'une liste de modules. Il procède par étapes fixes et s'arrête à la première erreur :</p>
+    <ul>
+      <li><code>-o</code> est le fichier à écrire. Par défaut : <code>out.bin</code>.</li>
+      <li><code>-format</code> est le format de fichier. Par défaut : <code>bin</code> brut. Il accepte les mêmes formats que l'assembleur (<code>prg</code>, <code>ines</code>, <code>xex</code>…, voir <a href="targets.html">Cibles et formats</a>), et utilise l'adresse la plus basse du code lié comme adresse de chargement.</li>
+      <li><code>-shift n</code> décale chaque adresse de <code>n</code> (voir l'étape 1 ci-dessous).</li>
+    </ul>
+    <p>Les archives sont déballées d'abord, donc l'éditeur de liens lui-même ne voit jamais qu'une liste de modules. Il procède ensuite par étapes fixes, et s'arrête à la première erreur :</p>
     <ol>
-      <li><strong>Placer.</strong> Chaque segment non vide va à son origine. Un segment d'origine 0 va après tout ce qui a déjà été placé (ou en <code>$0200</code> si rien ne l'est). <code>-shift n</code> ajoute <code>n</code> à chaque adresse, ce qui permet de placer une même routine partagée à une seconde adresse. L'adresse est ensuite alignée. Un segment qui dépasse <code>$FFFF</code> est une erreur.</li>
+      <li><strong>Placer.</strong> Chaque segment non vide va à l'adresse pour laquelle il a été écrit. Un segment écrit pour l'adresse 0 va après tout ce qui est déjà placé (ou à <code>$0200</code> si rien n'est encore placé). <code>-shift n</code> ajoute <code>n</code> à chaque adresse : c'est ainsi qu'on place une routine partagée à une seconde adresse. L'adresse est ensuite alignée. Un segment qui dépasse <code>$FFFF</code> est une erreur.</li>
       <li><strong>Vérifier les chevauchements</strong> entre tous les segments placés.</li>
-      <li><strong>Construire la table des symboles</strong> à partir de chaque export : adresse placée du segment plus décalage. Un nom exporté par deux modules est une erreur.</li>
-      <li><strong>Résoudre les imports</strong> par nom dans cette table. Le nom du module attendu n'est pas consulté.</li>
-      <li><strong>Calculer l'étendue</strong> de l'octet placé le plus bas au plus haut. Les trous entre segments sont remplis de zéros.</li>
-      <li><strong>Copier</strong> les octets des segments (les segments <code>bss</code> sont ignorés).</li>
-      <li><strong>Appliquer les relocations.</strong> Le symbole cible est cherché d'abord dans les exports, puis dans les étiquettes locales du module qui possède la relocation. Une étiquette locale suit donc son segment comme le fait un export, et deux modules peuvent chacun avoir un <code>loop</code> privé sans collision.</li>
+      <li><strong>Construire la liste des noms</strong> à partir de chaque export : l'adresse placée du segment plus la distance. Un nom exporté par deux modules est une erreur.</li>
+      <li><strong>Trouver chaque import</strong> par son nom dans cette liste. Le nom du module attendu n'est pas regardé.</li>
+      <li><strong>Mesurer le résultat</strong>, de l'octet placé le plus bas au plus haut. Les trous entre segments sont remplis de zéros.</li>
+      <li><strong>Copier</strong> les octets des segments (les segments <code>bss</code> n'en ont pas et sont sautés).</li>
+      <li><strong>Remplir les relocations.</strong> Le nom est cherché d'abord dans les exports, puis dans les étiquettes locales du module qui possède la relocation. Une étiquette locale se déplace donc avec son segment comme un export, et deux modules peuvent chacun avoir leur propre étiquette privée <code>loop</code> sans conflit.</li>
     </ol>
-    <p>L'image liée conserve aussi la liste des références absolues qu'elle a écrites (<code>Abs16</code>, <code>Data16</code>, et les octets de poids faible et fort). Une cible qui déplace l'image au chargement, comme GEOS, utilise cette liste pour construire sa propre table de relocation.</p>
+    <p>Le résultat lié garde aussi la liste des adresses complètes qu'il a écrites (<code>Abs16</code>, <code>Data16</code>, et les octets de poids faible et fort). Un système qui déplace le programme au chargement, comme GEOS, utilise cette liste pour construire sa propre table de relocation.</p>
 
     <h3>Erreurs de l'éditeur de liens</h3>
+    <p>Les messages que vous pouvez voir, et ce qui cause chacun. Les messages qui viennent d'une relocation donnent aussi le fichier source et la ligne de l'endroit :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Message</th><th>Cause</th></tr></thead>
       <tbody>
-        <tr><td>Unsatisfied import 'x' in app: expected from module 'm'. No module on the link line exports that name.</td><td>Un import que personne n'exporte (la partie « expected from » seulement si l'import nomme un module).</td></tr>
-        <tr><td>Symbol 'x' is exported by both a and b.</td><td>Export en double.</td></tr>
+        <tr><td>Unsatisfied import 'x' in app: expected from module 'm'. No module on the link line exports that name.</td><td>Un module a besoin d'un nom que personne n'exporte. La partie « expected from » n'apparaît que si l'import nomme un module.</td></tr>
+        <tr><td>Symbol 'x' is exported by both a and b.</td><td>Deux modules exportent le même nom.</td></tr>
         <tr><td>Segments overlap: 's' of a at $C000 and 't' of b at $C010.</td><td>Deux segments placés partagent des octets.</td></tr>
-        <tr><td>Segment 's' of a does not fit: $FF00 + 512 exceeds $FFFF.</td><td>Placement au-delà de l'espace d'adressage.</td></tr>
-        <tr><td>Relocation in a needs 'x', which no linked module exports and which a does not define.</td><td>Un site nomme un symbole trouvé ni dans les exports ni dans les étiquettes locales du module.</td></tr>
-        <tr><td>Relative branch in a is too big: N octets.</td><td>Un site <code>Rel8</code> hors de portée après placement.</td></tr>
-        <tr><td>Value $1234 in a does not fit on one octet.</td><td>Un site <code>Zp8</code>, <code>Imm8</code> ou <code>Data8</code> dont la valeur dépasse <code>$FF</code>.</td></tr>
-        <tr><td>Nothing to link: every segment is empty.</td><td>Aucun octet à placer.</td></tr>
+        <tr><td>Segment 's' of a does not fit: $FF00 + 512 exceeds $FFFF.</td><td>Un segment dépasse la fin de la mémoire.</td></tr>
+        <tr><td>Relocation in a needs 'x', which no linked module exports and which a does not define.</td><td>Un endroit fait référence à un nom qu'on ne trouve ni dans les exports ni dans les étiquettes locales du module.</td></tr>
+        <tr><td>Relative branch in a is too big: N octets.</td><td>Un branchement (<code>Rel8</code>) est hors de portée après placement.</td></tr>
+        <tr><td>Value $1234 in a does not fit on one octet.</td><td>Un endroit sur un octet (<code>Zp8</code>, <code>Imm8</code> ou <code>Data8</code>) a reçu une valeur supérieure à <code>$FF</code>.</td></tr>
+        <tr><td>Nothing to link: every segment is empty.</td><td>Il n'y a aucun octet à placer.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Les messages qui proviennent d'une relocation portent le fichier source et la ligne du site.</p>
-    <p>Sur les exemples, l'édition des liens s'arrête sur l'import laissé ouvert à dessein :</p>
+    <p>Sur les exemples, l'édition de liens s'arrête sur l'import laissé ouvert exprès :</p>
 <pre><code>&gt; WinASM65 link demo.w65a -o demo.prg -format prg
 archive demo: 2 module(s)
 Line 0  - File  - Type Unsatisfied import 'clear_screen' in app. No module on the link line exports that name.</code></pre>
 
     <div class="callout">
-      <p><strong>Limites actuelles de la relocation</strong>, constatées avec le code tel qu'il est :</p>
+      <p><strong>Limites actuelles</strong>, constatées avec le code tel qu'il est aujourd'hui :</p>
       <ul>
-        <li>Une relocation ne stocke que le <em>premier</em> symbole lu par son expression, et l'éditeur de liens écrit la valeur de ce symbole. Le reste de l'expression est perdu : <code>lda table+1</code> est lié comme <code>lda table</code>. La spécification demande que chaque symbole du site soit conservé ; l'assembleur les enregistre, le format de fichier ne garde que le premier.</li>
-        <li>Un site qui lit une constante (<code>ptr = $FB</code>, <code>CHROUT = $FFD2</code>) enregistre tout de même une relocation qui la nomme, mais les constantes ne sont ni exportées ni stockées comme étiquettes locales. L'édition des liens d'un tel module échoue avec « Relocation in lib needs 'ptr', which no linked module exports and which lib does not define. » C'est le cas des deux exemples : même avec un module qui exporte <code>clear_screen</code>, <code>lib</code> s'arrête sur <code>ptr</code>.</li>
+        <li>Une relocation ne garde que le <em>premier</em> nom utilisé par son expression, et l'éditeur de liens écrit la valeur de ce nom. Le reste de l'expression est perdu : <code>lda table+1</code> est lié comme <code>lda table</code>. La spécification demande que chaque nom soit gardé ; l'assembleur les enregistre tous, mais le format de fichier ne garde que le premier.</li>
+        <li>Une instruction qui utilise une constante (<code>ptr = $FB</code>, <code>CHROUT = $FFD2</code>) enregistre quand même une relocation qui la nomme, mais les constantes ne sont ni exportées ni stockées comme étiquettes locales. L'édition de liens d'un tel module échoue avec « Relocation in lib needs 'ptr', which no linked module exports and which lib does not define. » Les deux exemples sont dans ce cas : même avec un module qui exporte <code>clear_screen</code>, <code>lib</code> s'arrête sur <code>ptr</code>.</li>
       </ul>
     </div>
 
     <h2 id="geos">GEOS</h2>
-    <p>GEOS reloge les programmes lorsqu'il les charge ; pour cette cible, l'éditeur de liens ne produit donc pas seul les adresses finales : <code>WinASM65 geos</code> lie des modules (ou des archives) avec le même <code>Linker</code>, puis transforme la liste des références absolues de l'image en la table de relocation que consomme le kernal GEOS, et écrit l'application sur une image disque D64.</p>
+    <p>GEOS est un système d'exploitation graphique pour le Commodore 64. Il peut charger un programme à une autre adresse que celle pour laquelle il a été écrit. Pour GEOS, l'éditeur de liens seul ne peut donc pas fixer les adresses finales. <code>WinASM65 geos</code> lie les modules (ou archives) avec le même éditeur de liens, puis transforme la liste des adresses complètes en table de relocation, et écrit l'application sur une image disque D64 (le fichier disque habituel des émulateurs C64).</p>
 <pre><code>WinASM65 geos &lt;module.w65&gt;... -o &lt;disk.d64&gt; [-name &lt;n&gt;] [-disk &lt;n&gt;] [-id &lt;nn&gt;] [-start &lt;addr&gt;]</code></pre>
-    <p>Les détails se trouvent sur <a href="targets.html">Cibles et formats</a>.</p>
+    <p>Tous les détails et options sont sur <a href="targets.html#geos">Cibles et formats</a>.</p>
 
     <h2 id="viewer">Le visualiseur</h2>
-    <p><code>WinASM65 view</code> écrit une vue HTML hors ligne, en lecture seule, d'un module ou d'une archive : un seul fichier, sans ressource externe, qui s'ouvre d'un double clic. C'est l'équivalent du Dependency Walker de Windows, et il existe parce que la résolution par nom peut rester silencieuse jusqu'à ce que le programme s'exécute sur la cible, où il n'y a souvent pas de débogueur. Il n'écrit jamais de module, n'édite jamais de liens et n'exécute jamais rien.</p>
+    <p>Comme les noms ne sont rapprochés qu'à l'édition de liens, une routine manquante peut passer inaperçue jusqu'à ce que le programme tourne sur la machine, où il n'y a souvent pas de débogueur. Le visualiseur vous permet de regarder à l'intérieur d'un module ou d'une archive avant cela. <code>WinASM65 view</code> écrit un rapport HTML en lecture seule : un seul fichier, sans ressource extérieure, qui s'ouvre d'un double clic. C'est l'équivalent du Dependency Walker de Windows. Il n'écrit jamais de module, ne fait jamais d'édition de liens et n'exécute jamais rien.</p>
+    <p>Pour produire un rapport :</p>
+    <ol>
+      <li>Lancez <code>WinASM65 view -f demo.w65a -o demo.html</code>.</li>
+      <li>Ouvrez <code>demo.html</code> dans votre navigateur.</li>
+    </ol>
 <pre><code>WinASM65 view -f demo.w65a -o demo.html</code></pre>
-    <p>Sans <code>-o</code>, le rapport est écrit à côté de l'entrée avec l'extension <code>.html</code>. L'entrée peut aussi être donnée sans <code>-f</code>.</p>
+    <p>Sans <code>-o</code>, le rapport est écrit à côté du fichier d'entrée, avec l'extension <code>.html</code>. Vous pouvez aussi omettre <code>-f</code> et donner simplement le fichier d'entrée.</p>
     <figure class="shot">
       <a href="../img/module-viewer-full.png"><img src="../img/module-viewer-full.png" alt="Le rapport du visualiseur pour demo.w65a : l'index des symboles, puis pour lib et app leurs segments, leurs exports avec leurs utilisateurs, et leurs imports, où clear_screen est marqué NOT SATISFIED"></a>
-      <figcaption>Le rapport de <code>demo.w65a</code>. L'index des symboles liste <code>print</code> et <code>newline</code> ; les exports de <code>lib</code> sont tous deux utilisés par <code>app</code> ; l'import de <code>clear_screen</code> par <code>app</code> n'est pas satisfait.</figcaption>
+      <figcaption>Le rapport de <code>demo.w65a</code>. L'index des symboles liste <code>print</code> et <code>newline</code>. Les deux exports de <code>lib</code> sont utilisés par <code>app</code>. L'import de <code>clear_screen</code> par <code>app</code> n'est pas satisfait.</figcaption>
     </figure>
+    <p>Ce que montre le rapport dépend de ce que vous lui donnez :</p>
     <div class="grid-2">
       <div class="card">
         <h4>Pour une archive</h4>
-        <p>Le résumé (modules, références, symboles exportés), tout diagnostic d'export en double, les références, l'index des symboles (construit avec le code même du résolveur, il correspond donc à ce que verra l'éditeur de liens, avec une colonne « exported twice »), et pour chaque membre : ses segments, ses exports avec l'indication qu'un autre membre les utilise ou non et lequel, et ses imports avec « satisfied » et le fournisseur, ou « NOT SATISFIED ».</p>
+        <p>Un résumé (modules, références, noms exportés), un éventuel problème d'export en double, les références, et la liste de tous les noms offerts (construite avec le propre code de l'éditeur de liens, donc identique à ce qu'il verra, avec une colonne « exporté deux fois »). Puis, pour chaque module : ses segments, ses exports avec l'indication de leur utilisation par un autre module et lequel, et ses imports marqués « satisfait » avec le fournisseur, ou « NOT SATISFIED ».</p>
       </div>
       <div class="card">
         <h4>Pour un module seul</h4>
-        <p>Le résumé, les segments (type, banque, alignement, origine, taille), les exports, les imports avec le module attendu, les étiquettes locales, et chaque relocation : adresse du site, largeur, type, adresse, symbole cible et <code>file:line</code> de la source.</p>
+        <p>Un résumé, les segments (type, banque, alignement, adresse de départ, taille), les exports, les imports avec le module attendu, les étiquettes locales, et chaque relocation : adresse de l'endroit, largeur, type, adresse, nom, et <code>file:line</code> de la source.</p>
       </div>
     </div>
-    <p>Un export en double n'arrête pas le rapport : la page est produite malgré tout, avec le conflit listé sous « Diagnostics », car une vue qui ne s'affiche pas n'aide personne. Le visualiseur ne lit que l'archive qu'on lui donne ; il ne suit pas ses références. Visualiser un binaire déjà lié n'est pas pris en charge, à dessein : l'image ne conserve ni symboles ni table de relocation, il n'y aurait donc rien d'autre à montrer que des octets.</p>
+    <p>Un export en double n'arrête pas le rapport : la page est quand même produite, avec le conflit listé sous « Diagnostics », car un rapport qui n'apparaît pas n'aide personne. Le visualiseur ne lit que l'archive que vous lui donnez ; il ne suit pas ses références. Visualiser un fichier déjà lié n'est pas pris en charge, volontairement : un fichier lié ne garde ni noms ni relocations, il n'y aurait donc rien à montrer que des octets.</p>
     <figure class="shot">
-      <a href="../img/module-viewer.png"><img src="../img/module-viewer.png" alt="Le haut du rapport du visualiseur : l'index des symboles et les tables des segments de lib et app"></a>
-      <figcaption>Les tables des segments montrent la disposition en blocs décrite dans <a href="#building">Construire un module</a> : un segment vide <code>_0</code> à l'adresse de chargement C64 <code>$0801</code>, et le code dans <code>_1</code> (<code>$C000</code> pour <code>lib</code>, <code>$0801</code> pour <code>app</code>).</figcaption>
+      <a href="../img/module-viewer.png"><img src="../img/module-viewer.png" alt="Le haut du rapport du visualiseur : l'index des symboles et les tables de segments de lib et app"></a>
+      <figcaption>Les tables de segments montrent la disposition décrite dans <a href="#building">Construire un module</a> : un segment vide <code>_0</code> à l'adresse de chargement C64 <code>$0801</code>, et le code dans <code>_1</code> (<code>$C000</code> pour <code>lib</code>, <code>$0801</code> pour <code>app</code>).</figcaption>
     </figure>
 
+    <h2 id="contributors">Pour les contributeurs</h2>
+    <p>Où se trouvent les choses dans le code : <code>.export</code> et <code>.import</code> sont traités dans <code>ModuleDirectives.cs</code>. Le module est construit à la fin de l'assemblage par <code>BuildModule</code> dans <code>AssemblerEngine.cs</code> : l'émetteur contient un seul tampon plat, découpé en segments à chaque origine enregistrée, et les relocations de l'émetteur sont rattachées au segment où tombe leur décalage dans le tampon. En mémoire, un module est un <code>ModuleImage</code> (<code>Modules/ModuleImage.cs</code>), écrit et lu par <code>W65Format</code> (qui sérialise les tables deux fois pour calculer les décalages absolus). Le type de relocation est choisi par <code>RelocationRecord.TypeFor</code>. Les archives sont dans <code>ModuleArchive.cs</code> ; l'éditeur de liens est <code>Linker.Link</code> dans <code>Linking/Linker.cs</code> ; le rapport est <code>ModuleViewer.cs</code>. Les verbes (<code>archive</code>, <code>link</code>, <code>view</code>, <code>geos</code>) et l'interception de <code>-format w65</code> sont dans <code>CommandLineApplication.cs</code>.</p>
+
     <footer>
-      <p>Les commandes et les sorties de cette page ont été exécutées sur les exemples ci-dessus.</p>
+      <p>Les commandes et sorties de cette page ont été exécutées sur les exemples ci-dessus.</p>
     </footer>
   </main>
 

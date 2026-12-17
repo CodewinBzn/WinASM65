@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › CPUs</p>
     <header class="page">
       <h1>CPUs and the emulation core</h1>
-      <p class="lede">The five instruction sets WinASM65 assembles for, how they are built from one opcode table, how an addressing mode is chosen for a line, and everything that reads those tables: cycle counts, editor documentation, the disassembler. Then the small NMOS 6502 interpreter that runs generated code in the tests.</p>
+      <p class="lede">The 6502 came in several versions, and WinASM65 knows five of them. This page explains what each one adds, how the assembler decides which bytes a line like <code>lda $10</code> becomes, and how the same opcode tables feed the cycle counts, the editor hovers and the disassembler. The last part describes the small 6502 interpreter that runs code for the tests and the simulator. The later sections name classes of the code: they are meant for contributors.</p>
     </header>
 
     <aside class="sources">
@@ -45,7 +45,13 @@
     </aside>
 
     <h2 id="cpus">Five instruction sets</h2>
-    <p>Each CPU is a class implementing <code>ICpuInstructionSet</code>. They form a single inheritance chain: every variant starts from a copy of its parent's opcode map and adds forms to it. The counts below were taken from the built library (<code>cpu.Mnemonics.Count</code> and <code>cpu.Opcodes.Count</code>; each form has its own opcode byte, so forms and opcodes are the same number).</p>
+    <p>A few words first:</p>
+    <ul>
+      <li>A <strong>mnemonic</strong> is the short name of an instruction: <code>LDA</code>, <code>JMP</code>.</li>
+      <li>An <strong>addressing mode</strong> is the way the instruction finds its operand: <code>#$10</code> (the number itself), <code>$10</code> (the byte at that address), <code>$10,x</code> (that address plus X)…</li>
+      <li>An <strong>opcode</strong> is the byte that tells the processor which instruction, in which mode, to run. <code>LDA #</code> is <code>$A9</code>, <code>LDA zp</code> is <code>$A5</code>. One mnemonic in one mode is called a <em>form</em>, and each form has its own opcode.</li>
+    </ul>
+    <p>Each newer processor kept everything the older one had and added to it, like editions of a dictionary. WinASM65 models them the same way: each version starts from a copy of its parent's table and adds forms. The table lists the five versions: the name you give to <code>-cpu</code>, the class in the code, its parent, how many mnemonics and opcodes it has, and what it adds. The counts were taken from the built library (<code>cpu.Mnemonics.Count</code> and <code>cpu.Opcodes.Count</code>).</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Name</th><th>Class</th><th>Parent</th><th>Mnemonics</th><th>Opcodes</th><th>Adds</th></tr></thead>
@@ -58,7 +64,14 @@
       </tbody>
     </table>
     </div>
-    <p><code>Cpu6502X</code> leaves out, on purpose, the unstable opcodes (<code>ANE</code>/<code>XAA</code> $8B, <code>LXA</code> $AB, <code>SHA</code>, <code>SHX</code>, <code>SHY</code>, <code>TAS</code>) and the duplicate encodings of an instruction that already has one (<code>SBC</code> $EB, the second <code>ANC</code> $2B, the other <code>NOP</code> and <code>JAM</code> codes). Each mnemonic and mode keeps one opcode, which is what lets the disassembler invert the table; a duplicate is shown as <code>.byte</code>.</p>
+    <p>The NES, the C64 and the Apple II all use the original <code>6502</code>. The <code>6502x</code> set adds the "undocumented" opcodes that chip also runs, which some games use. The 65C02 family is the later CMOS chip (Apple IIc and IIe enhanced, Commander X16).</p>
+    <p><code>Cpu6502X</code> leaves out two groups on purpose:</p>
+    <ul>
+      <li>the <strong>unstable</strong> opcodes, whose result changes from chip to chip: <code>ANE</code>/<code>XAA</code> $8B, <code>LXA</code> $AB, <code>SHA</code>, <code>SHX</code>, <code>SHY</code>, <code>TAS</code>;</li>
+      <li>the <strong>duplicates</strong>, second opcodes for an instruction that already has one: <code>SBC</code> $EB, the second <code>ANC</code> $2B, the other <code>NOP</code> and <code>JAM</code> codes.</li>
+    </ul>
+    <p>So each mnemonic in each mode has exactly one opcode. That is what lets the disassembler read the table backwards (opcode → instruction). A duplicate found in memory is shown as <code>.byte</code>.</p>
+    <p>The picture shows the family tree. Solid arrows mean "is built from"; the dashed arrow means "follows the rules of the interface".</p>
 
     <div class="figure">
       <svg viewBox="0 0 900 250" role="img" aria-label="Class hierarchy: Cpu6502X and Cpu65C02 derive from Cpu6502; CpuR65C02 derives from Cpu65C02; CpuW65C02 derives from CpuR65C02; all implement ICpuInstructionSet, and CpuFactory creates them by name">
@@ -106,7 +119,13 @@
     </div>
 
     <h2 id="selecting">Choosing a CPU</h2>
-    <p>The CPU comes from the target (each system in the catalog names one), and <code>-cpu</code> or the configuration overrides it; see <a href="targets.html">Targets</a>. The name is turned into an instance by <code>CpuFactory.Create</code>, after <code>Normalize</code> (lower case, hyphens and spaces removed, so <code>W65C02-S</code> works):</p>
+    <p>You rarely need to choose. Each target (a machine such as NES or C64, see <a href="targets.html">Targets</a>) already names its CPU. You can override it in three ways:</p>
+    <ol>
+      <li>on the command line: <code>WinASM65 -f game.asm -cpu 65c02</code>;</li>
+      <li>in <code>config.json</code>, with <code>Target.Cpu</code>;</li>
+      <li>in the source, from a given line on: <code>.cpu 65c02</code> (see the <a href="syntax.html#directives">syntax reference</a>).</li>
+    </ol>
+    <p>The name is cleaned first (<code>Normalize</code>): put in lower case, hyphens and spaces removed. So <code>W65C02-S</code> works. Then <code>CpuFactory.Create</code> creates the instruction set. The table lists the accepted names and what each one gives:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Accepted names</th><th>Instance</th></tr></thead>
@@ -119,9 +138,10 @@
       </tbody>
     </table>
     </div>
-    <p>Anything else throws an <code>ArgumentException</code> naming the canonical list, <code>CpuFactory.Names</code> = <code>6502, 6502x, 65c02, r65c02, w65c02</code>; the command line reports it as a configuration error. <code>CpuFactory.All</code> returns one instance of each, keyed by canonical name.</p>
+    <p>Any other name is refused. The code throws an <code>ArgumentException</code> that lists the valid names (<code>CpuFactory.Names</code> = <code>6502, 6502x, 65c02, r65c02, w65c02</code>), and the command line reports it as a configuration error. <code>CpuFactory.All</code> returns one instance of each, keyed by its main name.</p>
 
     <h2 id="interface">The ICpuInstructionSet contract</h2>
+    <p>For contributors. Every instruction set offers the same small set of questions to the rest of the program: "is this an instruction?", "is it a branch?", "what is the opcode of LDA in zero page?", "what mode is this operand?". They are the members of this interface:</p>
 <pre><code>public interface ICpuInstructionSet
 {
     bool IsInstruction(string mnemonic);
@@ -136,13 +156,14 @@
     bool TryCalculateRelativeOffset(long targetAddress, long instructionAddress,
         out byte offset, out string error);
 }</code></pre>
-    <p><code>ParseOperand</code> returns an <code>InstructionInfo</code>: <code>Mode</code>, <code>Opcode</code>, <code>Length</code>, <code>OperandExpression</code>, <code>SecondOperandExpression</code> (the branch target of <code>BBRn</code>), and <code>HasOpcode</code>, which says whether the CPU really has that form. <code>OpcodeEntry</code> is a <code>readonly struct</code> of <code>Mnemonic</code>, <code>Mode</code> and <code>Opcode</code>.</p>
+    <p><code>ParseOperand</code> returns an <code>InstructionInfo</code> with: <code>Mode</code>, <code>Opcode</code>, <code>Length</code> (in bytes), <code>OperandExpression</code> (the operand text), <code>SecondOperandExpression</code> (the branch target of <code>BBRn</code>), and <code>HasOpcode</code>, which says whether the CPU really has that form. <code>OpcodeEntry</code> is a small read-only record of <code>Mnemonic</code>, <code>Mode</code> and <code>Opcode</code>.</p>
 
     <h2 id="tables">Opcode tables</h2>
-    <p>The NMOS set is written as literal rows, one byte per addressing mode 0 to 12, with <code>0xFF</code> meaning "no such form":</p>
+    <p>For contributors. The opcode table is the single place where an instruction set is described. The original 6502 set is written as one row per mnemonic, with one byte per addressing mode, modes 0 to 12. <code>0xFF</code> in a row means "this form does not exist":</p>
 <pre><code>// Mode index: IMP=0, ACC=1, IMM=2, ABS=3, ABX=4, ABY=5, ZPG=6, ZPX=7, ZPY=8, IND=9, INX=10, INY=11, REL=12
 { "LDA", new byte[] {0xff, 0xff, 0xa9, 0xad, 0xbd, 0xb9, 0xa5, 0xb5, 0xff, 0xff, 0xa1, 0xb1, 0xff } },</code></pre>
-    <p>Those rows are read once by <code>FromRows</code> into the shape everything else uses, a map <code>mnemonic → (AddressingMode → opcode)</code>, in which <strong>a missing key is a missing form</strong>. The sentinel stops there: in the map any byte is an opcode, <code>$FF</code> included (it is <code>ISC abs,X</code> on the 6502X). Each subclass overrides one virtual property and builds its map from its parent's with two helpers:</p>
+    <p>How to read this row: the comment gives the order of the columns. <code>LDA</code> has no implied form (IMP = <code>0xff</code>), no accumulator form, immediate is <code>$A9</code>, absolute <code>$AD</code>, absolute,X <code>$BD</code>, absolute,Y <code>$B9</code>, zero page <code>$A5</code>, zero page,X <code>$B5</code>, no zero page,Y, no indirect, <code>($nn,x)</code> <code>$A1</code>, <code>($nn),y</code> <code>$B1</code>, and no relative form.</p>
+    <p><code>FromRows</code> reads those rows once and turns them into the shape everything else uses: a map <code>mnemonic → (AddressingMode → opcode)</code>. In that map, <strong>a form that does not exist simply has no entry</strong>. The <code>0xFF</code> marker is not used any more after this step: in the map, any byte is a real opcode, <code>$FF</code> included (it is <code>ISC abs,X</code> on the 6502X). Each newer CPU overrides one property and builds its map from a copy of its parent's, with two helpers, <code>Copy</code> and <code>Set</code>:</p>
 <pre><code>protected virtual Dictionary&lt;string, Dictionary&lt;AddressingMode, byte&gt;&gt; OpcodeMap { get; }
 
 // Cpu65C02.CreateCmosOpcodeMap()
@@ -150,10 +171,17 @@ Dictionary&lt;string, Dictionary&lt;AddressingMode, byte&gt;&gt; table = Copy(Fr
 Set(table, "LDA", AddressingMode.ZeroPageIndirect, 0xB2);
 Set(table, "BRA", AddressingMode.Relative, 0x80);
 …</code></pre>
-    <p>The other virtual members say which mnemonics take a special operand shape: <code>RelativeBranchMnemonics</code> (the eight NMOS branches, plus <code>BRA</code> on CMOS), <code>AccumulatorMnemonics</code> (<code>ASL LSR ROL ROR</code>, plus <code>INC DEC</code> on CMOS) and <code>BitBranchMnemonics</code> (<code>BBR0–7</code>, <code>BBS0–7</code> on the Rockwell and WDC parts). <code>Opcodes</code> flattens the map into a list sorted by mnemonic then mode, built once per instance; that list is what the documentation and the disassembler consume.</p>
+    <p>Three other lists say which mnemonics take a special kind of operand:</p>
+    <ul>
+      <li><code>RelativeBranchMnemonics</code>: the eight 6502 branches, plus <code>BRA</code> on CMOS. Their operand is a target address.</li>
+      <li><code>AccumulatorMnemonics</code>: <code>ASL LSR ROL ROR</code>, plus <code>INC DEC</code> on CMOS. They accept <code>A</code> or no operand.</li>
+      <li><code>BitBranchMnemonics</code>: <code>BBR0–7</code>, <code>BBS0–7</code> on the Rockwell and WDC chips. They take two operands.</li>
+    </ul>
+    <p><code>Opcodes</code> turns the map into a flat list, sorted by mnemonic then mode, built once per instance. The documentation and the disassembler read that list.</p>
 
     <h2 id="modes">Addressing modes</h2>
-    <p><code>AddressingMode</code> has sixteen values (plus <code>None</code> = −1). Values 0 to 12 are the NMOS modes and the column order of the literal rows; 13 to 15 were added for the CMOS and Rockwell parts. Length is <code>Disassembler.ModeLength</code>, syntax is <code>InstructionDocs.SyntaxFor</code>; the last columns count the forms of each CPU in that mode.</p>
+    <p>The code knows sixteen addressing modes (plus <code>None</code> = −1, "no mode"). Modes 0 to 12 are those of the original 6502, in the column order of the rows above. 13 to 15 were added for the CMOS and Rockwell chips.</p>
+    <p>The table lists each mode: its number, its name in the code, how you write it, and the size of the instruction in bytes (opcode included). The last five columns count how many forms each CPU has in that mode; a dash means the mode does not exist on that CPU. For example, the 6502 has 21 zero-page forms; the R65C02 has 40, because its 16 <code>RMB</code>/<code>SMB</code> instructions are zero page too. Sizes come from <code>Disassembler.ModeLength</code> and syntaxes from <code>InstructionDocs.SyntaxFor</code>.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>#</th><th>Mode</th><th>Syntax</th><th>Bytes</th><th>6502</th><th>6502x</th><th>65c02</th><th>r65c02</th><th>w65c02</th></tr></thead>
@@ -177,12 +205,17 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
       </tbody>
     </table>
     </div>
-    <p><code>AddressingModes.Describe(mode)</code> gives the name used in messages and hover cards ("indirect indexed (zp),Y"), and <code>AddressingModes.ZeroPageOf(mode)</code> maps <code>Absolute</code>, <code>AbsoluteX</code>, <code>AbsoluteY</code> to their zero-page twins.</p>
+    <p><code>AddressingModes.Describe(mode)</code> gives the human name used in error messages and hover cards ("indirect indexed (zp),Y"). <code>AddressingModes.ZeroPageOf(mode)</code> gives the zero-page twin of <code>Absolute</code>, <code>AbsoluteX</code> and <code>AbsoluteY</code>.</p>
 
     <h2 id="choosing">Choosing the addressing mode</h2>
-    <p>Two steps. <code>ParseOperand</code> decides from the <em>shape</em> of the operand text; the engine's <code>HandleInstruction</code> then decides from the <em>value</em>, when it is known.</p>
+    <p>You never write the mode explicitly: the assembler works it out from what you typed. It does so in two steps, like sorting mail first by the shape of the envelope, then by the address on it.</p>
+    <ol>
+      <li><strong>The shape.</strong> <code>ParseOperand</code> looks at the text of the operand: is there a <code>#</code>, parentheses, a <code>,x</code>?</li>
+      <li><strong>The value.</strong> The engine's <code>HandleInstruction</code> then looks at the number, when it is known: does it fit in one byte?</li>
+    </ol>
 
     <h3>1. The shape: ParseOperand</h3>
+    <p>The picture lists the questions in the order they are asked, from top to bottom. The first "yes" decides. On the right is the mode chosen and the size of the instruction.</p>
     <div class="figure">
       <svg viewBox="0 0 900 420" role="img" aria-label="ParseOperand decision order: empty operand or A gives accumulator or implied; a relative branch mnemonic gives Relative; a bit-branch mnemonic gives ZeroPageRelative; then, after removing whitespace, a leading # gives Immediate, (…,x) gives IndirectX, (…),y gives IndirectY, (…) gives Indirect, …,x gives AbsoluteX, …,y gives AbsoluteY, anything else Absolute">
         <defs>
@@ -257,17 +290,23 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
         <path class="line" d="M480,404 L560,404" marker-end="url(#c2)"/>
       </svg>
     </div>
-    <p>The parser never produces a zero-page mode itself (except <code>(zp)</code> on CMOS): <code>$10</code> and <code>$0010</code> are both <code>Absolute</code> at this stage. <code>A</code> is the accumulator only for a mnemonic that has that form, so <code>LDA A</code> reads a symbol called <code>A</code>. The two <code>Cpu65C02</code> overrides, <code>ParseIndexedIndirectX</code> and <code>ParseIndirect</code>, are the only places a CPU changes the decision.</p>
+    <p>Notes on this step:</p>
+    <ul>
+      <li>It never picks a zero-page mode itself (except <code>(zp)</code> on CMOS). <code>$10</code> and <code>$0010</code> are both <code>Absolute</code> at this point. Step 2 shrinks them.</li>
+      <li><code>A</code> is the accumulator only for an instruction that has that form. <code>LDA A</code> therefore reads a symbol called <code>A</code>.</li>
+      <li>The only places where a CPU changes the decision are two methods of <code>Cpu65C02</code>: <code>ParseIndexedIndirectX</code> (for <code>jmp ($1234,x)</code>) and <code>ParseIndirect</code> (for <code>lda ($10)</code>).</li>
+    </ul>
 
     <h3>2. The value: HandleInstruction</h3>
+    <p>With the mode from step 1, the engine checks these cases in order:</p>
     <ol>
-      <li><strong>Form missing.</strong> If <code>HasOpcode</code> is false and the mode has a zero-page twin the CPU does have, that twin is taken with length 2 (<code>STX $10,y</code> has no absolute form: it becomes <code>96 10</code>). Otherwise: <code>"{mnemonic} does not support {mode} addressing"</code>.</li>
-      <li><strong>Resolved operand, relative.</strong> <code>TryCalculateRelativeOffset</code> computes <code>target − (instruction + 2)</code> and refuses anything outside −128..127 ("Relative jump is too big"). <code>BBRn</code> passes <code>instruction + 1</code> so its displacement counts from the end of its three bytes.</li>
-      <li><strong>Resolved operand, range.</strong> A 2-byte form needs −128..255, a 3-byte form −32768..65535; a value outside is an error and zeros are emitted in its place.</li>
-      <li><strong>Resolved operand, zero page.</strong> <code>TryOptimizeZeroPage</code>: if the mode is <code>Absolute</code>, <code>AbsoluteX</code> or <code>AbsoluteY</code>, the value is 0..255 and the CPU has the zero-page twin, the shorter form is emitted. The relocation is recorded afterwards, so its width follows the bytes actually written.</li>
-      <li><strong>Pending operand.</strong> The opcode and a zero placeholder sized by <code>info.Length</code> are emitted, and a fixup is registered (<a href="assembler.html#fixups">Assembly pipeline: fixups</a>). The zero-page decision cannot be made, so a forward reference to a zero-page address keeps the absolute form.</li>
+      <li><strong>The form does not exist.</strong> If the CPU has no such form (<code>HasOpcode</code> is false) but has its zero-page twin, the twin is used, 2 bytes long. Example: there is no <code>STX abs,Y</code>, so <code>STX $10,y</code> becomes <code>96 10</code>. Otherwise the error is <code>"{mnemonic} does not support {mode} addressing"</code>.</li>
+      <li><strong>A branch with a known target.</strong> <code>TryCalculateRelativeOffset</code> computes the distance <code>target − (instruction + 2)</code>, that is, from the end of the 2-byte branch. Anything outside −128..127 is refused ("Relative jump is too big"). <code>BBRn</code> passes <code>instruction + 1</code>, so its distance counts from the end of its three bytes.</li>
+      <li><strong>A known value that does not fit.</strong> A 2-byte form needs −128..255, a 3-byte form −32768..65535. A value outside is an error, and zeros are written in its place.</li>
+      <li><strong>A known value that fits in zero page.</strong> <code>TryOptimizeZeroPage</code>: if the mode is <code>Absolute</code>, <code>AbsoluteX</code> or <code>AbsoluteY</code>, the value is 0..255, and the CPU has the zero-page twin, the shorter form is written. The relocation record is made afterwards, so its size matches the bytes really written.</li>
+      <li><strong>A value not known yet</strong> (a name defined further down). The opcode is written, then zeros of the size from step 1 (<code>info.Length</code>), and a fixup is kept (<a href="assembler.html#fixups">Assembly pipeline: fixups</a>). The zero-page choice cannot be made without the value, so a forward reference to a zero-page address keeps the absolute form.</li>
     </ol>
-    <p>Lines assembled by the current code (listing rows from <code>InMemoryListingService</code>):</p>
+    <p>The table shows real lines assembled by the current code (rows from <code>InMemoryListingService</code>): the CPU, the source line, the bytes produced, and why.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>CPU</th><th>Source</th><th>Bytes</th><th>Why</th></tr></thead>
@@ -289,8 +328,10 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     </table>
     </div>
 
+    <p>Reading one row: <code>bne *</code> branches to itself. The branch is 2 bytes, so the distance from its end back to its start is −2, written <code>FE</code>. Likewise <code>bbr3 $10, *</code> is 3 bytes: −3 is <code>FD</code>.</p>
+
     <h2 id="consumers">One table, four readers</h2>
-    <p>The opcode map is the only description of an instruction set. Everything else is derived from it, so the assembler, the disassembler and the editor cannot disagree about which forms exist.</p>
+    <p>The opcode map is the only description of an instruction set. Everything else is derived from it. So the assembler, the disassembler and the editor can never disagree about which forms exist. The picture shows who reads what: on the left the two tables, in the middle the code that reads them, on the right the tools you see.</p>
     <div class="figure">
       <svg viewBox="0 0 900 330" role="img" aria-label="The CPU opcode map feeds the assembler through ParseOperand and TryGetOpcode, the Disassembler through an inverted index, and InstructionDocs; CycleTimings feeds InstructionDocs and reads Cpu6502CycleTable, which the execution core also uses; the monitor reads the Disassembler and InstructionDocs, the language server hover card and the syntax lexer read InstructionDocs">
         <defs>
@@ -353,13 +394,15 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     <p class="caption">The cycle table is keyed by opcode byte and knows nothing of mnemonics. In the monitor, <code>AssemblerListingSource</code> reads <code>InstructionDocs</code> (and colours lines with <code>AssemblyLexer</code>), while <code>MonitorSession</code> and <code>ProtocolServer</code> disassemble memory.</p>
 
     <h2 id="timings">Cycle timings</h2>
-    <p><code>CycleTimings.Of(cpu, mnemonic, mode, opcode, out cycles, out note)</code> gives every form a base count and a note for when it takes longer.</p>
+    <p>A <em>cycle</em> is one tick of the processor's clock. Counting cycles matters in games: on the NES, for example, you only have a fixed number of cycles per frame to update the screen. The editor shows the cycle count of each instruction when you hover it.</p>
+    <p><code>CycleTimings.Of(cpu, mnemonic, mode, opcode, out cycles, out note)</code> gives every form a base count, and a note for the cases where it takes longer. For example <code>lda $0200,x</code> is "4 cycles, +1 if a page is crossed": if $0200 + X lands in the next 256-byte page, the CPU needs one extra cycle.</p>
     <ul>
-      <li>The 151 documented NMOS forms read <code>Cpu6502CycleTable.Base(opcode)</code>, the execution core's own table. <code>CycleTimingsTests.TheDocumentedNmosCountsAreTheExecutionCoresOwn</code> keeps the two identical.</li>
-      <li>Forms the core does not execute (undocumented opcodes, CMOS additions, Rockwell and WDC bit instructions) take counts written in <code>TryExtra</code>.</li>
-      <li>On a CMOS CPU (<code>cpu is Cpu65C02</code>, which includes the Rockwell and WDC classes) <code>JMP ($nnnn)</code> is 6 cycles instead of 5 and <code>ASL/LSR/ROL/ROR abs,X</code> are 6 plus a page-crossing note.</li>
-      <li><code>JAM</code> has no count (<code>null</code>): it halts the processor.</li>
+      <li>The 151 documented 6502 forms read <code>Cpu6502CycleTable.Base(opcode)</code>, the execution core's own table. The test <code>CycleTimingsTests.TheDocumentedNmosCountsAreTheExecutionCoresOwn</code> keeps the two identical.</li>
+      <li>Forms the core does not run (undocumented opcodes, CMOS additions, Rockwell and WDC bit instructions) use counts written in <code>TryExtra</code>.</li>
+      <li>On a CMOS CPU (<code>cpu is Cpu65C02</code>, which includes the Rockwell and WDC classes), <code>JMP ($nnnn)</code> takes 6 cycles instead of 5, and <code>ASL/LSR/ROL/ROR abs,X</code> take 6 plus a page-crossing note.</li>
+      <li><code>JAM</code> has no count (<code>null</code>): it freezes the processor.</li>
     </ul>
+    <p>The table lists the notes and the instructions they apply to:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Note</th><th>Applies to</th></tr></thead>
@@ -373,7 +416,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     </div>
 
     <h2 id="docs">InstructionDocs and InstructionDescriptions</h2>
-    <p>Two sources, deliberately split:</p>
+    <p>When you hover an instruction in VS Code, a card explains it. Its content comes from two sources, kept apart on purpose: one computed from the opcode table, one written by hand.</p>
     <div class="grid-2">
       <div class="card">
         <h4>InstructionDocs <span class="tag">derived</span></h4>
@@ -384,7 +427,13 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
         <p>The prose: for each mnemonic, its full name ("Load Accumulator"), a one-sentence summary and the flags it changes ("N Z"). <code>RMBn</code>, <code>SMBn</code>, <code>BBRn</code>, <code>BBSn</code> are generated from the digit. <code>InstructionDescriptionsTests.EveryMnemonicOfEveryCpuIsDescribed</code> checks coverage.</p>
       </div>
     </div>
-    <p>The language server builds its instruction hover from both (<code>HoverCard.Instruction</code>): the description gives the title, summary and <code>@flags</code>; the form the line assembled to gives <code>@mode</code>, <code>@cycles</code> and <code>@bytes</code>; the table lists every form of the mnemonic on the project's CPU, with a ◀ on the one used. The assembled form is found by matching the listing row's first byte and length against <code>InstructionDocs.ForCpu</code> and checking the mnemonic is written on the line.</p>
+    <p>The language server builds the hover card from both (<code>HoverCard.Instruction</code>):</p>
+    <ul>
+      <li>the written description gives the title, the summary and the flags changed;</li>
+      <li>the form your line was assembled to gives the mode, the cycles and the bytes;</li>
+      <li>a table lists every form of the mnemonic on the project's CPU, with a ◀ on the one your line uses.</li>
+    </ul>
+    <p>To know which form your line used, it takes the first byte and the length of the listing row, finds them in <code>InstructionDocs.ForCpu</code>, and checks that the mnemonic is really written on the line.</p>
     <figure class="shot">
       <a href="img/vscode-hover-instruction.png"><img src="img/vscode-hover-instruction.png" alt="Hover card on adc FallSpeed,y in game.asm: ADC, Add with Carry, absolute,Y form, 4 cycles (+1 if a page is crossed), 3 bytes 79 43 8A at $C4FC, flags N V Z C, and a table of all eight ADC forms with opcodes, bytes and cycles, the absolute,Y row marked"></a>
       <figcaption>The hover of <code>adc FallSpeed,y</code>, line 739 of <a href="example.html">Rock Patrol</a>'s <code>game.asm</code>. The cycle column and the "+p" legend come from <code>CycleTimings</code>; the opcode and byte columns from the opcode table.</figcaption>
@@ -392,17 +441,20 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     <p><code>InstructionDocs.MnemonicsFor(cpu)</code> is also what <code>TextFormat/AssemblyLexer</code> classifies mnemonics against when it colours a line.</p>
 
     <h2 id="disassembler">The disassembler</h2>
-    <p><code>new Disassembler(cpu)</code> inverts <code>cpu.Opcodes</code> into an <code>opcode → OpcodeInfo(mnemonic, mode, length)</code> index, and throws at construction if one opcode maps to two different forms: refusing to start is preferred over disassembling wrong. <code>Disassemble(address, memory, offset)</code> returns a <code>DisassembledInstruction</code>:</p>
+    <p>A disassembler does the reverse of an assembler: it turns bytes back into readable instructions. <code>A5 10</code> becomes <code>LDA $10</code>. The monitor uses it to show memory as code.</p>
+    <p><code>new Disassembler(cpu)</code> reads <code>cpu.Opcodes</code> backwards and builds an index: opcode → <code>OpcodeInfo(mnemonic, mode, length)</code>. If one opcode belonged to two different forms, it refuses to start (it throws). Refusing is better than showing wrong code. <code>Disassemble(address, memory, offset)</code> returns a <code>DisassembledInstruction</code>:</p>
     <ul>
-      <li>an opcode not in the table gives <code>IsKnown = false</code> and the text <code>.byte $xx</code>, never a guess (<code>$02</code> on an R65C02 for example);</li>
-      <li>operands are rendered by <code>RenderOperand</code> in the syntax the assembler accepts, upper-case hexadecimal; the accumulator form is rendered with no operand;</li>
-      <li>branches show their target address and fill <code>TargetAddress</code>; <code>BBRn</code> shows <code>$zp,$target</code> (bytes <code>3F 10 FD</code> at $8000 give <code>BBR3 $10,$8000</code>);</li>
-      <li>a buffer too short for the instruction gives the bytes available while <code>Length</code> stays the instruction's length.</li>
+      <li>An opcode not in the table gives <code>IsKnown = false</code> and the text <code>.byte $xx</code>. It never guesses (<code>$02</code> on an R65C02, for example).</li>
+      <li>Operands are written by <code>RenderOperand</code> in the syntax the assembler accepts, with upper-case hexadecimal. The accumulator form is written with no operand.</li>
+      <li>Branches show their target address, and fill <code>TargetAddress</code>. <code>BBRn</code> shows <code>$zp,$target</code>: the bytes <code>3F 10 FD</code> at $8000 give <code>BBR3 $10,$8000</code>.</li>
+      <li>If memory ends in the middle of an instruction, the bytes available are given, and <code>Length</code> stays the full length of the instruction.</li>
     </ul>
-    <p>Because the zero-page form is kept as it is, assembling a disassembly gives back the same bytes; <code>DisassemblerTests</code> checks that round trip. The monitor uses the disassembler for memory views (<code>MonitorSession</code>, <code>ProtocolServer</code>); see <a href="monitor.html">Monitor</a>.</p>
+    <p>The zero-page form is kept as it is, so assembling a disassembly gives back the very same bytes. <code>DisassemblerTests</code> checks that round trip. The monitor uses the disassembler for its memory views (<code>MonitorSession</code>, <code>ProtocolServer</code>); see <a href="monitor.html">Monitor</a>.</p>
 
     <h2 id="execution">The execution core</h2>
-    <p><code>Execution/Cpu6502Core</code> is a small NMOS 6502 interpreter. It exists to <em>run</em> code the toolchain generates, such as the relocating stub built by <code>TextFormat/RuntimeBlock</code>, instead of only comparing its bytes. It executes the processor and nothing else: no video, no hardware, no real-time clock.</p>
+    <p>The execution core is a small 6502 <em>interpreter</em>: a program that pretends to be the processor and runs 6502 code instruction by instruction. It lives in <code>Execution/Cpu6502Core</code> and runs the original NMOS 6502.</p>
+    <p>It was made to <em>run</em> code that the toolchain generates, such as the relocating stub built by <code>TextFormat/RuntimeBlock</code>, instead of only comparing its bytes. It runs the processor and nothing else: no video, no sound, no other hardware, no real-time clock. It is not an emulator of a whole machine.</p>
+    <p>The picture shows its parts. The core reads and writes memory through a <em>bus</em> (the address space), counts cycles from the cycle table, checks breakpoints and watchpoints, and returns why it stopped and a snapshot of its registers.</p>
     <div class="figure">
       <svg viewBox="0 0 900 220" role="img" aria-label="Execution core: Cpu6502Core reads and writes through ICpuBus, implemented by RamBus; it charges cycles from Cpu6502CycleTable; it checks breakpoints and a WatchpointSet; Run and Step return an ExecutionStop; CaptureState returns a ProcessorState">
         <defs>
@@ -443,6 +495,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
       </svg>
     </div>
 
+    <p>Two debugging words: a <em>breakpoint</em> stops the run when the program reaches a given address. A <em>watchpoint</em> stops it when the program reads or writes a given memory range. The table lists every part of the core and what it does:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Part</th><th>Role</th></tr></thead>
@@ -461,6 +514,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     </div>
 
     <h3>Why a run stops</h3>
+    <p>A run returns an <code>ExecutionStop</code>, which says why it stopped and at which address. The table lists the reasons and what the address means for each:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th><code>ExecutionStopReason</code></th><th><code>ExecutionStop.Address</code></th></tr></thead>
@@ -474,18 +528,19 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     </div>
 
     <h3>Cycles</h3>
-    <p>Each instruction costs <code>Cpu6502CycleTable.Base(opcode)</code>, plus one when a branch is taken, plus one more when a branch or an indexed read crosses a page. Indexed <em>stores</em> never pay the crossing. <code>Cpu6502Core.GetBaseCycles(opcode)</code> exposes the base count; an opcode the core does not implement reads 0.</p>
+    <p>Each instruction costs its base count (<code>Cpu6502CycleTable.Base(opcode)</code>). A branch that is taken costs one more. A branch or an indexed read that crosses into another 256-byte page costs one more again. Indexed <em>writes</em> never pay for the crossing. <code>Cpu6502Core.GetBaseCycles(opcode)</code> gives the base count; an opcode the core does not run gives 0.</p>
 
     <h3>What it does not do</h3>
+    <p>Know these limits before you point it at your own code:</p>
     <ul>
-      <li>It executes the <strong>151 documented NMOS opcodes</strong> only (the opcodes with a non-zero base count are exactly the <code>Cpu6502</code> table). Any other opcode throws <code>NotSupportedException</code>; there is no 65C02 or undocumented-opcode execution.</li>
-      <li><code>ADC</code>/<code>SBC</code> with the decimal flag set throw <code>NotSupportedException</code> rather than computing a wrong result.</li>
-      <li><code>Peek16</code> does not reproduce the NMOS page wrap of <code>JMP ($xxFF)</code>.</li>
-      <li><code>Push</code>/<code>Pull</code> use <code>SP</code> itself as the address, so the stack lives at <code>$00xx</code> rather than <code>$01xx</code>; and <code>zp,X</code>/<code>zp,Y</code> add the index without wrapping inside page zero. Neither matters to the generated stubs it runs, but both matter to anyone pointing it at arbitrary code.</li>
+      <li>It runs the <strong>151 documented NMOS opcodes</strong> only (the opcodes with a non-zero base count are exactly the <code>Cpu6502</code> table). Any other opcode throws <code>NotSupportedException</code>. There is no 65C02 or undocumented-opcode execution.</li>
+      <li><code>ADC</code>/<code>SBC</code> with the decimal flag set throw <code>NotSupportedException</code>, rather than compute a wrong result.</li>
+      <li><code>Peek16</code> does not reproduce the 6502 bug of <code>JMP ($xxFF)</code>, which reads the high byte from $xx00 instead of the next page.</li>
+      <li><code>Push</code>/<code>Pull</code> use <code>SP</code> itself as the address, so the stack lives at <code>$00xx</code> instead of <code>$01xx</code>. And <code>zp,X</code>/<code>zp,Y</code> add the index without wrapping inside page zero. Neither matters to the generated stubs it was made for, but both matter for arbitrary code.</li>
     </ul>
 
     <h3>Who uses it</h3>
-    <p>Today, only tests and the cycle documentation:</p>
+    <p>The table lists the code that uses it and what for:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>User</th><th>What for</th></tr></thead>
@@ -500,6 +555,7 @@ Set(table, "BRA", AddressingMode.Relative, 0x80);
     <p>The monitor does not use it, and the debug adapter only for its simulator: both debug in an emulator through its bridge, Mesen2 and its Lua bridge for the NES (<a href="bridges.html">Emulator bridges</a>, <a href="monitor.html">Monitor</a>, <a href="tooling.html">Tooling</a>). The debug adapter also runs on this core when no emulator is wanted (the simulator), and routine tests run on it: see <a href="routines.html">Routine tests and the simulator</a>.</p>
 
     <h2 id="adding">Adding an instruction or a CPU</h2>
+    <p>For contributors. The steps to add a new processor version, or new instructions to one:</p>
     <ol>
       <li>Derive from the closest CPU, build the map from a <code>Copy</code> of the parent's and <code>Set</code> the new forms; override <code>OpcodeMap</code>, and the mnemonic sets if the new instructions branch or take an accumulator.</li>
       <li>Register the name and its aliases in <code>CpuFactory.Create</code> and <code>CpuFactory.Names</code>.</li>

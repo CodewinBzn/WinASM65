@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Debugging</p>
     <header class="page">
       <h1>Tooling: DAP and LSP</h1>
-      <p class="lede"><code>WinASM65.Tooling</code> is the editor side of WinASM65: one executable that runs as a Debug Adapter, a Language Server, an MCP server for AI assistants or a build front end. The VS Code extension starts it; any other editor that speaks DAP or LSP could too. The debugger is not tied to one machine or one emulator: the system comes from the project, the emulator from its <code>config.json</code>.</p>
+      <p class="lede"><code>WinASM65.Tooling</code> is the program that gives your code editor its WinASM65 features: error underlines as you type, information when you hover over a word, building, and debugging your game in an emulator. You normally never start it yourself: the VS Code extension does. This page explains what each feature does and how to set it up, then, in "For contributors", how it works inside.</p>
     </header>
 
     <aside class="sources">
@@ -40,16 +40,21 @@
     </aside>
 
     <h2 id="modes">One program, five modes</h2>
-    <p><code>Program.Main</code> reads its first argument and picks a mode. Anything else prints a usage text on stderr and exits with code 2.</p>
+    <p>The same program does five different jobs. The first word of its command line chooses the job. Two names appear often below:</p>
+    <ul>
+      <li><strong>DAP</strong>, the Debug Adapter Protocol, is the language VS Code uses to talk to a debugger: "set a breakpoint on line 12", "what is in register A?".</li>
+      <li><strong>LSP</strong>, the Language Server Protocol, is the language VS Code uses to ask about your code while you type: "are there errors in this file?", "what does this word mean?".</li>
+    </ul>
+    <p>Any other editor that speaks DAP or LSP could use WinASM65.Tooling too. The table lists the five modes: what you type, what the mode does, and how it communicates. Any other first word prints a short usage text and ends with exit code 2.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Command line</th><th>Mode</th><th>Talks over</th><th>Entry point</th></tr></thead>
       <tbody>
-        <tr><td><code>WinASM65.Tooling --dap</code></td><td>Debug Adapter Protocol</td><td>stdin/stdout, <code>Content-Length</code> framing</td><td><code>DebugSession</code></td></tr>
-        <tr><td><code>WinASM65.Tooling --lsp</code></td><td>Language Server Protocol</td><td>stdin/stdout, <code>Content-Length</code> framing</td><td><code>LanguageServer</code></td></tr>
-        <tr><td><code>WinASM65.Tooling --mcp</code></td><td>Model Context Protocol (see <a href="ai.html">Tools for AI assistants</a>)</td><td>stdin/stdout, one JSON message per line</td><td><code>McpServer</code></td></tr>
-        <tr><td><code>WinASM65.Tooling --build &lt;config.json&gt;</code></td><td>One build</td><td>stdout lines, exit code</td><td><code>Program.RunBuild</code></td></tr>
-        <tr><td><code>WinASM65.Tooling --test &lt;file.asm&gt;</code></td><td>Routine tests and benches on the built-in 6502 (see <a href="routines.html">Routine tests and the simulator</a>)</td><td>stdout lines or one JSON document (<code>--json</code>), exit code</td><td><code>TestCommand.Run</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --dap</code></td><td>Debugger for VS Code (Debug Adapter Protocol)</td><td>standard input and output, <code>Content-Length</code> framing</td><td><code>DebugSession</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --lsp</code></td><td>Code help for VS Code (Language Server Protocol)</td><td>standard input and output, <code>Content-Length</code> framing</td><td><code>LanguageServer</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --mcp</code></td><td>Tools for AI assistants, Model Context Protocol (see <a href="ai.html">Tools for AI assistants</a>)</td><td>standard input and output, one JSON message per line</td><td><code>McpServer</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --build &lt;config.json&gt;</code></td><td>Build a project once</td><td>lines of text, exit code</td><td><code>Program.RunBuild</code></td></tr>
+        <tr><td><code>WinASM65.Tooling --test &lt;file.asm&gt;</code></td><td>Run routine tests and benches on the built-in 6502 (see <a href="routines.html">Routine tests and the simulator</a>)</td><td>lines of text, or one JSON document with <code>--json</code>; exit code</td><td><code>TestCommand.Run</code></td></tr>
       </tbody>
     </table>
     </div>
@@ -111,8 +116,174 @@
         <text x="232" y="388" class="muted" font-size="12">TCP, line protocol</text>
       </svg>
     </div>
-    <p class="caption">Solid arrows: calls into a library. Dashed: a runtime connection. The project references are the ones in <code>WinASM65.Tooling.csproj</code>: <code>WinASM65</code> and <code>WinASM65.Monitor.Core</code>.</p>
+    <p class="caption">How to read the picture: VS Code (top) starts the program in three modes (middle). Each mode uses WinASM65's libraries (bottom). Solid arrows: calls into a library. Dashed: a live connection, here to the emulator. The project references are the ones in <code>WinASM65.Tooling.csproj</code>: <code>WinASM65</code> and <code>WinASM65.Monitor.Core</code>.</p>
+    <p>The debugger is not tied to one machine or one emulator. The machine comes from your project, and the emulator from its <code>config.json</code>. The build, the listings and the connection to the emulator are the same ones the <a href="monitor.html">terminal monitor</a> uses, so a fix in one place reaches both.</p>
 
+    <h2 id="build">Build mode</h2>
+    <p><strong>What it is for.</strong> <code>--build</code> builds your project once and reports each problem on its own line. VS Code's build task uses it, and turns each line into an entry in the Problems panel that you can click to jump to the line.</p>
+<pre><code>WinASM65.Tooling --build config.json</code></pre>
+    <p>Here is what it prints for <a href="example.html">Rock Patrol</a> after inserting a wrong instruction, <code>LDX ($10),Y</code>, at line 738 of <code>src/game.asm</code>:</p>
+<pre><code>C:\…\example_rock_patrol\src\game.asm:738: error: LDX does not support indirect indexed (zp),Y addressing
+build failed: 1 error(s)</code></pre>
+    <p>Read the first line from left to right: the file, a colon, the line number (738), the word <code>error</code> (or <code>warning</code>), then the message. The message says that LDX cannot be used with the <code>(zp),Y</code> form. The last line sums up. Without the error, the last line would be <code>built …\example_rock_patrol\rock_patrol.nes (40976 bytes)</code>, as in the <a href="vscode.html#build">VS Code build task</a>.</p>
+    <p>The table lists the possible endings and the exit code for each, which scripts can test.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Outcome</th><th>Last line</th><th>Exit code</th></tr></thead>
+      <tbody>
+        <tr><td>Success</td><td><code>built &lt;image path&gt; (&lt;n&gt; bytes)</code></td><td>0</td></tr>
+        <tr><td>Errors</td><td><code>build failed: &lt;n&gt; error(s)</code></td><td>1</td></tr>
+        <tr><td>The project file cannot be read</td><td><code>&lt;config&gt;: error: &lt;message&gt;</code></td><td>1</td></tr>
+        <tr><td>Wrong arguments</td><td>usage text, on the error output</td><td>2</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>A problem with no line number is written <code>file: error: message</code>. A problem with no file uses the name of <code>config.json</code>.</p>
+
+    <h2 id="dap">Debug adapter</h2>
+    <p><strong>What it is for.</strong> The debug adapter lets you debug your game from VS Code while it runs in an emulator. You press F5, the game starts, it stops on the lines where you put breakpoints, and you can look at the registers and memory and run one instruction at a time. The adapter is the go-between: it receives VS Code's requests and turns them into commands for the emulator's <a href="bridges.html">bridge</a>.</p>
+    <p><strong>Which machine.</strong> Once connected, the adapter works out which machine it is debugging. It looks, in this order, at your project's <code>Target.System</code>, at the machine the bridge reports, at the header of the program image, and if all else fails it treats it as a plain 6502. The machine tells the adapter how a program starts (from the reset vector, or from where it was loaded), which extra memories it has besides the processor's, and which memory views to show first.</p>
+
+    <h3 id="launch">Launch and attach arguments</h3>
+    <p>You describe a debug session in <code>.vscode/launch.json</code>. There are two kinds:</p>
+    <ul>
+      <li><strong><code>launch</code></strong>: the adapter builds your project, starts the emulator and connects to it. This is the usual choice.</li>
+      <li><strong><code>attach</code></strong>: the emulator is already running with its bridge, and the adapter only connects to it.</li>
+    </ul>
+    <p>A typical launch configuration:</p>
+<pre><code>{
+  "type": "winasm65",
+  "request": "launch",
+  "name": "Debug in Mesen2",
+  "config": "${workspaceFolder}/config.json",
+  "stopOnEntry": false
+}</code></pre>
+    <p>It says: debug the project described by <code>config.json</code>, and do not stop on the first instruction. The emulator comes from the <code>Emulator</code> section of <code>config.json</code> (see <a href="bridges.html#config">Choosing an emulator</a>). The table lists every value you may add. "Default" is what is used when you leave it out.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Request</th><th>Argument</th><th>Default</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="9"><code>launch</code></td><td><code>config</code></td><td>required</td><td>The project's <code>config.json</code>.</td></tr>
+        <tr><td><code>emulatorPath</code></td><td><code>Emulator.Path</code> of <code>config.json</code></td><td>The emulator program. When launch.json leaves it out, the extension fills it from the <code>winasm65.emulatorPath</code> setting.</td></tr>
+        <tr><td><code>emulator</code></td><td><code>Emulator.Name</code> of <code>config.json</code>, else <code>mesen2</code> for a <code>Mesen.exe</code>; with no emulator configured at all, <code>simulator</code></td><td>Which emulator adapter: <code>simulator</code> (the built-in 6502, no emulator, see <a href="routines.html#simulator">the simulator</a>), <code>mesen2</code>, <code>mesence</code>, or any other name for a custom emulator started with <code>Emulator.Arguments</code>. Only a bridge that reports when the machine stops can be debugged.</td></tr>
+        <tr><td><code>entry</code></td><td>the reset vector</td><td>Simulator only: a label (or <code>$address</code>) to start at, to run one routine.</td></tr>
+        <tr><td><code>bridge</code></td><td>the adapter's own, else <code>Emulator.Bridge</code></td><td>A bridge script to load instead, relative to <code>config.json</code>.</td></tr>
+        <tr><td><code>rom</code></td><td>the image the build wrote</td><td>The file the emulator runs.</td></tr>
+        <tr><td><code>port</code></td><td>0 (any free port)</td><td>The bridge's network port.</td></tr>
+        <tr><td><code>stopOnEntry</code></td><td>false</td><td>Stop on the first instruction: the address in the reset vector for a cartridge, the run (or load) address for a program loaded into memory.</td></tr>
+        <tr><td><code>connectTimeoutMs</code></td><td>15000</td><td>How long to wait for the bridge to answer, in milliseconds.</td></tr>
+        <tr><td rowspan="4"><code>attach</code></td><td><code>port</code></td><td>45678</td><td>The port of a bridge already running in an emulator.</td></tr>
+        <tr><td><code>config</code></td><td>none</td><td>Optional. When given, the project is built (without writing the image) so the adapter knows which address belongs to which line, and breakpoints in your source work.</td></tr>
+        <tr><td><code>stopOnAttach</code></td><td>false</td><td>Pause the machine as soon as VS Code has sent its breakpoints.</td></tr>
+        <tr><td><code>connectTimeoutMs</code></td><td>15000</td><td>As for launch.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><strong>What happens when you press F5</strong> with a <code>launch</code> configuration:</p>
+    <ol>
+      <li><strong>Build.</strong> The project is built and its image written. Each problem is printed in the debug console as <code>file:line: message</code>. If the build fails, the session stops with "the build failed; see the debug console". If it succeeds, the console says how many units and mapped lines it found.</li>
+      <li><strong>Start.</strong> The emulator is started with its bridge. If no emulator path is set anywhere, the launch fails and says where to set one.</li>
+      <li><strong>Connect.</strong> The adapter tries to connect until the timeout, and gives up early if the emulator closes. Mesen2 runs as a single instance: if a Mesen2 window is already open, the new one hands over to it and quits, and the adapter tells you so. Close Mesen2 before pressing F5.</li>
+      <li><strong>Check.</strong> The bridge must report when the machine stops, and must give the registers. If it cannot (this is the case of the MesenCE bridge), the launch is refused with "… cannot be debugged: its bridge does not report when the machine stops".</li>
+      <li><strong>Hold.</strong> The machine is paused, so that the breakpoints VS Code is about to send are in place before the program runs even one frame.</li>
+      <li><strong>Run.</strong> A cartridge (the NES) is reset, so the program starts from its reset vector. A program loaded into memory simply continues from its run (or load) address. With <code>stopOnEntry</code>, it stops on that first instruction, with the reason "entry". After an <code>attach</code>, nothing is reset: the machine is paused only with <code>stopOnAttach</code>, and a machine that is already stopped is shown as stopped.</li>
+    </ol>
+    <p>Before each Mesen2 launch, the adapter makes sure Mesen2's <code>settings.json</code> lets a script open a network connection and stay paused at a breakpoint for a long time (<code>AllowIoOsAccess</code>, <code>AllowNetworkAccess</code>, <code>ScriptTimeout</code> of at least 3600). It creates the file when there is none, or sets those entries in the existing one and keeps everything else. Each change is reported in the debug console. See <a href="monitor.html#startup">the monitor</a>.</p>
+
+    <h3 id="breakpoints">Breakpoints</h3>
+    <p>A breakpoint is a red dot you put in the margin of a source line. When the program is about to run that line, it stops. Here is what the adapter does with it:</p>
+    <ul>
+      <li><strong>A line without code.</strong> If you put a breakpoint on a label, a comment or a blank line, it moves down to the first line that produces code, at most 5 lines further. If there is none, you see "no code at or after this line". If the project has not been built yet, you see "the project is not built yet".</li>
+      <li><strong>A line that produces code more than once.</strong> A macro or a repeat can place the same line at several addresses. The breakpoint is set on all of them.</li>
+      <li><strong>Banks.</strong> Some cartridges have several <em>banks</em>, pieces of ROM that take turns at the same addresses. When a line's address is shared with another bank, the breakpoint shows "this address is shared with another bank; only this bank stops". If the machine stops at that address while the other bank is in place, the adapter lets it continue without telling you.</li>
+    </ul>
+    <p>There are no conditional breakpoints and no data breakpoints with an emulator.</p>
+
+    <h3>What you see when the program stops</h3>
+    <ul>
+      <li><strong>Call stack</strong>: one line, the source line where the program stopped, named after the nearest label before it (<code>NMI</code>, or <code>NMI+2</code> two bytes after it), or the address such as <code>$C0DF</code> when no label comes before. "(bank unknown)" is added when the address belongs to several banks and the emulator did not say which one was in place. An address with no source line is shown greyed, without a source.</li>
+      <li><strong>Registers</strong>: <code>PC</code>, <code>A</code>, <code>X</code>, <code>Y</code>, <code>SP</code>, <code>PS</code> and <code>cycles</code>. <code>PS</code> also shows its flags as letters, such as <code>Nv-bdIzC</code>: an upper-case letter is a flag that is set.</li>
+      <li><strong>Flags</strong>: <code>N V B D I Z C</code>, each 0 or 1.</li>
+      <li><strong>Zero page</strong>: the first 256 bytes of memory, in 16 rows of 16. It is read only when you open it.</li>
+    </ul>
+    <p>Next to <code>PC</code>, <code>SP</code> and each zero-page row, an icon opens VS Code's hex memory view at that address.</p>
+    <p><strong>Stepping.</strong> <em>Step Over</em> runs one instruction, except on a <code>JSR</code>: then it runs the whole subroutine and stops on the next instruction. <em>Step Into</em> always runs one instruction. <em>Step Out</em> runs until the current subroutine returns. It reads the return address from the stack, so it is right only if the subroutine has not left anything else on the stack (with <code>PHA</code>, for example).</p>
+
+    <h3 id="hot-reload">Hot reload: change the code while the game runs</h3>
+    <p><strong>What it is for.</strong> You fix a routine while the game is running in the debugger, and you want to try the fix without restarting. With hot reload, you just save the file.</p>
+    <ol>
+      <li>Start a debug session with a <code>config</code> (launch, or attach with <code>config</code>).</li>
+      <li>Edit a source file (<code>.asm</code>, <code>.s</code>, <code>.inc</code> or <code>.a65</code>) and save it.</li>
+      <li>The project is rebuilt without writing the image. Only the bytes that changed are written into the running machine. The breakpoints move to the new addresses of their lines, and the names the console knows are updated.</li>
+      <li>The debug console says what happened, for example <code>hot reload: 12 byte(s) written in 2 block(s)</code>, or <code>hot reload: nothing changed in memory</code>.</li>
+    </ol>
+    <p>Two warnings. If the build fails, nothing is written and the machine keeps running the previous code ("the build failed; the machine runs the previous code"). If your change made the program longer or shorter, code after it has moved, and the console adds "code moved: return addresses on the stack may point into old code": a subroutine that was running may return to the wrong place. Restart the session in that case. To turn hot reload off, add <code>"hotReload": false</code> to the launch configuration.</p>
+
+    <h3 id="evaluate">Evaluate</h3>
+    <p><strong>What it is for.</strong> In the debug console, and when you hover over a word in the editor while the program is paused, you can ask for a value. The table lists what you can type and what you get back. The "Context" column says where it works.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Input</th><th>Context</th><th>Answer</th></tr></thead>
+      <tbody>
+        <tr><td>A monitor command (<code>HELP</code>, <code>READ</code>, <code>WRITE</code>, <code>DISASM</code>, <code>BREAK</code>, <code>CPU</code>, <code>STATE</code>, <code>ASSEMBLE</code>, <code>BUILD</code>, <code>ROM</code>, <code>LOAD</code>, <code>UNITS</code>, <code>PAUSE</code>, <code>RESUME</code>, <code>STEP</code>, <code>RESET</code>, <code>PING</code>, <code>?</code>) or any line starting with <code>&gt;</code></td><td>debug console only</td><td>Runs the command, as in the <a href="monitor.html#session">monitor</a>, and shows its answer.</td></tr>
+        <tr><td><code>A</code>, <code>X</code>, <code>Y</code>, <code>SP</code>, <code>PS</code>, <code>PC</code></td><td>console and hover</td><td>The register, as <code>$xx</code> (<code>$xxxx</code> for PC, with a link to the memory view).</td></tr>
+        <tr><td>A name from your program</td><td>console and hover</td><td>Its value and, for an address, the byte stored there. For example <code>$0060  [$01]</code>: the name stands for address <code>$0060</code>, which holds <code>$01</code>.</td></tr>
+        <tr><td><code>$0010</code> or <code>0x10</code></td><td>console and hover</td><td>The byte at that address, with a link to the memory view.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>In the console, anything else answers "not a symbol, register, address or monitor command (HELP lists the commands)".</p>
+
+    <h2 id="lsp">Language server</h2>
+    <p><strong>What it is for.</strong> The language server helps you while you write code, before you build or run anything. It gives you four things:</p>
+    <ul>
+      <li><strong>Errors as you type</strong>, underlined in the editor and listed in the Problems panel. Each error covers its whole line.</li>
+      <li><strong>Hover cards</strong>: rest the mouse on an instruction or a name to see what it does and what it assembled to (<a href="#hover">below</a>).</li>
+      <li><strong>Completion</strong>: at the start of a statement (the first word, or the first after a label), it proposes the instructions of your target processor, in the case you are typing (lower case by default), with their name and summary, and the directives. In an operand, it proposes the names of your program with their values. It stays quiet in comments and strings. Typing <code>.</code> or <code>@</code> also opens the list.</li>
+      <li><strong>The listing column</strong>: beside each line, the address and bytes it assembled to (see <a href="vscode.html#listing">the VS Code page</a>).</li>
+    </ul>
+    <p>There is no "go to definition", no "find references", no symbol list and no formatting.</p>
+
+    <h3 id="governing">Which project governs a file</h3>
+    <p>To check a file properly, the server must know which project it belongs to, because a name may be defined in another file of the same project. It decides like this:</p>
+    <ol>
+      <li>If a <code>config.json</code> lists the file as an input (searching from the folder you opened in VS Code), the file is a <strong>unit</strong> of that project.</li>
+      <li>Otherwise, if there is a <code>config.json</code> in the file's folder or above it (up to 8 levels), the file is treated as an <strong>include</strong>: a piece read by other files. Only a build knows the context it is read in.</li>
+      <li>Otherwise the file belongs to no project, and is assembled on its own.</li>
+    </ol>
+
+    <h3 id="diagnostics">Diagnostics: two sources of truth</h3>
+    <p>Errors come from two different checks, one exact and one fast. The table says when each runs and where its results appear.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>What runs</th><th>Published to</th></tr></thead>
+      <tbody>
+        <tr><td>When you open or save a file</td><td>The whole project is built. This is exact for every unit and every included file, because the build resolves names across units.</td><td>Every file the build reported on, every file it reported on last time (so a fixed error disappears even from a file nobody has open), and the saved file.</td></tr>
+        <tr><td>While you type (250 ms after you stop)</td><td>The unsaved text of a <strong>unit</strong> is checked against the names the last build saw. Until a build has succeeded, "Undefined symbol" is not reported, because the name may be defined in another unit. An include is not checked while you type.</td><td>That file only.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>So if an error in an included file does not disappear as you fix it, save the file.</p>
+
+    <h3 id="hover">Hover cards</h3>
+    <p>A hover card is laid out like a documentation card: the code at the top, a title and one sentence, then lines starting with <code>@</code> for the details, then a reference table. The line is checked from your unsaved text, with the processor of your project's target (the original NMOS 6502 when none is set). There are two kinds:</p>
+    <div class="grid-2">
+      <div class="card"><h4>On an instruction</h4><p>The source line; <strong>LDA</strong> — Load A and a summary; <code>@mode</code>, the addressing form used; <code>@cycles</code>; <code>@bytes</code>, the bytes produced and their address; <code>@flags</code>, the flags it changes. Then every form of the instruction: syntax, mode, opcode, bytes, cycles (<code>+p</code> one more if a page is crossed, <code>+b</code> if a branch is taken, <code>+d</code> in decimal mode). The form your line used is marked ◀.</p></div>
+      <div class="card"><h4>On a name</h4><p><code>NAME = $60</code>, then <code>@value</code> in hexadecimal and decimal. If the line you hover produced code, that line follows with its <code>@cycles</code> and <code>@bytes</code>. The value comes from the project's names, or from a label, constant or <code>.res</code> of the file itself.</p></div>
+    </div>
+    <p>Screenshots are on the <a href="vscode.html#hover">VS Code page</a>.</p>
+
+    <h2 id="limits">Known limits</h2>
+    <ul>
+      <li><strong>One line in the call stack.</strong> The chain of <code>JSR</code> calls is not rebuilt; the line is named after the nearest label. Step Out assumes the top of the stack is the return address.</li>
+      <li><strong>No disassembly view.</strong></li>
+      <li><strong>Only bridges that report stops.</strong> The Mesen2 bridge is the one shipped that does. The MesenCE bridge (contract 1) does not, and is refused. Mesen2 runs as a single instance: close it before pressing F5.</li>
+      <li><strong>One machine described so far.</strong> The NES has its own system definition (memories, views, start-up, iNES layout). Every other target is debugged as a plain 6502 with the processor's memory only.</li>
+      <li><strong>Banks.</strong> A stop is told apart from the same address in another bank only when both the bridge and the build know the offset in the ROM.</li>
+    </ul>
+
+    <h2 id="for-contributors">For contributors</h2>
+    <p>The rest of this page explains how the program works inside.</p>
     <div class="grid-2">
       <div class="card"><h4>No duplicated logic</h4><p>The build, the listings, the source map and the bridge protocol are the ones the <a href="monitor.html">terminal monitor</a> uses. A fix in either place reaches both front ends.</p></div>
       <div class="card"><h4>stdout belongs to the protocol</h4><p>In <code>--dap</code> and <code>--lsp</code>, <code>TakeProtocolStreams</code> opens the raw standard streams, then points <code>Console.Out</code> at stderr, so nothing a library prints can land inside a message.</p></div>
@@ -130,30 +301,11 @@
       <li><strong>Errors.</strong> A bad <code>Content-Length</code> or a body that is not a JSON object throws <code>InvalidDataException</code>. The reader thread catches it (with <code>IOException</code> and <code>JsonException</code>), writes it to stderr and ends the session as if the input had closed.</li>
       <li><strong>Writing</strong> is serialised by a lock, because the DAP session sends events and responses from more than one place. Each message is flushed at once.</li>
     </ul>
+    <p><strong>Build mode, in code.</strong> <code>--build</code> runs <code>ProjectSession.Open(config).Build</code> with <code>WriteImage = true</code>. Each line is <code>DebugSession.FormatDiagnostic</code> with <code>error</code> or <code>warning</code> inserted before the message. An unreadable configuration is an <code>IOException</code> or <code>ArgumentException</code>. The extension's problem matcher <code>$winasm65</code> uses the pattern <code>^(.+?)(?::(\d+))?: (error|warning): (.*)$</code>; <code>BuildModeTests</code> reads it from <code>package.json</code> and applies it to the real output, so the two cannot drift apart.</p>
 
-    <h2 id="build">Build mode</h2>
-    <p><code>--build &lt;config.json&gt;</code> builds a project the way the debugger does (<code>ProjectSession.Open(config).Build</code> with <code>WriteImage = true</code>) and prints one line per diagnostic, in the form the extension's <code>$winasm65</code> problem matcher reads:</p>
-<pre><code>C:\…\example_rock_patrol\src\game.asm:738: error: LDX does not support indirect indexed (zp),Y addressing
-build failed: 1 error(s)</code></pre>
-    <p>That is <a href="example.html">Rock Patrol</a> with <code>LDX ($10),Y</code> inserted at line 738 of <code>src/game.asm</code>. Without the error, the last line is <code>built …\example_rock_patrol\rock_patrol.nes (40976 bytes)</code>, as in the <a href="vscode.html#build">VS Code build task</a>.</p>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Outcome</th><th>Last line</th><th>Exit code</th></tr></thead>
-      <tbody>
-        <tr><td>Success</td><td><code>built &lt;image path&gt; (&lt;n&gt; bytes)</code></td><td>0</td></tr>
-        <tr><td>Errors</td><td><code>build failed: &lt;n&gt; error(s)</code></td><td>1</td></tr>
-        <tr><td>Configuration unreadable (<code>IOException</code>, <code>ArgumentException</code>)</td><td><code>&lt;config&gt;: error: &lt;message&gt;</code></td><td>1</td></tr>
-        <tr><td>Wrong arguments</td><td>usage on stderr</td><td>2</td></tr>
-      </tbody>
-    </table>
-    </div>
-    <p>Each line is <code>DebugSession.FormatDiagnostic</code> (<code>file:line: message</code>, or <code>file: message</code> without a line; the configuration file stands in when a diagnostic has no file) with <code>error</code> or <code>warning</code> inserted before the message. The extension's pattern is <code>^(.+?)(?::(\d+))?: (error|warning): (.*)$</code>; <code>BuildModeTests</code> reads it from <code>package.json</code> and applies it to the real output, so the two cannot drift apart.</p>
-
-    <h2 id="dap">Debug adapter</h2>
-    <p><code>DebugSession</code> is one debugging session of a 6502 machine, whatever the machine. Once connected it knows the system from <code>SystemRegistry.Resolve</code> (in <code>WinASM65.Systems</code>): the project's <code>Target.System</code> first, else the system the bridge names in its <code>HELLO</code>, else the image's header, else a plain 6502. The system says how a program starts (from the reset vector, or from where it was loaded), how the image maps to ROM for the source map, which memories besides the CPU's it has, and the views a memory panel shows first. Every request and every event from the machine is handled on the session loop. The bridge reports stops on its receiver thread, which must never wait for a reply (it is the thread that delivers replies), so the <code>Stopped</code> and <code>Resumed</code> events are only queued with <code>Post</code>; a handler on the loop is then free to read registers or memory.</p>
-
-    <h3 id="environment">The environment</h3>
-    <p>Everything the session does outside its own memory goes through <code>IDebugEnvironment</code>, so the tests can run it against a fake machine (<code>FakeDebugMachine</code>) with the real assembler and no emulator. <code>DebugEnvironment</code> is the real one:</p>
+    <h3 id="environment">The debug session and its environment</h3>
+    <p><code>DebugSession</code> is one debugging session of a 6502 machine. It knows the system from <code>SystemRegistry.Resolve</code> (in <code>WinASM65.Systems</code>). Every request and every event from the machine is handled on the session loop. The bridge reports stops on its receiver thread, which must never wait for a reply (it is the thread that delivers replies), so the <code>Stopped</code> and <code>Resumed</code> events are only queued with <code>Post</code>; a handler on the loop is then free to read registers or memory.</p>
+    <p>Everything the session does outside its own memory goes through <code>IDebugEnvironment</code>, so the tests can run it against a fake machine (<code>FakeDebugMachine</code>) with the real assembler and no emulator. <code>DebugEnvironment</code> is the real one; the table lists its members.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Member</th><th>Real implementation</th></tr></thead>
@@ -166,32 +318,10 @@ build failed: 1 error(s)</code></pre>
       </tbody>
     </table>
     </div>
-    <p>See <a href="bridges.html">Emulator bridges</a> for the adapters and the contract a bridge answers. Before each Mesen2 launch, its adapter makes sure Mesen2's <code>settings.json</code> lets a script open a socket and survive a long pause at a breakpoint (<code>AllowIoOsAccess</code>, <code>AllowNetworkAccess</code>, <code>ScriptTimeout</code> of at least 3600). It creates the file when it does not exist, sets those entries in an existing one, keeping everything else, and reports each change in the debug console. See <a href="monitor.html#bridge">the bridge</a>.</p>
-
-    <h3 id="launch">Launch and attach arguments</h3>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Request</th><th>Argument</th><th>Default</th><th>Meaning</th></tr></thead>
-      <tbody>
-        <tr><td rowspan="9"><code>launch</code></td><td><code>config</code></td><td>required</td><td>The project's <code>config.json</code>.</td></tr>
-        <tr><td><code>emulatorPath</code></td><td><code>Emulator.Path</code> of <code>config.json</code></td><td>The emulator executable. The extension fills it from the <code>winasm65.emulatorPath</code> setting when launch.json leaves it out.</td></tr>
-        <tr><td><code>emulator</code></td><td><code>Emulator.Name</code> of <code>config.json</code>, else <code>mesen2</code> for a <code>Mesen.exe</code>; with no emulator configured at all, <code>simulator</code></td><td>The emulator adapter: <code>simulator</code> (the built-in 6502, no emulator: <code>SimulatorBackend</code>), <code>mesen2</code>, <code>mesence</code>, or any other name for a custom emulator started with <code>Emulator.Arguments</code>. Only a bridge that reports stops can be debugged.</td></tr>
-        <tr><td><code>entry</code></td><td>the reset vector</td><td>Simulator only: a label (or <code>$address</code>) to start at, to run one routine.</td></tr>
-        <tr><td><code>bridge</code></td><td>the adapter's own, else <code>Emulator.Bridge</code></td><td>A bridge script to load instead, relative to <code>config.json</code>.</td></tr>
-        <tr><td><code>rom</code></td><td>the image the build wrote</td><td>The file the emulator runs.</td></tr>
-        <tr><td><code>port</code></td><td>0 (a free port)</td><td>The bridge port.</td></tr>
-        <tr><td><code>stopOnEntry</code></td><td>false</td><td>Stop on the first instruction: the address in the reset vector for a cartridge, the run (or load) address of a loaded program.</td></tr>
-        <tr><td><code>connectTimeoutMs</code></td><td>15000</td><td>How long to wait for the bridge to answer.</td></tr>
-        <tr><td rowspan="4"><code>attach</code></td><td><code>port</code></td><td>45678</td><td>A bridge already running in an emulator.</td></tr>
-        <tr><td><code>config</code></td><td>none</td><td>Optional. When given, the project is built (without writing the image) to get the source map, so source breakpoints work.</td></tr>
-        <tr><td><code>stopOnAttach</code></td><td>false</td><td>Pause the machine at <code>configurationDone</code>.</td></tr>
-        <tr><td><code>connectTimeoutMs</code></td><td>15000</td><td>As for launch.</td></tr>
-      </tbody>
-    </table>
-    </div>
+    <p>The simulator is <code>SimulatorBackend</code>. The connection retries a one-second attempt every 200 ms until the timeout. The check in step 4 of a launch is <code>IExecutionEvents.ReportsExecutionState</code> plus <code>ICpuStateSource</code>. The entry stop is a temporary breakpoint at the address read from <code>$FFFC</code> (cartridge) or at the target's run or load address. See <a href="bridges.html">Emulator bridges</a> for the adapters and the contract a bridge answers.</p>
 
     <h3 id="sequence">A launch and a breakpoint hit</h3>
-    <p>The exchange when you press F5 on <a href="example.html">Rock Patrol</a> with a breakpoint on line 139 of <code>src/game.asm</code>, the first instruction of <code>NMI</code> (a <code>pha</code>) at <code>$C0DF</code>, the value of <code>NMI</code> in <code>src/game.symb</code> (49375):</p>
+    <p>The exchange when you press F5 on <a href="example.html">Rock Patrol</a> with a breakpoint on line 139 of <code>src/game.asm</code>. That line is the first instruction of <code>NMI</code> (a <code>pha</code>), at <code>$C0DF</code>: the value of <code>NMI</code> in <code>src/game.symb</code> is 49375, which is $C0DF.</p>
     <div class="figure">
       <svg viewBox="0 0 900 740" role="img" aria-label="Sequence diagram: VS Code sends initialize and launch; the adapter builds the project, starts Mesen2 with the bridge, connects, pauses the machine and sends initialized; VS Code sets breakpoints, which become BREAK SET commands, then sends configurationDone, which becomes RESET; later the bridge pushes STOPPED, the adapter sends a stopped event, and VS Code asks for the stack trace and variables, which become CPU and READ commands.">
         <defs>
@@ -232,7 +362,7 @@ build failed: 1 error(s)</code></pre>
         <text x="282" y="332" text-anchor="middle" font-size="13">launch response + initialized</text>
 
         <path class="line" d="M115,372 L450,372" marker-end="url(#arrow-s)"/>
-        <text x="282" y="366" text-anchor="middle" font-size="13">setBreakpoints { game.asm, [134] }</text>
+        <text x="282" y="366" text-anchor="middle" font-size="13">setBreakpoints { game.asm, [139] }</text>
         <path class="line" d="M450,404 L785,404" marker-end="url(#arrow-s)"/>
         <text x="617" y="398" text-anchor="middle" font-size="13">BREAK SET exec $C0DF</text>
         <path class="line" d="M115,438 L450,438" marker-end="url(#arrow-s)"/>
@@ -256,17 +386,9 @@ build failed: 1 error(s)</code></pre>
         <text x="20" y="716" class="muted" font-size="12">Dashed: a message the bridge sends on its own. It arrives on the receiver thread and is queued to the session loop.</text>
       </svg>
     </div>
-    <ol>
-      <li><strong>Build.</strong> <code>launch</code> builds the project with the image written. A failed build fails the request (“the build failed; see the debug console”); each diagnostic has been printed to the debug console as <code>file:line: message</code>. On success the listings become the <code>SourceMap</code>, and the console says how many units and mapped lines it has.</li>
-      <li><strong>Start.</strong> The emulator is the <code>Emulator</code> section of <code>config.json</code>, with what the <code>emulatorPath</code>, <code>emulator</code> and <code>bridge</code> arguments override; with no path at all, the launch fails and says where to set one. Its adapter starts it with the bridge.</li>
-      <li><strong>Connect.</strong> The adapter retries a one-second connection every 200 ms until the timeout, and gives up early if the emulator process has exited. An early exit gets its own message, the adapter's hint: Mesen2 runs as a single instance, so a second launch is handed to the window already open and the new process quits.</li>
-      <li><strong>Check.</strong> The bridge must report execution state (<code>IExecutionEvents.ReportsExecutionState</code>) and the CPU state (<code>ICpuStateSource</code>). Otherwise the launch is refused with “… cannot be debugged: its bridge does not report when the machine stops”: that is the case of the MesenCE bridge.</li>
-      <li><strong>Hold.</strong> The machine is paused until <code>configurationDone</code>, so the breakpoints VS Code is about to send are in place before the program runs one frame.</li>
-      <li><strong>Run.</strong> How depends on the system. A cartridge (the NES) is reset, so the program starts from its reset vector; with <code>stopOnEntry</code>, a temporary breakpoint is first planted at the address read from <code>$FFFC</code>. A loaded program simply resumes, with the temporary breakpoint at the target's run (or load) address. The stop is reported with the reason <code>entry</code>. After an <code>attach</code> nothing is reset: the machine is paused only with <code>stopOnAttach</code>, and a machine that is already stopped is reported as stopped.</li>
-    </ol>
 
     <h3 id="requests">Requests</h3>
-    <p><code>initialize</code> announces <code>supportsConfigurationDoneRequest</code>, <code>supportsReadMemoryRequest</code>, <code>supportsWriteMemoryRequest</code>, <code>supportsEvaluateForHovers</code> and <code>supportsTerminateRequest</code>; stepping granularity, restart and <code>setVariable</code> are declared unsupported. Every request the dispatcher knows:</p>
+    <p><code>initialize</code> announces <code>supportsConfigurationDoneRequest</code>, <code>supportsReadMemoryRequest</code>, <code>supportsWriteMemoryRequest</code>, <code>supportsEvaluateForHovers</code> and <code>supportsTerminateRequest</code>; stepping granularity, restart and <code>setVariable</code> are declared unsupported. The table lists every request the dispatcher knows and what the adapter does with it.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Request</th><th>What the adapter does</th></tr></thead>
@@ -274,38 +396,33 @@ build failed: 1 error(s)</code></pre>
         <tr><td><code>initialize</code></td><td>Returns the capabilities above.</td></tr>
         <tr><td><code>launch</code></td><td>Build, start the emulator, connect, check, pause; then the response and the <code>initialized</code> event.</td></tr>
         <tr><td><code>attach</code></td><td>Optional build for the source map, connect to <code>port</code>, check; then the response and <code>initialized</code>.</td></tr>
-        <tr><td><code>setBreakpoints</code></td><td>Maps each line to addresses through the source map (below). Answers <code>id</code>, <code>verified</code>, the line actually used and, when relevant, a <code>message</code>.</td></tr>
+        <tr><td><code>setBreakpoints</code></td><td>Maps each line to addresses through the source map. Answers <code>id</code>, <code>verified</code>, the line actually used and, when relevant, a <code>message</code>.</td></tr>
         <tr><td><code>setExceptionBreakpoints</code></td><td>Accepted with an empty list: the 6502 has no exceptions to break on.</td></tr>
         <tr><td><code>configurationDone</code></td><td>Starts the program (launch) or reports the machine as it is (attach).</td></tr>
         <tr><td><code>threads</code></td><td>One thread, id 1, named after the system's CPU (<code>6502</code>).</td></tr>
-        <tr><td><code>stackTrace</code></td><td>One frame: the source line of the PC from <code>SourceMap.Resolve(pc, prgOffset)</code>, named after the nearest label (<code>NMI</code>, <code>NMI+2</code>), or <code>$C0DF</code> when no label precedes it. “(bank unknown)” is appended when the PC maps to several banks and the stop gave no PRG offset. A PC with no source gets a <code>subtle</code> frame without a source. The frame carries <code>instructionPointerReference</code>.</td></tr>
+        <tr><td><code>stackTrace</code></td><td>One frame from <code>SourceMap.Resolve(pc, prgOffset)</code>, named with <code>NearestLabel</code>. A PC with no source gets a <code>subtle</code> frame without a source. The frame carries <code>instructionPointerReference</code>.</td></tr>
         <tr><td><code>scopes</code></td><td><code>Registers</code> (hint <code>registers</code>), <code>Flags</code>, and <code>Zero page</code> (marked expensive, so VS Code reads it only when expanded).</td></tr>
-        <tr><td><code>variables</code></td><td>Registers: <code>PC</code>, <code>A</code>, <code>X</code>, <code>Y</code>, <code>SP</code>, <code>PS</code> (with a flag string such as <code>Nv-bdIzC</code>, upper case = set), <code>cycles</code>. Flags: <code>N V B D I Z C</code> as 0 or 1 (bit 5 is skipped). Zero page: 16 rows of 16 bytes. <code>PC</code>, <code>SP</code> (as <code>$0100+SP</code>) and each zero-page row carry a <code>memoryReference</code>, which opens VS Code's hex memory view.</td></tr>
+        <tr><td><code>variables</code></td><td>The registers, the flags (bit 5 is skipped) and 16 zero-page rows. <code>PC</code>, <code>SP</code> (as <code>$0100+SP</code>) and each zero-page row carry a <code>memoryReference</code>.</td></tr>
         <tr><td><code>continue</code></td><td>Clears temporary breakpoints, resumes.</td></tr>
         <tr><td><code>next</code></td><td>If the opcode at the PC is <code>JSR</code> (<code>$20</code>): a temporary breakpoint at PC+3, then resume. Otherwise one <code>STEP</code>.</td></tr>
         <tr><td><code>stepIn</code></td><td>One <code>STEP</code>.</td></tr>
-        <tr><td><code>stepOut</code></td><td>Best effort: reads the return address at <code>$0100+SP+1</code>/<code>+2</code>, adds 1, plants a temporary breakpoint there and resumes. Right while no <code>PHA</code> has been left on the stack.</td></tr>
+        <tr><td><code>stepOut</code></td><td>Best effort: reads the return address at <code>$0100+SP+1</code>/<code>+2</code>, adds 1, plants a temporary breakpoint there and resumes.</td></tr>
         <tr><td><code>pause</code></td><td><code>PAUSE</code>.</td></tr>
         <tr><td><code>readMemory</code></td><td>Reads in chunks of 4096 bytes, clipped to <code>$0000-$FFFF</code>; returns base64 data and <code>unreadableBytes</code> for what lay past the end. A memory reference may be <code>0x1234</code>, <code>$1234</code> or decimal.</td></tr>
         <tr><td><code>writeMemory</code></td><td>Writes in chunks of 4096 bytes; a write past <code>$FFFF</code> is refused, and the bridge's refusal (a write into ROM) is passed on. A <code>memory</code> event follows, so open memory views refresh.</td></tr>
-        <tr><td><code>evaluate</code></td><td>See <a href="#evaluate">below</a>.</td></tr>
+        <tr><td><code>evaluate</code></td><td>See <a href="#evaluate">Evaluate</a>. Monitor commands go to <code>MonitorSession.Execute</code>.</td></tr>
         <tr><td><code>winasm65.symbols</code></td><td>Custom request. Arguments <code>from</code>, <code>to</code> (default <code>0</code> and <code>$FFFF</code>); returns <code>symbols: [{ name, value }]</code>, every name of the build whose value lies in the range, sorted by value. The <a href="vscode.html#ram">Memory panel</a> uses it to name bytes.</td></tr>
         <tr><td><code>winasm65.system</code></td><td>Custom request, no arguments. Describes the machine: <code>id</code>, <code>name</code>, <code>cpu</code>, its memory <code>spaces</code> (<code>CPU</code> and the system's others, e.g. <code>PPU</code>, <code>PAL</code>, <code>OAM</code>, <code>CHR</code> on the NES; each with <code>length</code>, <code>writable</code>, <code>description</code>, and <code>available</code>: whether this emulator's bridge offers it), the <code>views</code> to show (<code>name</code>, <code>space</code>, <code>start</code>, <code>length</code>, <code>writable</code>), the master <code>palette</code>, and the <code>emulator</code> (<code>name</code>, <code>version</code>, contract <code>protocol</code>, <code>capabilities</code>). The Memory panel and the Graphics Designer's live preview read it.</td></tr>
         <tr><td><code>winasm65.memory.read</code></td><td>Custom request. Arguments <code>space</code> (default <code>CPU</code>), <code>address</code>, <code>count</code> (at most 65536); returns <code>space</code>, <code>address</code> and base64 <code>data</code>. A space other than the CPU's is read through the bridge (<code>READ SPACE:$addr</code>); one the bridge does not offer is refused with its name.</td></tr>
         <tr><td><code>winasm65.memory.write</code></td><td>Custom request. Arguments <code>space</code>, <code>address</code>, base64 <code>data</code>; returns <code>bytesWritten</code>. A write to the CPU's space is followed by a <code>memory</code> event. The <a href="graphics.html#live">live preview</a> writes tiles, palettes and screens this way.</td></tr>
+        <tr><td><code>winasm65.hotReload</code></td><td>Custom request, no arguments; sent by the extension when a source is saved during a session. Needs a session with <code>config</code>. Rebuilds without writing the image, compares the loaded bytes before and after, writes the changed runs through the monitor's snippet writer, rebuilds the source map, remaps the breakpoints (<code>RemapBreakpoints</code>), updates the console's symbols, sends an <code>invalidated</code> event for <code>variables</code>, and returns <code>changed</code> (bytes), <code>blocks</code> and <code>moved</code> (the total emitted length changed). A failed build keeps the previous build and map.</td></tr>
         <tr><td><code>terminate</code></td><td>Clears the breakpoints, closes the connection, kills the emulator if the adapter started it, sends <code>terminated</code>.</td></tr>
-        <tr><td><code>disconnect</code></td><td>Clears the breakpoints and closes the connection. The emulator is killed when <code>terminateDebuggee</code> says so, which defaults to “the adapter launched it”; an attached machine is resumed instead.</td></tr>
+        <tr><td><code>disconnect</code></td><td>Clears the breakpoints and closes the connection. The emulator is killed when <code>terminateDebuggee</code> says so, which defaults to "the adapter launched it"; an attached machine is resumed instead.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Any other command fails with “unsupported request”. In particular there is no <code>disassemble</code>, <code>setVariable</code>, <code>restart</code>, data breakpoints or conditional breakpoints. A <code>MonitorException</code> or an <code>IOException</code> from the bridge fails the request with its message rather than ending the session.</p>
-
-    <h3 id="breakpoints">Breakpoints</h3>
-    <ul>
-      <li><strong>Line to address.</strong> <code>SourceMap.TryNearestEmittingLine</code> moves a breakpoint set on a label, a comment or a blank line to the first line that emits code, at most 5 lines further down. <code>SourceMap.AtLine</code> then gives every address that line emitted (a macro or a repeat can emit several). With no build yet the message is “the project is not built yet”; with no code nearby, “no code at or after this line”.</li>
-      <li><strong>Reference counts.</strong> The adapter counts user breakpoints per address and keeps a separate set of temporary ones (step over, step out, entry). An address is set on the bridge (<code>BREAK SET exec</code>) when the first of them wants it, and removed (<code>BREAK REMOVE</code>) when the last one lets it go. Without single removal, the bridge is cleared and the remaining addresses are set again.</li>
-      <li><strong>Banks.</strong> Two banks can be assembled at the same CPU address. When a line's address is shared, the breakpoint is verified with the message “this address is shared with another bank; only this bank stops”. On a stop, the PRG offset the bridge reports is compared with the one the source map computed for the line: a stop in the other bank resumes the machine without telling VS Code.</li>
-    </ul>
+    <p>Any other command fails with "unsupported request". In particular there is no <code>disassemble</code>, <code>setVariable</code>, <code>restart</code>, data breakpoints or conditional breakpoints. A <code>MonitorException</code> or an <code>IOException</code> from the bridge fails the request with its message rather than ending the session.</p>
+    <p><strong>Breakpoints, in code.</strong> <code>SourceMap.TryNearestEmittingLine</code> moves a breakpoint down to code; <code>SourceMap.AtLine</code> gives every address a line emitted. The adapter counts user breakpoints per address and keeps a separate set of temporary ones (step over, step out, entry). An address is set on the bridge (<code>BREAK SET exec</code>) when the first of them wants it, and removed (<code>BREAK REMOVE</code>) when the last one lets it go. Without single removal, the bridge is cleared and the remaining addresses are set again. For banks, the PRG offset the bridge reports is compared with the one the source map computed for the line.</p>
 
     <h3 id="stops">Interpreting a stop</h3>
     <ol>
@@ -316,71 +433,30 @@ build failed: 1 error(s)</code></pre>
     </ol>
     <p>A <code>RESUMED</code> the adapter did not cause (a click in the emulator's own window) becomes a <code>continued</code> event. A one-second watchdog ends the session with <code>terminated</code> when the bridge connection drops, and the emulator's <code>Exited</code> event does the same when the emulator is closed.</p>
 
-    <h3 id="evaluate">Evaluate</h3>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Input</th><th>Context</th><th>Answer</th></tr></thead>
-      <tbody>
-        <tr><td>A monitor verb (<code>HELP</code>, <code>READ</code>, <code>WRITE</code>, <code>DISASM</code>, <code>BREAK</code>, <code>CPU</code>, <code>STATE</code>, <code>ASSEMBLE</code>, <code>BUILD</code>, <code>ROM</code>, <code>LOAD</code>, <code>UNITS</code>, <code>PAUSE</code>, <code>RESUME</code>, <code>STEP</code>, <code>RESET</code>, <code>PING</code>, <code>?</code>) or any line starting with <code>&gt;</code></td><td>debug console only</td><td>Passed to <code>MonitorSession.Execute</code>; its output lines are the result. See the <a href="monitor.html">monitor</a> for the commands.</td></tr>
-        <tr><td><code>A</code>, <code>X</code>, <code>Y</code>, <code>SP</code>, <code>PS</code>, <code>PC</code></td><td>any</td><td>The register, as <code>$xx</code> (<code>$xxxx</code> for PC, with a memory reference).</td></tr>
-        <tr><td>A name of the build</td><td>any</td><td>Its value, and for an address the byte stored there: <code>$0060  [$01]</code>.</td></tr>
-        <tr><td><code>$0010</code> or <code>0x10</code></td><td>any</td><td>The byte at that address, with a memory reference.</td></tr>
-      </tbody>
-    </table>
-    </div>
-    <p>Because <code>supportsEvaluateForHovers</code> is set, hovering a name in the editor while paused shows its value. In the console, anything else fails with “not a symbol, register, address or monitor command (HELP lists the commands)”.</p>
-
-    <h2 id="lsp">Language server</h2>
-    <p><code>LanguageServer</code> gives diagnostics as you type and a hover that shows what a line assembled to. It runs on one worker thread; the reader only queues. <code>initialize</code> answers these capabilities and the server name <code>winasm65</code>:</p>
+    <h3>The language server, in code</h3>
+    <p><code>LanguageServer</code> runs on one worker thread; the reader only queues. <code>initialize</code> answers these capabilities and the server name <code>winasm65</code>:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Capability or method</th><th>Implementation</th></tr></thead>
       <tbody>
         <tr><td><code>textDocumentSync</code></td><td>Open/close, full sync (<code>change: 1</code>: the whole text on each change), save without text.</td></tr>
-        <tr><td><code>textDocument/didOpen</code>, <code>didSave</code></td><td>Builds the whole project that governs the file and publishes its diagnostics.</td></tr>
-        <tr><td><code>textDocument/didChange</code></td><td>Keeps the new text; 250 ms after the last change, lists the unsaved text.</td></tr>
+        <tr><td><code>textDocument/didOpen</code>, <code>didSave</code></td><td>Builds the whole project that governs the file with <code>CaptureListing</code> and publishes its diagnostics.</td></tr>
+        <tr><td><code>textDocument/didChange</code></td><td>Keeps the new text; 250 ms after the last change, lists the unsaved text with <code>ProjectSession.ListSourceText</code>.</td></tr>
         <tr><td><code>textDocument/didClose</code></td><td>Forgets the text; a file outside any project has its diagnostics cleared.</td></tr>
-        <tr><td><code>textDocument/hover</code> (<code>hoverProvider</code>)</td><td>A JSDoc-style card, below.</td></tr>
-        <tr><td><code>textDocument/completion</code> (<code>completionProvider</code>, triggered by <code>.</code> and <code>@</code>)</td><td>Where a statement starts (the first word, or the first after a label): the target CPU's mnemonics, in the case typed (lower case by default), with their name and summary, and the directives. In an operand: the names of the project's last build and of the open text, with their values. Nothing in a comment or a string. The word typed, a leading <code>.</code> or <code>@</code> included, is replaced.</td></tr>
+        <tr><td><code>textDocument/hover</code> (<code>hoverProvider</code>)</td><td><code>HoverCard</code>.</td></tr>
+        <tr><td><code>textDocument/completion</code> (<code>completionProvider</code>, triggered by <code>.</code> and <code>@</code>)</td><td>Mnemonics and directives at a statement start; the names of the last build and of the open text in an operand. The word typed, a leading <code>.</code> or <code>@</code> included, is replaced.</td></tr>
         <tr><td><code>winasm65/listing</code></td><td>Custom request for the <a href="vscode.html#listing">listing column</a>, below.</td></tr>
         <tr><td><code>initialized</code>, <code>shutdown</code>, <code>exit</code></td><td>The usual life cycle.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>An unknown request is answered with JSON-RPC error <code>-32601</code> (method not found); an unknown notification is ignored. There is no go to definition, references, symbols or formatting. Errors inside a handler are sent as <code>window/logMessage</code>.</p>
-
-    <h3 id="governing">Which project governs a file</h3>
-    <ol>
-      <li>The <code>config.json</code> that lists the file as an input (<code>ProjectConfigLocator</code>, searched from the workspace root). The file is then a <strong>unit</strong>.</li>
-      <li>Otherwise the nearest <code>config.json</code> above the file, up to 8 levels. The file is then treated as an <strong>include</strong>: only a build knows the context it is read in.</li>
-      <li>Otherwise none: the file is assembled on its own, with an empty configuration.</li>
-    </ol>
-    <p>Each project is opened once (<code>ProjectSession.Open</code>) and kept. Its builds put the <code>.symb</code>, <code>.Unsolved</code> and <code>.UnsolvedExpr</code> side files in a scratch directory under the system temp folder, one per project, deleted when the server stops.</p>
-
-    <h3 id="diagnostics">Diagnostics: two sources of truth</h3>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>When</th><th>What runs</th><th>Published to</th></tr></thead>
-      <tbody>
-        <tr><td>Open and save</td><td>The whole project is built with <code>CaptureListing</code>. Exact for every unit and every included file, because the build resolves names across units.</td><td>Every file the build reported on, every file it reported on last time (so a fixed error disappears from a file nobody has open), and the saved file.</td></tr>
-        <tr><td>Typing (250 ms debounce)</td><td>The unsaved text of a <strong>unit</strong> is listed by <code>ProjectSession.ListSourceText</code> against the names the last build saw. Until a build has succeeded, “Undefined symbol” is not reported: the name may be defined in another unit. An include is not analysed while typing.</td><td>That file only.</td></tr>
-      </tbody>
-    </table>
-    </div>
-    <p>A diagnostic covers its whole line; severity is error (1) or warning (2), source <code>winasm65</code>.</p>
-
-    <h3 id="hover">Hover cards</h3>
-    <p><code>HoverCard</code> lays the markdown out like a JSDoc card: the code in a block, a title and one sentence, then <code>@tag</code> lines, then a reference table. The line is listed from the unsaved text, with the CPU of the project's target (the NMOS 6502 when none resolves).</p>
-    <div class="grid-2">
-      <div class="card"><h4>On a mnemonic, or an instruction line</h4><p>The source line; <strong>LDA</strong> — Load A and its summary (<code>InstructionDescriptions</code>); <code>@mode</code> with the syntax of the assembled form; <code>@cycles</code>; <code>@bytes</code> with the bytes and address; <code>@flags</code>. Then every form of the mnemonic: syntax, mode, opcode, bytes, cycles (<code>+p</code> page cross, <code>+b</code> branch taken, <code>+d</code> decimal mode), the assembled form marked ◀.</p></div>
-      <div class="card"><h4>On a name</h4><p><code>NAME = $60</code>, <code>@value</code> in hex and decimal. If the line it is read on assembled to something, that line follows with its <code>@cycles</code> and <code>@bytes</code>. The value comes from the project's symbols, or from a label, constant or <code>.res</code> of the file itself.</p></div>
-    </div>
-    <p>The assembled form is found by matching the row's first byte and length against <code>InstructionDocs</code> and checking that the mnemonic is written on the line, so a <code>.byte $A9, $01</code> row is not mistaken for <code>LDA #$01</code>. Screenshots are on the <a href="vscode.html#hover">VS Code page</a>.</p>
+    <p>An unknown request is answered with JSON-RPC error <code>-32601</code> (method not found); an unknown notification is ignored. Errors inside a handler are sent as <code>window/logMessage</code>. Projects are located with <code>ProjectConfigLocator</code>. Each project is opened once (<code>ProjectSession.Open</code>) and kept. Its builds put the <code>.symb</code>, <code>.Unsolved</code> and <code>.UnsolvedExpr</code> side files in a scratch directory under the system temp folder, one per project, deleted when the server stops. Diagnostics have severity error (1) or warning (2) and source <code>winasm65</code>.</p>
+    <p>For hovers, the assembled form is found by matching the row's first byte and length against <code>InstructionDocs</code> and checking that the mnemonic is written on the line, so a <code>.byte $A9, $01</code> row is not mistaken for <code>LDA #$01</code>. Summaries come from <code>InstructionDescriptions</code>.</p>
 
     <h3 id="listing">The <code>winasm65/listing</code> request</h3>
 <pre><code>→ { "textDocument": { "uri": "file:///c%3A/…/example_rock_patrol/src/game.asm" } }
 ← { "rows": [ …, { "line": 138, "address": 49375, "bytes": "48", "more": false }, … ] }</code></pre>
-    <p>The row shown is line 139 of <code>game.asm</code> (zero-based 138), the <code>pha</code> at <code>$C0DF</code> that opens <code>NMI</code>.</p>
+    <p>The row shown is line 139 of <code>game.asm</code> (lines are counted from 0 here, so 138), the <code>pha</code> at <code>$C0DF</code> (49375) that opens <code>NMI</code>. <code>48</code> is the opcode of <code>pha</code>.</p>
     <ul>
       <li>One row per source line that emitted bytes: the zero-based <code>line</code>, the <code>address</code> and <code>bytes</code> of its first emission, and <code>more</code> when the line emitted several times (a macro, a repeat).</li>
       <li>A <strong>unit</strong> (or a file outside any project) is listed from its unsaved text, so the column follows the edit.</li>
@@ -390,22 +466,15 @@ build failed: 1 error(s)</code></pre>
     <h3 id="uris">URIs</h3>
     <p>VS Code escapes the drive colon (<code>file:///c%3A/x</code>), which <code>Uri.LocalPath</code> would leave as <code>/c:/x</code>. <code>PathOf</code> unescapes the path and drops the leading slash by hand; UNC paths keep their host. Diagnostics for an open file are published under the exact URI VS Code used for it.</p>
 
-    <h2 id="limits">Known limits</h2>
-    <ul>
-      <li><strong>One stack frame.</strong> The JSR chain is not reconstructed; the frame is named after the nearest label. <code>stepOut</code> assumes the top of the stack is the return address.</li>
-      <li><strong>No disassembly view.</strong> <code>disassemble</code> is not implemented.</li>
-      <li><strong>Bridges that report stops.</strong> Mesen2's bridge is the one shipped that does; the MesenCE bridge (contract 1) does not report stops and is refused. Mesen2 runs as a single instance: close it before pressing F5.</li>
-      <li><strong>One system profile so far.</strong> The NES has its own system definition (memories, views, boot, iNES mapping); every other target is debugged as a plain 6502 with the CPU's memory only.</li>
-      <li><strong>Banks.</strong> A stop in a bank is told apart only when both the bridge and the source map know the PRG offset.</li>
-    </ul>
-
     <h2 id="tests">Tests</h2>
+    <p>The table lists the test files of <code>WinASM65.Tooling.Tests</code> and what each covers.</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>File</th><th>Covers</th></tr></thead>
       <tbody>
         <tr><td><code>DebugSessionTests</code></td><td>The adapter end to end against <code>FakeDebugMachine</code> and the real assembler: launch, breakpoints on labels, stops, step over, banks, shared addresses, memory, the Memory panel's requests (<code>winasm65.system</code>, memory spaces read and written by name, a space the bridge lacks), a loaded program started from its load address, the emulator and bridge chosen in launch.json, the console, build errors, an emulator that exits, disconnect.</td></tr>
         <tr><td><code>McpServerTests</code></td><td><code>--mcp</code>: version negotiation and the tool list, notifications and unknown methods, the code tools (build, assemble, listing, symbols, instructions), wrong arguments, the debugger driven from launch to a stop on the fake machine, and the graphics tools (tiles drawn, read, rendered and exported; bad tile rows refused).</td></tr>
+        <tr><td><code>KnowledgeToolsTests</code></td><td>The MCP server's knowledge tools.</td></tr>
         <tr><td><code>LanguageServerTests</code></td><td>Diagnostics and their clearing, names from other units, errors in includes, both hover cards, the listing column for units and includes, URIs.</td></tr>
         <tr><td><code>MessageStreamTests</code></td><td>The framing.</td></tr>
         <tr><td><code>BuildModeTests</code></td><td><code>--build</code> output against the problem pattern read from <code>package.json</code>.</td></tr>

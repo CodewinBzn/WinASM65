@@ -15,7 +15,7 @@
     <p class="breadcrumb"><a href="index.html">WinASM65</a> › Assembleur</p>
     <header class="page">
       <h1>La chaîne d'assemblage</h1>
-      <p class="lede">Comment un fichier source devient des octets : les points d'entrée, le moteur qui lit la source ligne par ligne, le répartiteur à expressions régulières qui décide de la nature de chaque ligne, l'évaluateur d'expressions, les directives, les correctifs qui complètent les références en avant, et ce qui sort à la fin. Écrit pour un développeur sur le point de modifier l'assembleur.</p>
+      <p class="lede">Cette page explique ce qui se passe dans WinASM65 quand vous assemblez un fichier : comment votre texte devient les octets que votre NES, votre C64 ou votre Apple II exécutera. Elle s'adresse à qui veut comprendre l'assembleur ou modifier son code. Si vous voulez seulement écrire des programmes, c'est la <a href="syntax.html">référence de la syntaxe</a> qu'il vous faut.</p>
     </header>
 
     <aside class="sources">
@@ -53,10 +53,28 @@
       </ul>
     </aside>
 
-    <p>Cette page traite de la mécanique. Le langage accepté (formes d'étiquettes, formats de nombres, chaque directive avec des exemples) est décrit dans la <a href="syntax.html">référence de la syntaxe</a> ; les jeux d'instructions et la façon dont un mode d'adressage est choisi se trouvent dans <a href="cpus.html">Processeurs et cœur d'émulation</a>.</p>
+    <p>Cette page parle de la mécanique. Le langage lui-même (formes d'étiquettes, formats de nombres, chaque directive avec des exemples) est décrit dans la <a href="syntax.html">référence de la syntaxe</a>. Les jeux d'instructions, et la façon dont l'assembleur choisit un mode d'adressage, sont sur <a href="cpus.html">CPU et cœur d'émulation</a>.</p>
+    <p>Quelques mots utilisés partout plus bas :</p>
+    <ul>
+      <li>Un <strong>assembleur</strong> transforme un texte comme <code>lda #1</code> en code machine, ici les deux octets <code>A9 01</code>.</li>
+      <li>Une <strong>étiquette</strong> est un nom donné à une adresse, comme <code>Loop:</code>. Un <strong>symbole</strong> est n'importe quel nom qui a une valeur : une étiquette ou une constante.</li>
+      <li>Une <strong>directive</strong> est un ordre donné à l'assembleur, pas une instruction du CPU. Elle commence par un point : <code>.byte</code>, <code>.org</code>.</li>
+      <li>Une <strong>référence en avant</strong> est un nom utilisé avant la ligne qui le définit, par exemple <code>jmp Later</code> écrit au-dessus de <code>Later:</code>.</li>
+      <li>Un <strong>correctif</strong> est une note qui dit « ces octets ne sont pas encore terminés, reviens les écrire quand ce nom sera connu ».</li>
+    </ul>
 
     <h2 id="overview">La chaîne en un coup d'œil</h2>
-    <p>WinASM65 lit une source <strong>une seule fois</strong>, de haut en bas. Chaque ligne est classée par une chaîne d'expressions régulières puis confiée à un gestionnaire qui émet des octets, définit un nom, ou les deux. Une valeur encore inconnue (une référence en avant) est écrite sous forme d'un zéro provisoire et enregistrée ; elle est complétée dès que le nom qu'elle attend est défini, puis une dernière fois à la fin de la source. Le texte n'est jamais relu : la « seconde passe » est la résolution de ces correctifs enregistrés.</p>
+    <p>Imaginez quelqu'un qui recopie une recette sur des fiches, une ligne à la fois. Quand une ligne cite un ingrédient qui n'est décrit que plus loin, il laisse un blanc et colle un pense-bête. Quand l'ingrédient arrive, il revient remplir le blanc.</p>
+    <p>WinASM65 fait de même :</p>
+    <ol>
+      <li>Il lit votre source <strong>une seule fois</strong>, de haut en bas.</li>
+      <li>Pour chaque ligne, il décide de quel genre de ligne il s'agit (instruction, étiquette, directive…) et la confie au code qui connaît ce genre.</li>
+      <li>Ce code écrit des octets, définit un nom, ou les deux.</li>
+      <li>Quand une valeur n'est pas encore connue (une référence en avant), il écrit des zéros à sa place et garde un correctif.</li>
+      <li>Dès que le nom manquant est défini, les zéros sont remplacés par la vraie valeur. Une dernière vérification a lieu à la fin du fichier.</li>
+    </ol>
+    <p>Il n'y a pas de seconde lecture du texte. Ce que d'autres assembleurs appellent la « seconde passe » n'est ici que le remplissage de ces blancs.</p>
+    <p>Le schéma ci-dessous montre la même chose avec les noms des classes du code. Le tableau qui le suit dit ce que fait chaque étape.</p>
 
     <div class="figure">
       <svg viewBox="0 0 900 320" role="img" aria-label="Chaîne : CommandLineApplication crée les options, AssemblerFactory construit un AssemblerEngine, dont la méthode Assemble lit la source ligne par ligne via ProcessFileStack, ParseLine et les gestionnaires, puis exécute Complete pour résoudre les correctifs en attente, vérifier les noms indéfinis et écrire les fichiers, et renvoie un AssemblyResult">
@@ -118,21 +136,22 @@
 
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Étape</th><th>Classe / méthode</th><th>Rôle</th></tr></thead>
+      <thead><tr><th>Étape</th><th>Classe / méthode</th><th>Ce qu'elle fait</th></tr></thead>
       <tbody>
-        <tr><td>Entrée</td><td><code>CommandLineApplication.Run</code></td><td>Analyse les arguments, résout la cible et le processeur, construit les symboles prédéfinis, crée un moteur et l'appelle.</td></tr>
+        <tr><td>Entrée</td><td><code>CommandLineApplication.Run</code></td><td>Analyse les arguments, résout la cible et le CPU, construit les symboles prédéfinis, crée un moteur et l'appelle.</td></tr>
         <tr><td>Construction</td><td><code>AssemblerFactory.Create(AssemblerOptions)</code></td><td>Transforme les options en un <code>AssemblerEngine</code> avec ses collaborateurs.</td></tr>
         <tr><td>Lecture</td><td><code>AssemblerEngine.ProcessFileStack</code></td><td>Lit les lignes depuis une pile de fichiers (<code>.include</code> en empile un), retire les commentaires, capture les corps de macros.</td></tr>
-        <tr><td>Classification</td><td><code>ParseLine</code> → <code>ParseLineBody</code></td><td>Écarte les lignes d'une branche <code>.if</code> morte ou d'un bloc <code>.rep</code>, puis essaie une expression régulière après l'autre.</td></tr>
-        <tr><td>Traitement</td><td><code>HandleInstruction</code>, <code>HandleLabel</code>, <code>HandleConstant</code>, <code>DispatchDirective</code>…</td><td>Évaluent les expressions, émettent des octets dans <code>BinaryEmitter</code>, enregistrent les relocations et les correctifs en attente, transmettent des fragments de listing.</td></tr>
-        <tr><td>Achèvement</td><td><code>Complete</code></td><td>Dernière résolution des correctifs, assertions différées, erreurs de noms indéfinis, fichier objet, listing, fichiers annexes de symboles.</td></tr>
+        <tr><td>Classement</td><td><code>ParseLine</code> → <code>ParseLineBody</code></td><td>Écarte les lignes d'une branche <code>.if</code> morte ou situées dans un <code>.rep</code>, puis essaie une regex après l'autre.</td></tr>
+        <tr><td>Traitement</td><td><code>HandleInstruction</code>, <code>HandleLabel</code>, <code>HandleConstant</code>, <code>DispatchDirective</code>…</td><td>Évaluent les expressions, émettent les octets dans <code>BinaryEmitter</code>, enregistrent les relocations et les correctifs en attente, transmettent des fragments de listing.</td></tr>
+        <tr><td>Finalisation</td><td><code>Complete</code></td><td>Dernière résolution des correctifs, assertions différées, erreurs de noms indéfinis, fichier objet, listing, fichiers annexes de symboles.</td></tr>
         <tr><td>Résultat</td><td><code>AssemblyResult</code></td><td><code>Success</code>, <code>OutputBytes</code>, <code>Diagnostics</code>, <code>OriginAddress</code>, <code>Relocations</code>, <code>Module</code>.</td></tr>
       </tbody>
     </table>
     </div>
 
     <h2 id="entry">Points d'entrée</h2>
-    <p><code>Program.Main</code> relie l'application en ligne de commande à ses cinq collaborateurs, tous derrière des interfaces afin que les tests puissent les remplacer :</p>
+    <p>Un point d'entrée, c'est là où le travail commence. La plupart du temps, c'est la ligne de commande : vous tapez <code>WinASM65 -f game.asm -o game.nes</code>. Les outils de l'éditeur et les tests passent par d'autres portes, listées à la fin de cette section.</p>
+    <p><code>Program.Main</code> est le tout premier code exécuté. Il construit l'application en ligne de commande et lui donne cinq auxiliaires. Chacun se trouve derrière une interface, si bien qu'un test peut le remplacer par un faux :</p>
 <pre><code>CommandLineApplication application = new CommandLineApplication(
     new AssemblerFactory(),
     new JsonConfigurationReader(),
@@ -142,42 +161,46 @@
 return application.Run(args);</code></pre>
 
     <h3>CommandLineApplication.Run</h3>
-    <p>Le premier argument peut être un verbe (<code>link</code>, <code>archive</code>, <code>view</code>, <code>geos</code>, <code>basic</code>), chacun avec sa propre méthode ; voir <a href="modules.html">Modules, éditeur de liens, visionneuse</a> et <a href="targets.html">Cibles</a>. Sinon l'exécution est un assemblage, piloté par <code>-f</code>, <code>-o</code>, <code>-l</code>, <code>-t</code>/<code>-target</code>, <code>-cpu</code>, <code>-format</code> et <code>-c</code>. Dans l'ordre, elle :</p>
+    <p>Cette méthode lit ce que vous avez tapé sur la ligne de commande et décide quoi faire.</p>
+    <p>Si le premier mot est un <em>verbe</em> (<code>link</code>, <code>archive</code>, <code>view</code>, <code>geos</code>, <code>basic</code>), elle exécute cette commande au lieu d'assembler. Chaque verbe a sa propre méthode. Voir <a href="modules.html">Modules, éditeur de liens, visualiseur</a> et <a href="targets.html">Cibles</a>.</p>
+    <p>Sinon, elle assemble. Les options qu'elle comprend sont <code>-f</code> (le fichier source), <code>-o</code> (le fichier de sortie), <code>-l</code> (écrire un listing), <code>-t</code> ou <code>-target</code> (la machine), <code>-cpu</code>, <code>-format</code> et <code>-c</code> (un fichier de configuration). Elle suit ensuite ces étapes, dans cet ordre :</p>
     <ol>
-      <li>lit la configuration (<code>-c</code>) via <code>IConfigurationReader</code> ; <code>JsonConfigurationReader</code> désérialise un <code>ConfigFile</code> avec Newtonsoft.Json et lève une exception si le chemin est absent, ce que <code>Run</code> transforme en erreur de configuration avec le code de sortie 1 ;</li>
-      <li>résout la cible avec <code>TargetResolver.Resolve</code> (configuration, puis <code>-t</code>, <code>-cpu</code>, <code>-format</code>) et crée le processeur avec <code>CpuFactory.Create(target.CpuName)</code> ;</li>
-      <li>rassemble les symboles prédéfinis : les noms matériels de la cible (quand <code>DefineHardwareSymbols</code> est activé) plus les noms des régions mémoire déclarées, et active la carte mémoire (<code>MemoryMapScope.Activate</code>) afin que <code>.org</code> et <code>.res</code> puissent être vérifiés par rapport à elle (<a href="segments.html">Projets et segments</a>) ;</li>
-      <li>avec <code>-f</code> : assemble ce fichier, puis l'écrit sous forme de module <code>.w65</code> ou confie les octets à <code>ExecutablePublisher</code>, sauf si le format est <code>bin</code> brut ;</li>
-      <li>avec une configuration qui liste des unités <code>Input</code> : exécute <code>MultiSegmentOrchestrator</code> sur celles-ci, puis combine et publie <code>Output</code>.</li>
+      <li><strong>Lire la configuration</strong> donnée avec <code>-c</code>, s'il y en a une. <code>JsonConfigurationReader</code> charge le fichier JSON dans un objet <code>ConfigFile</code> (avec Newtonsoft.Json). Un fichier absent lève une exception. <code>Run</code> la transforme en erreur de configuration et en code de sortie 1.</li>
+      <li><strong>Trouver la cible et le CPU.</strong> La cible est la machine pour laquelle vous construisez. <code>TargetResolver.Resolve</code> regarde d'abord la configuration, puis <code>-t</code>, <code>-cpu</code> et <code>-format</code>. <code>CpuFactory.Create(target.CpuName)</code> crée ensuite le jeu d'instructions.</li>
+      <li><strong>Préparer les noms prédéfinis.</strong> Ce sont des noms que votre source peut utiliser sans les définir : les registres matériels de la cible (quand <code>DefineHardwareSymbols</code> est activé) et les noms des régions mémoire que vous avez déclarées. Elle active aussi la carte mémoire (<code>MemoryMapScope.Activate</code>), pour que <code>.org</code> et <code>.res</code> puissent être vérifiés par rapport à elle. Voir <a href="segments.html">Projets et segments</a>.</li>
+      <li><strong>Avec <code>-f</code> :</strong> assembler ce seul fichier. Puis soit l'écrire comme module <code>.w65</code>, soit donner les octets à <code>ExecutablePublisher</code>, qui les emballe dans le format de fichier de la cible. Le format brut <code>bin</code> saute cette étape.</li>
+      <li><strong>Avec une configuration qui liste des unités <code>Input</code></strong> (plusieurs fichiers source) : lancer <code>MultiSegmentOrchestrator</code> sur elles, puis assembler les résultats et écrire l'<code>Output</code>.</li>
     </ol>
-    <p>Toute étape en échec affiche ses diagnostics sur la sortie d'erreur et renvoie 1.</p>
+    <p>Si une étape échoue, ses messages sont affichés sur la sortie d'erreur et le programme renvoie 1.</p>
 
     <h3>AssemblerOptions et AssemblerFactory</h3>
-    <p>Chaque appelant (la ligne de commande, <code>ProjectSession</code>, <code>SourceListingService</code>, les tests) construit un moteur via <code>IAssemblerFactory</code> :</p>
+    <p>Le <em>moteur</em> est l'objet qui fait réellement l'assemblage. Personne ne le crée directement. Chaque appelant (la ligne de commande, <code>ProjectSession</code>, <code>SourceListingService</code>, les tests) le demande à une fabrique, <code>IAssemblerFactory</code>, en lui passant un jeu d'options. Le tableau liste chaque option, sa valeur quand vous ne la réglez pas, et ce qu'elle change :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Option</th><th>Par défaut</th><th>Effet</th></tr></thead>
       <tbody>
-        <tr><td><code>Cpu</code></td><td>null → <code>Cpu6502</code></td><td>L'<code>ICpuInstructionSet</code> utilisé pour encoder les instructions.</td></tr>
+        <tr><td><code>Cpu</code></td><td>null → <code>Cpu6502</code></td><td>Le <code>ICpuInstructionSet</code> utilisé pour encoder les instructions.</td></tr>
         <tr><td><code>PredefinedSymbols</code></td><td>null</td><td>Noms définis avant la première ligne. Une source peut redéfinir l'un d'eux une fois sans erreur « Label already declared ».</td></tr>
-        <tr><td><code>DefaultOrigin</code></td><td>null (adresse 0)</td><td>Adresse des octets émis avant le premier <code>.org</code>. La ligne de commande passe l'adresse de chargement de la cible.</td></tr>
+        <tr><td><code>DefaultOrigin</code></td><td>null (adresse 0)</td><td>Adresse des octets émis avant le premier <code>.org</code>. La CLI passe l'adresse de chargement de la cible.</td></tr>
         <tr><td><code>EnableListing</code></td><td>false</td><td>Écrit un fichier <code>.lst</code> (l'option <code>-l</code>).</td></tr>
-        <tr><td><code>ListingService</code></td><td>null → <code>ListingService</code></td><td>Remplacez-le par un <code>InMemoryListingService</code> pour obtenir des lignes plutôt qu'un fichier.</td></tr>
-        <tr><td><code>ReportUndefinedSymbols</code></td><td>true</td><td>Indique si un nom que personne ne définit est une erreur à la fin de l'unité. Désactivé pour les unités d'une construction multifichier, dont l'orchestrateur vérifie après avoir chargé chaque fichier de symboles.</td></tr>
+        <tr><td><code>ListingService</code></td><td>null → <code>ListingService</code></td><td>Remplacez-le par un <code>InMemoryListingService</code> pour obtenir des lignes au lieu d'un fichier.</td></tr>
+        <tr><td><code>ReportUndefinedSymbols</code></td><td>true</td><td>Indique si un nom que personne ne définit est une erreur à la fin de l'unité. Désactivé pour les unités d'une construction multi-fichiers, dont l'orchestrateur vérifie après avoir chargé tous les fichiers de symboles.</td></tr>
         <tr><td><code>SideFileDirectory</code></td><td>null (à côté de la source)</td><td>Où sont écrits <code>.symb</code>, <code>.Unsolved</code> et <code>.UnsolvedExpr</code>.</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3>Autres points d'entrée</h3>
+    <p>La ligne de commande n'est pas la seule porte. Il en existe trois autres :</p>
     <ul>
-      <li><code>IAssembler.AssembleSource(text, outputFile, sourceName)</code> assemble un texte tenu en mémoire. Même chaîne ; aucun fichier annexe n'est écrit, et <code>outputFile</code> peut être null.</li>
-      <li><code>SourceListingService</code> et <code>ProjectSession.ListSourceText</code> enveloppent <code>AssembleSource</code> avec un <code>InMemoryListingService</code> et renvoient un <code>SourceListing</code> (résultat + lignes). Le serveur de langage et le moniteur les utilisent ; voir <a href="tooling.html">Outillage</a>.</li>
-      <li><code>MultiSegmentOrchestrator</code> assemble chaque unité d'une configuration avec son propre moteur, puis résout les références entre unités (<a href="#fixups">ci-dessous</a>).</li>
+      <li><strong>Du texte en mémoire.</strong> <code>IAssembler.AssembleSource(text, outputFile, sourceName)</code> assemble un texte qui n'est pas dans un fichier, par exemple ce que vous êtes en train de taper dans l'éditeur. C'est la même chaîne. Elle n'écrit aucun fichier annexe, et <code>outputFile</code> peut être null.</li>
+      <li><strong>Un listing pour les outils.</strong> <code>SourceListingService</code> et <code>ProjectSession.ListSourceText</code> appellent <code>AssembleSource</code> et rassemblent les lignes du listing en mémoire (<code>InMemoryListingService</code>). Ils renvoient un <code>SourceListing</code> : le résultat plus les lignes. Le serveur de langage (la partie qui fait fonctionner VS Code) et le moniteur les utilisent. Voir <a href="tooling.html">Outillage</a>.</li>
+      <li><strong>Plusieurs fichiers.</strong> <code>MultiSegmentOrchestrator</code> assemble chaque unité d'une configuration avec son propre moteur. Puis il complète les références d'une unité vers une autre (<a href="#fixups">voir plus bas</a>).</li>
     </ul>
 
     <h2 id="engine">À l'intérieur d'AssemblerEngine</h2>
-    <p><code>AssemblerEngine</code> implémente <code>IAssembler</code> (pour les appelants) et <code>IAssemblyContext</code> (pour les gestionnaires de directives). Tous ses collaborateurs sont des paramètres du constructeur avec des valeurs par défaut, si bien qu'un test peut injecter n'importe lequel d'entre eux :</p>
+    <p><code>AssemblerEngine</code> est le cœur de l'assembleur. Cette section montre comment il lit votre fichier ligne par ligne.</p>
+    <p>Il joue deux rôles. Pour les appelants, c'est un <code>IAssembler</code> : quelque chose à qui l'on donne un fichier. Pour le code des directives, c'est un <code>IAssemblyContext</code> : l'endroit où une directive trouve l'adresse courante, la table des symboles, etc. Chaque auxiliaire qu'il utilise est un paramètre du constructeur avec une valeur par défaut, si bien qu'un test peut remplacer n'importe lequel :</p>
 <pre><code>public AssemblerEngine(
     ICpuInstructionSet cpu = null,             // Cpu6502
     ITokenizer tokenizer = null,               // Tokenizer
@@ -191,17 +214,31 @@ return application.Run(args);</code></pre>
     ushort? defaultOrigin = null,
     bool reportUndefinedSymbols = true,
     string sideFileDirectory = null)</code></pre>
-    <p><code>Assemble</code> appelle d'abord <code>Reset()</code>, si bien qu'un même moteur peut assembler plusieurs fois. Il applique ensuite l'origine par défaut et les symboles prédéfinis, empile les lignes du fichier et exécute <code>ProcessFileStack</code>. La boucle lit depuis le <code>SourceFileState</code> courant (un chemin et un compteur de lignes) ; <code>.include</code> appelle <code>PushSourceFile</code>, qui empile le fichier courant et continue dans le nouveau, et la boucle externe revient au précédent lorsqu'il est épuisé. <code>.end</code> appelle <code>StopAssembling()</code>.</p>
-    <p>Pour chaque ligne brute, <code>ProcessFileStack</code> :</p>
+    <p>Quand vous appelez <code>Assemble</code>, il fait ceci :</p>
     <ol>
-      <li>envoie le texte brut au listing (<code>PrintLine</code>) et incrémente le numéro de ligne ;</li>
-      <li>le rogne et retire le commentaire avec <code>SourceText.StripComment</code> ; un résultat vide termine la ligne ;</li>
-      <li>pendant la définition d'une macro, ajoute la ligne au corps de la macro au lieu de l'analyser (sauf s'il s'agit de <code>.endmacro</code>/<code>.endm</code> ou d'un autre <code>.macro</code>) ;</li>
-      <li>sinon appelle <code>ParseLine</code>.</li>
+      <li>Il appelle <code>Reset()</code>, qui oublie tout d'une exécution précédente. Un même moteur peut donc assembler plusieurs fois.</li>
+      <li>Il fixe l'origine par défaut (l'adresse de départ) et les noms prédéfinis.</li>
+      <li>Il charge les lignes de votre fichier et lance la boucle de lecture, <code>ProcessFileStack</code>.</li>
+    </ol>
+    <p><strong>Une pile de fichiers.</strong> La boucle lit toujours dans le « fichier courant », un <code>SourceFileState</code> qui contient un chemin et un compteur de lignes. Quand elle rencontre <code>.include "other.asm"</code>, elle met le fichier courant de côté sur une pile (<code>PushSourceFile</code>) et lit l'autre fichier. Quand l'autre fichier se termine, elle reprend le premier là où elle s'était arrêtée. <code>.end</code> arrête tout (<code>StopAssembling()</code>).</p>
+    <p>Pour chaque ligne lue, <code>ProcessFileStack</code> fait quatre choses :</p>
+    <ol>
+      <li>Il envoie le texte brut au listing (<code>PrintLine</code>) et ajoute un au numéro de ligne.</li>
+      <li>Il retire les espaces et le commentaire (<code>SourceText.StripComment</code>). S'il ne reste rien, la ligne est terminée.</li>
+      <li>Si une macro est en cours de définition, il range la ligne dans la macro au lieu de l'assembler. Seuls <code>.endmacro</code>/<code>.endm</code> ou un autre <code>.macro</code> sont encore examinés.</li>
+      <li>Sinon, il passe la ligne à <code>ParseLine</code>.</li>
     </ol>
 
     <h2 id="dispatch">Le répartiteur de lignes</h2>
-    <p><code>ParseLine</code> enregistre l'adresse de début de la ligne (ce que signifie <code>*</code> dans une expression), écarte les lignes d'une branche conditionnelle inactive (sauf les directives conditionnelles elles-mêmes), met en mémoire tampon les lignes d'un bloc <code>.rep</code>, et passe le reste à <code>ParseLineBody</code>. Là, la ligne est confrontée à une séquence fixe de motifs. <strong>La première correspondance l'emporte</strong> : l'ordre fait donc partie du langage.</p>
+    <p>Le répartiteur regarde une ligne et décide ce qu'elle est : une étiquette, une instruction, une constante, une directive… Il fonctionne comme une trieuse avec une rangée de fentes : la ligne glisse devant chaque fente et tombe dans la première où elle passe.</p>
+    <p>D'abord, <code>ParseLine</code> fait un peu de filtrage :</p>
+    <ol>
+      <li>Il retient l'adresse où commence la ligne. C'est ce que signifie <code>*</code> dans une expression.</li>
+      <li>Si la ligne est dans une branche <code>.if</code> désactivée, il l'écarte. Les directives conditionnelles elles-mêmes (<code>.if</code>, <code>.else</code>, <code>.endif</code>…) sont toujours lues.</li>
+      <li>Si la ligne est dans un bloc <code>.rep</code>, il la met de côté pour la répéter plus tard.</li>
+      <li>Sinon, il passe la ligne à <code>ParseLineBody</code>.</li>
+    </ol>
+    <p><code>ParseLineBody</code> teste la ligne contre une liste fixe de motifs (expressions régulières), dans l'ordre montré ci-dessous. <strong>Le premier motif qui correspond l'emporte.</strong> L'ordre fait donc partie du langage : le changer change le sens de certaines lignes.</p>
 
     <div class="figure">
       <svg viewBox="0 0 900 600" role="img" aria-label="Le répartiteur : retrait des commentaires et capture des macros dans ProcessFileStack, puis filtrage des branches mortes et des .rep dans ParseLine, puis quatorze motifs essayés dans l'ordre dans ParseLineBody, chacun avec son gestionnaire, et pour finir une erreur de syntaxe">
@@ -279,58 +316,74 @@ return application.Run(args);</code></pre>
       </svg>
     </div>
 
-    <p>Pourquoi l'ordre compte :</p>
+    <p>Comment lire le schéma : chaque barre est un motif. À gauche, son nom dans le code. Au milieu, le genre de ligne qu'il reconnaît. À droite, la méthode qui traite ensuite la ligne. La dernière barre attrape tout le reste et signale une erreur de syntaxe.</p>
+    <p>Pourquoi l'ordre compte, avec un exemple pour chaque règle :</p>
     <ul>
-      <li><strong>Les étiquettes anonymes d'abord.</strong> Une ligne composée uniquement de caractères <code>-</code> ou <code>+</code>, éventuellement suivis d'une instruction (<code>- lda #1</code>), définit une étiquette anonyme ; le reste de la ligne est renvoyé à <code>ParseLineBody</code>.</li>
-      <li><strong><code>EQU</code> avant les instructions.</strong> Sinon, <code>COUNT EQU 4</code> ressemblerait à une étiquette suivie d'un mnémonique de trois lettres.</li>
-      <li><strong><code>label .res n</code> avant les directives.</strong> C'est une réservation qui nomme l'espace, pas une étiquette devant une directive (<code>HandleMemReserve</code> fait avancer <code>CurrentScope.MemArea</code> et n'émet rien).</li>
-      <li><strong>Étiquette + directive avant directive.</strong> <code>Data: .byte $AA</code> doit définir <code>Data</code> à l'adresse où vont les octets, puis exécuter la directive ; l'étiquette est définie en premier.</li>
-      <li><strong>Les étiquettes seules sont ancrées.</strong> <code>LabelDeclareRegex</code> ne reconnaît qu'une étiquette seule sur sa ligne, si bien que <code>Loop: nop</code> atteint <code>InstructionRegex</code>, dont le groupe d'étiquette facultatif définit <code>Loop</code>.</li>
-      <li><strong>Les appels de macro en dernier.</strong> <code>MacroCallRegex</code> accepte n'importe quel identifiant suivi d'arguments. Une macro dont le nom correspond à <code>InstructionRegex</code> (trois lettres plus un chiffre facultatif) est interceptée là : <code>HandleInstruction</code> cherche le nom dans la table des macros avant de le traiter comme un mnémonique.</li>
+      <li><strong>Les étiquettes anonymes d'abord.</strong> Une ligne qui commence uniquement par des caractères <code>-</code> ou <code>+</code> définit une étiquette anonyme (une étiquette sans nom). Elle peut être suivie d'une instruction, comme dans <code>- lda #1</code>. L'étiquette est définie, puis le reste de la ligne (<code>lda #1</code>) repasse par la liste.</li>
+      <li><strong><code>EQU</code> avant les instructions.</strong> Sinon, <code>COUNT EQU 4</code> ressemblerait à l'étiquette <code>COUNT</code> suivie d'une instruction de trois lettres appelée <code>EQU</code>.</li>
+      <li><strong><code>label .res n</code> avant les directives.</strong> Cette ligne réserve <code>n</code> octets de mémoire et leur donne un nom. Ce n'est pas « une étiquette, puis une directive ». <code>HandleMemReserve</code> avance le compteur de réservation (<code>CurrentScope.MemArea</code>) et n'écrit aucun octet.</li>
+      <li><strong>Étiquette + directive avant directive seule.</strong> Dans <code>Data: .byte $AA</code>, <code>Data</code> doit être l'adresse où <code>$AA</code> est écrit. L'étiquette est donc définie d'abord, puis la directive s'exécute.</li>
+      <li><strong>Une étiquette seule doit vraiment être seule.</strong> <code>LabelDeclareRegex</code> ne reconnaît qu'une ligne qui ne contient rien d'autre qu'une étiquette. Ainsi <code>Loop: nop</code> continue jusqu'à <code>InstructionRegex</code>, qui accepte aussi une étiquette devant l'instruction et définit <code>Loop</code>.</li>
+      <li><strong>Les appels de macro en dernier.</strong> <code>MacroCallRegex</code> accepte n'importe quel nom suivi d'arguments ; placé plus tôt, il avalerait presque tout. Une macro dont le nom ressemble à une instruction (trois lettres, peut-être un chiffre) est attrapée par <code>InstructionRegex</code> à la place. Ce n'est pas un problème : <code>HandleInstruction</code> consulte la table des macros avant de traiter le nom comme une instruction.</li>
     </ul>
     <div class="callout">
-      <p><strong>L'ambiguïté des trois lettres.</strong> Le groupe d'étiquette d'<code>InstructionRegex</code> est gourmand, si bien que <code>lda Mid</code> est analysé comme l'étiquette <code>lda</code> suivie du mnémonique <code>Mid</code>. <code>HandleInstruction</code> vérifie si l'« étiquette » est un mnémonique du processeur courant et remet les deux dans l'ordre, en gardant l'opérande tel qu'il est écrit.</p>
+      <p><strong>Le piège des trois lettres.</strong> Dans <code>lda Mid</code>, les deux mots font trois lettres. Le motif des instructions essaie d'abord de saisir une étiquette, et lit donc l'étiquette <code>lda</code> et l'instruction <code>Mid</code>. <code>HandleInstruction</code> remarque que l'« étiquette » est une instruction du CPU courant et remet les deux à leur place. L'opérande reste tel que vous l'avez écrit.</p>
     </div>
 
     <h2 id="text">Texte source et littéraux de chaîne</h2>
-    <p>Deux petites classes statiques empêchent l'analyseur de regarder à l'intérieur des littéraux :</p>
+    <p>Un <em>littéral</em> est une valeur écrite directement dans le texte : une chaîne comme <code>"HELLO"</code> ou un caractère comme <code>'A'</code>. L'analyseur ne doit pas se laisser tromper par ce qu'ils contiennent. Par exemple, le <code>;</code> de <code>.byte "a;b"</code> est un caractère, pas le début d'un commentaire. Deux petites classes auxiliaires s'en chargent. Le tableau liste chaque méthode, qui l'appelle, et la règle qu'elle applique :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Méthode</th><th>Utilisée par</th><th>Règle</th></tr></thead>
       <tbody>
         <tr><td><code>SourceText.StripComment</code></td><td>chaque ligne</td><td>Coupe au premier <code>;</code> situé hors d'une <code>"chaîne"</code> ou d'un littéral de caractère complet (<code>'c'</code>, <code>'\c'</code>, <code>'\xNN'</code>). Une apostrophe isolée, comme dans <code>; VBlank's</code>, est un caractère ordinaire.</td></tr>
         <tr><td><code>SourceText.SplitArguments</code></td><td>directives de données, arguments de macro, <code>.incbin</code>, <code>.assert</code>, <code>BBRn</code></td><td>Découpe aux virgules situées hors des littéraux et des parenthèses, en rognant chaque partie : <code>($10),y</code> reste un seul argument.</td></tr>
-        <tr><td><code>SourceText.RemoveWhitespaceOutsideQuotes</code></td><td><code>Cpu6502.ParseOperand</code></td><td>Retire les blancs sauf à l'intérieur des littéraux ; une suite de blancs entre deux caractères de mot devient une espace, si bien que <code>TRUE or FALSE</code> est préservé.</td></tr>
-        <tr><td><code>StringLiteral.TryDecode</code> / <code>TryDecodeBody</code></td><td>chaînes des directives de données, constantes de caractère dans les expressions</td><td>Décode <code>\n \r \t \0 \\ \" \' \xNN</code>. Tout autre échappement, ou un caractère au-delà de $FF, est une erreur.</td></tr>
+        <tr><td><code>SourceText.RemoveWhitespaceOutsideQuotes</code></td><td><code>Cpu6502.ParseOperand</code></td><td>Supprime les blancs sauf dans les littéraux ; une suite de blancs entre deux caractères de mot devient une seule espace, donc <code>TRUE or FALSE</code> survit.</td></tr>
+        <tr><td><code>StringLiteral.TryDecode</code> / <code>TryDecodeBody</code></td><td>chaînes des directives de données, constantes caractère dans les expressions</td><td>Décode <code>\n \r \t \0 \\ \" \' \xNN</code>. Tout autre échappement, ou un caractère au-delà de $FF, est une erreur.</td></tr>
       </tbody>
     </table>
     </div>
 
     <h2 id="symbols">Étiquettes, portées et noms</h2>
+    <p>Cette section explique où l'assembleur range les noms que vous définissez, et comment il les retrouve.</p>
     <h3>La table des symboles</h3>
-    <p><code>ScopeManager</code> tient une liste de <code>LexicalScopeData</code>, l'indice 0 étant la portée globale. Chacune contient une <code>SymbolTable</code> (nom → <code>long</code>), les <code>UnsolvedSymbols</code> en attente dans cette portée, et le compteur <code>MemArea</code> utilisé par <code>.res</code>. Les deux dictionnaires comparent les noms avec <code>StringComparer.OrdinalIgnoreCase</code> : les symboles sont insensibles à la casse, et l'orthographe utilisée par la source est conservée pour les relocations.</p>
+    <p>La <em>table des symboles</em> est un dictionnaire : le nom d'un côté, le nombre de l'autre. Une <em>portée</em> est une région de la source où un ensemble de noms est visible, comme une pièce : les noms définis dans une pièce ne se voient pas de l'extérieur.</p>
+    <p><code>ScopeManager</code> tient une liste de portées (<code>LexicalScopeData</code>). L'indice 0 est la portée globale, celle qui couvre tout le fichier. Chaque portée contient trois choses :</p>
     <ul>
-      <li><code>{</code> et <code>}</code> empilent et dépilent une portée (255 niveaux au plus). <code>TryResolveSymbol</code> remonte de la portée courante jusqu'à la portée globale. Quand une portée se ferme, ses entrées non résolues sont fusionnées dans la portée parente.</li>
-      <li><code>AddSymbol(label, value, replaceIfExist, out error)</code> refuse un doublon avec <code>LABEL_EXISTS</code>, sauf si le remplacement est demandé. Les étiquettes ne remplacent pas (sauf, une fois, un nom prédéfini par la cible) ; les constantes <code>=</code> et <code>.set</code> remplacent ; <code>EQU</code> ne remplace qu'avec la même valeur (<code>CONSTANT_REDEFINED</code> sinon).</li>
-      <li>Le moteur tient aussi sa propre liste des étiquettes définies par la source (<code>_sourceLabels</code>) : seule une étiquette est une adresse, et c'est cette liste qui devient la table des symboles d'un module.</li>
+      <li>une <code>SymbolTable</code> : nom → valeur (un <code>long</code>) ;</li>
+      <li>les <code>UnsolvedSymbols</code> : les noms utilisés dans cette portée mais pas encore définis ;</li>
+      <li>le compteur <code>MemArea</code> : la prochaine adresse libre pour <code>.res</code>.</li>
+    </ul>
+    <p>Les noms sont comparés sans tenir compte de la casse (<code>StringComparer.OrdinalIgnoreCase</code>) : <code>Loop</code> et <code>LOOP</code> sont le même nom. L'orthographe que vous avez utilisée est tout de même conservée, pour les enregistrements de relocation.</p>
+    <ul>
+      <li><strong>Ouvrir et fermer une portée.</strong> <code>{</code> ouvre une nouvelle portée et <code>}</code> la ferme, jusqu'à 255 niveaux de profondeur. Pour trouver un nom, <code>TryResolveSymbol</code> cherche dans la portée courante, puis dans celle qui l'entoure, jusqu'à la portée globale. Quand une portée se ferme, les noms qu'elle attendait encore sont confiés à la portée qui l'entoure.</li>
+      <li><strong>Définir un nom deux fois.</strong> <code>AddSymbol(label, value, replaceIfExist, out error)</code> refuse une seconde définition avec l'erreur <code>LABEL_EXISTS</code>, sauf si on lui demande de remplacer. Les étiquettes ne remplacent jamais, à une exception près : un nom prédéfini par la cible peut être redéfini une fois. Les constantes créées avec <code>=</code> ou <code>.set</code> remplacent. <code>EQU</code> ne remplace que si la valeur est la même (sinon <code>CONSTANT_REDEFINED</code>).</li>
+      <li><strong>Les étiquettes sont des adresses.</strong> Le moteur tient aussi la liste des étiquettes définies par votre source (<code>_sourceLabels</code>). Seule une étiquette est une adresse, et cette liste devient la table des symboles d'un module.</li>
     </ul>
 
     <h3>Étiquettes locales et anonymes</h3>
-    <p>Aucune n'a sa propre table : le moteur les réécrit en noms ordinaires générés.</p>
+    <p>Une <em>étiquette locale</em> (<code>@loop</code>) n'a de sens qu'à l'intérieur de la routine où elle se trouve. Une <em>étiquette anonyme</em> (<code>-</code> ou <code>+</code>) n'a pas de nom du tout. Ni l'une ni l'autre n'a de table à elle. Le moteur donne à chacune un nom caché, généré, et la range comme n'importe quelle autre étiquette. Le tableau montre ce que vous écrivez, le nom obtenu, et comment :</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Écrit</th><th>Stocké sous</th><th>Mécanisme</th></tr></thead>
+      <thead><tr><th>Écrit</th><th>Rangé sous</th><th>Mécanisme</th></tr></thead>
       <tbody>
         <tr><td><code>@loop</code> après l'étiquette globale <code>Main</code></td><td><code>Main@loop</code></td><td><code>DefineName</code> préfixe la portée courante : la dernière étiquette globale ayant pris une adresse (<code>_currentGlobal</code>).</td></tr>
-        <tr><td><code>@loop</code> dans une expansion de macro ou une itération de <code>.rep</code></td><td><code>__m7@loop</code></td><td><code>BeginExpansion</code> empile un compteur neuf ; l'expansion la plus interne est la portée, si bien qu'une macro peut être utilisée deux fois.</td></tr>
+        <tr><td><code>@loop</code> dans une expansion de macro ou une itération de <code>.rep</code></td><td><code>__m7@loop</code></td><td><code>BeginExpansion</code> empile un compteur neuf ; l'expansion la plus interne est la portée, donc une macro peut servir deux fois.</td></tr>
         <tr><td><code>-</code>, <code>--</code>, <code>+</code>…</td><td><code>__anon_m1_0</code>, <code>__anon_p1_3</code>…</td><td><code>DefineAnonymous</code> compte les définitions par direction et par longueur ; <code>-</code> et <code>--</code> sont des noms différents, comme dans asm6.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Les références sont réécrites de la même façon avant évaluation par <code>ExpandNames</code> : un opérande composé uniquement d'une suite de <code>-</code> devient la dernière étiquette arrière de cette longueur, une suite de <code>+</code> devient la prochaine étiquette avant (pas encore définie, c'est donc une référence en avant comme une autre), et chaque jeton <code>@name</code> reçoit en préfixe la portée courante. C'est exactement pour cette raison que l'analyseur lexical accepte <code>Scope@name</code> comme un seul identifiant. Les noms générés ne sont jamais exportés vers <code>.symb</code>, et un nom généré resté indéfini est signalé en termes de source (<code>LOCAL_LABEL_UNDEFINED</code>, <code>ANON_LABEL_NOT_FOUND</code>), même dans une construction multifichier.</p>
+    <p>Quand vous <em>utilisez</em> l'une de ces étiquettes, la même réécriture a lieu avant le calcul de la valeur (<code>ExpandNames</code>) :</p>
+    <ul>
+      <li>Un opérande fait uniquement de <code>-</code> devient l'étiquette arrière la plus récente de cette longueur.</li>
+      <li>Un opérande fait uniquement de <code>+</code> devient la prochaine étiquette avant. Elle n'est pas encore définie, c'est donc une référence en avant comme une autre.</li>
+      <li>Chaque <code>@nom</code> reçoit la portée courante devant lui. C'est pourquoi l'analyseur lexical accepte <code>Scope@name</code> comme un seul nom.</li>
+    </ul>
+    <p>Les noms générés ne sont jamais écrits dans les fichiers <code>.symb</code>. Si l'un d'eux n'est jamais défini, l'erreur parle dans vos termes, pas en noms générés (<code>LOCAL_LABEL_UNDEFINED</code>, <code>ANON_LABEL_NOT_FOUND</code>), même dans une construction à plusieurs fichiers.</p>
 
     <h2 id="expressions">Expressions</h2>
-    <p>Chaque opérande et chaque argument de directive passe par <code>AssemblerEngine.ResolveExpression(expr, addrMode, isLogical)</code>, le seul endroit où une erreur d'évaluation est signalée.</p>
+    <p>Une <em>expression</em> est un petit calcul comme <code>Table+2</code> ou <code>&lt;Address</code>. Chaque opérande et chaque argument de directive en est une. Toutes passent par une seule méthode, <code>AssemblerEngine.ResolveExpression(expr, addrMode, isLogical)</code>. C'est le seul endroit où une erreur d'expression est signalée, donc toutes ces erreurs se ressemblent.</p>
+    <p>Le schéma montre le parcours d'une expression. Lisez la rangée du haut de gauche à droite : les noms sont réécrits, le texte est découpé en morceaux (jetons), sa forme est vérifiée, et les noms sont recherchés. Ensuite, de deux choses l'une. Si tous les noms sont connus, la valeur est calculée. S'il manque un nom, le résultat est « en attente ». Enfin, le résultat reçoit l'étiquette de son rôle.</p>
     <div class="figure">
       <svg viewBox="0 0 900 250" role="img" aria-label="Parcours d'une expression : le texte est réécrit par ExpandNames et ExpandProgramCounter, découpé en jetons par une seule regex, sa forme est vérifiée, ses identifiants sont recherchés via ISymbolResolver ; un nom indéfini renvoie un résultat en attente, sinon l'évaluateur shunting-yard calcule une valeur ; le rôle est attaché d'après le mode d'adressage">
         <defs>
@@ -385,15 +438,31 @@ return application.Run(args);</code></pre>
     </div>
 
     <h3>Analyseur lexical (Tokenizer)</h3>
-    <p><code>Tokenizer</code> est une unique expression régulière compilée dont les groupes nommés correspondent à <code>TokenType</code>. Les alternatives sont ordonnées : <code>OR</code>/<code>AND</code>/<code>TRUE</code>/<code>FALSE</code> ne reconnaissent que des mots entiers (<code>origin</code> est donc un nom), les littéraux de caractère passent avant les nombres, et <code>%</code> n'est un préfixe binaire que là où un opérande est attendu (après une valeur, c'est un modulo : <code>7%10</code>). La dernière alternative, <code>(?&lt;invalid&gt;[^\s]+)</code>, capture tout le reste afin que cela devienne une erreur au lieu d'être silencieusement ignoré. Les nombres s'écrivent <code>123</code>, <code>$FF</code>, <code>%1010</code> ; voir la <a href="syntax.html">référence de la syntaxe</a> pour la liste complète.</p>
+    <p>L'analyseur lexical découpe le texte en <em>jetons</em> : nombres, noms, opérateurs, parenthèses. <code>Table+2</code> devient trois jetons : <code>Table</code>, <code>+</code>, <code>2</code>.</p>
+    <p><code>Tokenizer</code> est une seule expression régulière compilée. Chacun de ses groupes nommés donne un <code>TokenType</code>. Les alternatives sont essayées dans l'ordre, et quelques règles découlent de cet ordre :</p>
+    <ul>
+      <li><code>OR</code>, <code>AND</code>, <code>TRUE</code> et <code>FALSE</code> ne correspondent qu'à des mots entiers. Ainsi <code>origin</code> est un nom, pas <code>OR</code> suivi de <code>igin</code>.</li>
+      <li>Les littéraux de caractère (<code>'A'</code>) sont essayés avant les nombres.</li>
+      <li><code>%</code> commence un nombre binaire seulement là où une valeur est attendue. Après une valeur, il signifie modulo : <code>7%10</code> vaut 7 modulo 10.</li>
+      <li>La dernière alternative, <code>(?&lt;invalid&gt;[^\s]+)</code>, attrape tout le reste. Ce morceau devient une erreur au lieu d'être ignoré en silence.</li>
+    </ul>
+    <p>Les nombres s'écrivent <code>123</code>, <code>$FF</code>, <code>%1010</code>. La <a href="syntax.html">référence de la syntaxe</a> donne la liste complète.</p>
 
     <h3>Évaluateur</h3>
-    <p><code>ExpressionEvaluator.Evaluate</code> exécute d'abord <code>CheckShape</code> (opérandes et opérateurs doivent alterner, les parenthèses doivent s'équilibrer). Il convertit ensuite les littéraux et recherche chaque identifiant via <code>ISymbolResolver</code> (le <code>ScopeManager</code>). Chaque identifiant est enregistré dans <code>UsedSymbols</code>, qu'il soit résolu ou non. <strong>Si un nom est indéfini, l'évaluation s'arrête là</strong> et renvoie un résultat en attente listant les noms manquants : il n'y a jamais de valeur partielle. Sinon, une passe shunting-yard calcule la valeur ; un opérateur est unaire lorsqu'il est en tête ou suit un autre opérateur ou une parenthèse ouvrante.</p>
+    <p>L'évaluateur calcule la valeur à partir des jetons. <code>ExpressionEvaluator.Evaluate</code> procède par étapes :</p>
+    <ol>
+      <li><code>CheckShape</code> vérifie la forme : valeurs et opérateurs doivent alterner, et les parenthèses doivent s'équilibrer. <code>1 2</code> ou <code>(1+</code> échouent ici.</li>
+      <li>Les littéraux sont convertis en nombres.</li>
+      <li>Chaque nom est recherché dans la table des symboles (via <code>ISymbolResolver</code>, qui est le <code>ScopeManager</code>). Chaque nom est noté dans <code>UsedSymbols</code>, trouvé ou non.</li>
+      <li><strong>S'il manque un nom, l'évaluation s'arrête là.</strong> Le résultat est « en attente » et liste les noms manquants. Il n'y a jamais de valeur à moitié calculée.</li>
+      <li>Sinon, la valeur est calculée avec la méthode classique de <em>shunting-yard</em>, qui respecte la priorité des opérateurs. Un opérateur est unaire (il s'applique à une seule valeur, comme le <code>-</code> de <code>-3</code>) quand il vient en premier, ou juste après un autre opérateur ou une parenthèse ouvrante.</li>
+    </ol>
+    <p>Le tableau liste les opérateurs du plus fort (calculé en premier) au plus faible. Un nombre plus grand lie plus fort : <code>1+2*3</code> vaut 7, car <code>*</code> (10) l'emporte sur <code>+</code> (9).</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Priorité</th><th>Opérateurs</th><th>Remarques</th></tr></thead>
       <tbody>
-        <tr><td>11</td><td>unaires <code>&lt;</code> <code>&gt;</code> <code>+</code> <code>-</code> <code>~</code> <code>!</code></td><td><code>&lt;</code> octet de poids faible, <code>&gt;</code> octet de poids fort. Le premier en position préfixe définit aussi <code>ExpressionResult.Selector</code>, qui est conservé jusqu'à la relocation.</td></tr>
+        <tr><td>11</td><td>unaires <code>&lt;</code> <code>&gt;</code> <code>+</code> <code>-</code> <code>~</code> <code>!</code></td><td><code>&lt;</code> octet de poids faible, <code>&gt;</code> octet de poids fort. Le premier en position de préfixe fixe aussi <code>ExpressionResult.Selector</code>, qui survit jusqu'à la relocation.</td></tr>
         <tr><td>10</td><td><code>*</code> <code>/</code> <code>%</code></td><td>Un <code>*</code> en position d'opérande a déjà été remplacé par l'adresse de la ligne.</td></tr>
         <tr><td>9</td><td><code>+</code> <code>-</code></td><td></td></tr>
         <tr><td>8</td><td><code>&lt;&lt;</code> <code>&gt;&gt;</code></td><td></td></tr>
@@ -404,87 +473,113 @@ return application.Run(args);</code></pre>
       </tbody>
     </table>
     </div>
-    <p>Les opérateurs binaires de même priorité s'appliquent de gauche à droite. Les valeurs sont des <code>Core.Value</code>, une structure qui est soit un <code>long</code>, soit un <code>bool</code>.</p>
+    <p>Les opérateurs de même force s'appliquent de gauche à droite : <code>10-3-2</code> vaut 5. Les valeurs sont de type <code>Core.Value</code>, qui contient soit un nombre (<code>long</code>), soit une valeur vrai/faux (<code>bool</code>).</p>
 
     <h3>ExpressionResult</h3>
+    <p>L'évaluateur renvoie toujours un <code>ExpressionResult</code>. Il est dans l'un de trois états, listés dans le tableau avec la méthode qui le crée et ce que l'appelant doit faire :</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>État</th><th>Fabrique</th><th>Signification pour l'appelant</th></tr></thead>
+      <thead><tr><th>État</th><th>Fabrique</th><th>Sens pour l'appelant</th></tr></thead>
       <tbody>
-        <tr><td>résolu</td><td><code>Success</code></td><td><code>IsResolved</code> ; <code>Value</code> est utilisable. <code>IsConstant</code> lorsqu'aucun symbole n'a été lu, ce qui signifie qu'aucune relocation n'est enregistrée.</td></tr>
+        <tr><td>résolu</td><td><code>Success</code></td><td><code>IsResolved</code> ; <code>Value</code> est utilisable. <code>IsConstant</code> quand aucun symbole n'a été lu, ce qui veut dire qu'aucune relocation n'est enregistrée.</td></tr>
         <tr><td>en attente</td><td><code>WithUndefinedSymbols</code></td><td><code>UndefinedSymbols</code> liste les noms manquants ; l'appelant émet une valeur provisoire et enregistre un correctif.</td></tr>
-        <tr><td>échec</td><td><code>Failure</code></td><td><code>HasError</code> ; <code>Error</code> contient le message (<code>EXPRESSION_INVALID_TOKEN</code>, <code>EXPRESSION_SYNTAX</code>, <code>DIVISION_BY_ZERO</code>, <code>NUMBER_TOO_LARGE</code>, une erreur de littéral). <code>Value</code> vaut 0 afin que le champ garde sa taille.</td></tr>
+        <tr><td>échoué</td><td><code>Failure</code></td><td><code>HasError</code> ; <code>Error</code> contient le message (<code>EXPRESSION_INVALID_TOKEN</code>, <code>EXPRESSION_SYNTAX</code>, <code>DIVISION_BY_ZERO</code>, <code>NUMBER_TOO_LARGE</code>, une erreur de littéral). <code>Value</code> vaut 0 pour que le champ garde sa taille.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Un résultat porte aussi le texte de son <code>Expression</code> (déjà réécrit, si bien qu'une expression en attente réévaluée plus tard signifie toujours ce qu'elle signifiait sur sa ligne), sa <code>Location</code> et un <code>Role</code>. L'évaluateur ne définit jamais le rôle : <code>lda #$05</code> et <code>lda label</code> sont la même expression, et seul le mode d'adressage les distingue. <code>ResolveExpression</code> l'attache avec <code>RoleFor(mode)</code> ; les directives de données utilisent <code>ExpressionRole.Data</code>, et les conditions (<code>isLogical</code>) reçoivent <code>None</code>.</p>
+    <p>Un résultat transporte aussi :</p>
+    <ul>
+      <li>le texte de son <code>Expression</code>, déjà réécrit. Une expression mise en attente et calculée plus tard veut toujours dire ce qu'elle voulait dire sur sa propre ligne (par exemple, <code>@loop</code> garde la bonne portée) ;</li>
+      <li>sa <code>Location</code> : fichier et ligne, pour les messages d'erreur ;</li>
+      <li>son <code>Role</code> : ce à quoi sert la valeur (une valeur immédiate, une adresse, une cible de branchement, des données).</li>
+    </ul>
+    <p>L'évaluateur ne fixe jamais le rôle. Dans <code>lda #$05</code> et <code>lda label</code>, le calcul est du même genre ; seul le mode d'adressage les distingue. <code>ResolveExpression</code> ajoute donc le rôle après coup avec <code>RoleFor(mode)</code>. Les directives de données utilisent <code>ExpressionRole.Data</code>. Les conditions (<code>isLogical</code>, comme dans <code>.if</code>) reçoivent <code>None</code>.</p>
 
     <h2 id="directives">Directives</h2>
-    <p>Une directive est une classe qui implémente une interface à deux membres, enregistrée par son nom dans un répartiteur :</p>
+    <p>Une directive est un ordre donné à l'assembleur, comme <code>.byte</code> ou <code>.org</code>. Dans le code, chaque directive est une petite classe avec deux membres, un nom et une action :</p>
 <pre><code>public interface IDirectiveHandler
 {
-    string Name { get; }                       // ".byte", avec le point
+    string Name { get; }                       // ".byte", with the dot
     void Execute(string argument, IAssemblyContext context);
 }</code></pre>
-    <p><code>IAssemblyContext</code> est le moteur tel qu'un gestionnaire le voit : <code>Emitter</code>, <code>ScopeManager</code>, <code>ExpressionEvaluator</code>, <code>ListingService</code>, <code>Diagnostics</code>, <code>Cpu</code>, <code>CurrentLocation</code>, l'état des conditions, des répétitions et des macros, et les opérations <code>ResolveExpression</code>, <code>ParseLine</code>, <code>PushSourceFile</code>, <code>StopAssembling</code>, <code>DeferAssertion</code>, <code>BeginExpansion</code>/<code>EndExpansion</code>.</p>
-    <p><code>DirectiveDispatcher</code> stocke les gestionnaires dans un dictionnaire insensible à la casse. <code>RegisterAlias(alias, target)</code> associe une autre orthographe à la même instance de gestionnaire. <code>DispatchDirective</code> met le nom en minuscules et signale <code>UNKNOWN_DIRECTIVE</code> si rien n'est enregistré. L'ensemble par défaut est construit dans <code>AssemblerEngine.CreateDefaultDispatcher</code>, et <code>AssemblerEngine.DefaultDirectiveNames</code> le liste pour les outils qui ont besoin des noms.</p>
+    <p><code>argument</code> est le reste de la ligne après le nom de la directive. <code>context</code> est le moteur, vu depuis la directive (<code>IAssemblyContext</code>). Par lui, une directive peut atteindre :</p>
+    <ul>
+      <li>les outils : <code>Emitter</code> (pour écrire des octets), <code>ScopeManager</code> (les noms), <code>ExpressionEvaluator</code>, <code>ListingService</code>, <code>Diagnostics</code> (les erreurs), <code>Cpu</code>, <code>CurrentLocation</code> ;</li>
+      <li>l'état de <code>.if</code>, de <code>.rep</code> et des macros ;</li>
+      <li>des actions : <code>ResolveExpression</code>, <code>ParseLine</code>, <code>PushSourceFile</code>, <code>StopAssembling</code>, <code>DeferAssertion</code>, <code>BeginExpansion</code>/<code>EndExpansion</code>.</li>
+    </ul>
+    <p>Les directives sont rangées dans un <code>DirectiveDispatcher</code> : un dictionnaire du nom vers la directive, où la casse ne compte pas. <code>RegisterAlias(alias, target)</code> ajoute une seconde orthographe pour la même directive. <code>DispatchDirective</code> met le nom en minuscules, le cherche, et signale <code>UNKNOWN_DIRECTIVE</code> s'il n'y est pas. La liste par défaut est construite dans <code>AssemblerEngine.CreateDefaultDispatcher</code>. <code>AssemblerEngine.DefaultDirectiveNames</code> fournit cette liste aux outils qui en ont besoin (par exemple, pour la complétion dans l'éditeur).</p>
+    <p>Le tableau dit dans quel fichier vit chaque directive :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Fichier</th><th>Directives (gestionnaire)</th></tr></thead>
       <tbody>
-        <tr><td><code>StandardDirectives.cs</code></td><td><code>.org</code> (Org), <code>.memarea</code> (MemArea), <code>.incbin</code> (IncBin), <code>.include</code> (Include), <code>.byte</code>, <code>.word</code>, <code>.macro</code>, <code>.endmacro</code>, <code>.if</code>, <code>.ifdef</code>, <code>.ifndef</code>, <code>.elseif</code>, <code>.else</code>, <code>.endif</code>, <code>.rep</code>, <code>.endrep</code>, <code>.end</code>, et <code>.equ</code>/<code>.set</code> seuls (NamedValue : toujours une erreur, puisque la forme nommée est interceptée par le répartiteur)</td></tr>
+        <tr><td><code>StandardDirectives.cs</code></td><td><code>.org</code> (Org), <code>.memarea</code> (MemArea), <code>.incbin</code> (IncBin), <code>.include</code> (Include), <code>.byte</code>, <code>.word</code>, <code>.macro</code>, <code>.endmacro</code>, <code>.cpu</code>, <code>.if</code>, <code>.ifdef</code>, <code>.ifndef</code>, <code>.elseif</code>, <code>.else</code>, <code>.endif</code>, <code>.rep</code>, <code>.endrep</code>, <code>.end</code>, et <code>.equ</code>/<code>.set</code> seuls (NamedValue : toujours une erreur, puisque la forme nommée est attrapée par le répartiteur)</td></tr>
         <tr><td><code>ExtendedDirectives.cs</code></td><td><code>.asciiz</code>, <code>.lobytes</code>/<code>.hibytes</code> (ByteTable), <code>.dsb</code>/<code>.dsw</code> (Fill), <code>.res</code> sans étiquette (Reserve), <code>.pad</code>, <code>.align</code>, <code>.error</code>, <code>.warning</code>, <code>.assert</code></td></tr>
         <tr><td><code>Modules/ModuleDirectives.cs</code></td><td><code>.export</code>, <code>.import</code> (voir <a href="modules.html">Modules</a>)</td></tr>
         <tr><td>alias</td><td><code>.db</code>, <code>.byt</code> → <code>.byte</code> ; <code>.dw</code>, <code>.addr</code> → <code>.word</code> ; <code>.endm</code> → <code>.endmacro</code> ; <code>.rept</code> → <code>.rep</code> ; <code>.endr</code> → <code>.endrep</code> ; <code>.ds</code>, <code>.fill</code> → <code>.dsb</code></td></tr>
       </tbody>
     </table>
     </div>
-    <p>Certaines formes n'atteignent jamais le répartiteur, car un motif de ligne les intercepte d'abord : <code>*= expr</code>, <code>NAME EQU v</code>, <code>NAME .set v</code> et <code>label .res n</code>.</p>
+    <p>Quatre formes n'atteignent jamais le répartiteur, parce qu'un motif de ligne les attrape avant (voir <a href="#dispatch">le répartiteur</a>) : <code>*= expr</code>, <code>NAME EQU v</code>, <code>NAME .set v</code> et <code>label .res n</code>.</p>
 
     <h3>Données : DataEmitter</h3>
-    <p><code>.byte</code>, <code>.word</code>, <code>.asciiz</code> et <code>.lobytes</code>/<code>.hibytes</code> découpent leurs arguments avec <code>SplitArguments</code> ; un argument entre guillemets passe par <code>DataEmitter.TryEmitString</code>, tout le reste par <code>DataEmitter.Emit(context, expression, width)</code> :</p>
+    <p>Les directives de données écrivent des valeurs dans la sortie : <code>.byte</code>, <code>.word</code>, <code>.asciiz</code>, <code>.lobytes</code> et <code>.hibytes</code>. Elles découpent leurs arguments aux virgules (<code>SplitArguments</code>). Un argument entre guillemets, comme <code>"HI"</code>, va à <code>DataEmitter.TryEmitString</code>, qui écrit ses caractères. Tout autre argument va à <code>DataEmitter.Emit(context, expression, width)</code>, où <code>width</code> vaut 1 pour un octet et 2 pour un mot. Deux cas :</p>
     <ul>
-      <li><strong>Résolu :</strong> une valeur hors de −128..255 (octet) ou −32768..65535 (mot) est refusée et un zéro est émis à sa place ; sinon la valeur est émise et, si l'expression a lu un symbole, une relocation de type <code>Data8</code>/<code>Data16</code> (ou <code>LowByte</code>/<code>HighByte</code>) est enregistrée.</li>
-      <li><strong>En attente :</strong> une valeur provisoire nulle de la bonne largeur est émise et un <code>UnresolvedExpr</code> est enregistré, exactement comme pour un opérande d'instruction.</li>
+      <li><strong>La valeur est connue.</strong> Si elle ne tient pas (hors de −128..255 pour un octet, de −32768..65535 pour un mot), elle est refusée et un zéro est écrit à sa place. Sinon elle est écrite. Si l'expression utilisait un nom, un enregistrement de relocation est aussi conservé, de type <code>Data8</code>/<code>Data16</code> (ou <code>LowByte</code>/<code>HighByte</code>).</li>
+      <li><strong>La valeur est en attente.</strong> Des zéros de la bonne largeur sont écrits, et un correctif (<code>UnresolvedExpr</code>) est conservé, exactement comme pour un opérande d'instruction.</li>
     </ul>
-    <p><code>.lobytes</code> et <code>.hibytes</code> se contentent d'envelopper chaque argument dans <code>&lt;(…)</code> ou <code>&gt;(…)</code> avant de l'émettre.</p>
+    <p><code>.lobytes</code> et <code>.hibytes</code> enveloppent simplement chaque argument dans <code>&lt;(…)</code> ou <code>&gt;(…)</code> (octet de poids faible ou de poids fort) avant de l'écrire.</p>
 
     <h3>Valeurs qui doivent être connues immédiatement</h3>
-    <p>Une directive dont l'argument décide <em>combien</em> d'octets sont émis ou <em>où</em> ils vont ne peut pas utiliser de valeur provisoire. <code>.dsb</code>/<code>.dsw</code>, <code>.res</code>, <code>.pad</code>, <code>.align</code> et le décalage/la longueur de <code>.incbin</code> utilisent <code>DirectiveArguments.TryResolveNow</code>, qui signale « … known at this point (undefined: …) ». <code>.org</code>, <code>.memarea</code>, <code>.rep</code>, <code>.if</code> et <code>.elseif</code> signalent <code>Undefined symbol</code> lorsque leur expression est en attente. <code>.ifdef</code>/<code>.ifndef</code> testent si le nom est défini <em>à cette ligne</em>.</p>
+    <p>Certaines directives ne peuvent pas laisser un blanc à remplir plus tard. Leur argument décide <em>combien</em> d'octets sont écrits, ou <em>où</em> ils vont. S'il était inconnu, toutes les adresses qui suivent le seraient aussi.</p>
+    <ul>
+      <li><code>.dsb</code>/<code>.dsw</code>, <code>.res</code>, <code>.pad</code>, <code>.align</code>, ainsi que le décalage et la longueur de <code>.incbin</code> utilisent <code>DirectiveArguments.TryResolveNow</code>. Sur un nom manquant, ils signalent « … known at this point (undefined: …) ».</li>
+      <li><code>.org</code>, <code>.memarea</code>, <code>.rep</code>, <code>.if</code> et <code>.elseif</code> signalent <code>Undefined symbol</code> quand leur expression est en attente.</li>
+      <li><code>.ifdef</code>/<code>.ifndef</code> testent si le nom est défini <em>à cette ligne</em>. Une définition plus bas ne compte pas.</li>
+    </ul>
 
     <h3>Conditions</h3>
-    <p><code>ConditionalState</code> est une pile de cadres (<code>ParentActive</code>, <code>Taken</code>, <code>Active</code>, <code>SeenElse</code>), de 255 niveaux au plus. <code>ParseLine</code> interroge <code>ShouldAssembleCurrentLine()</code> et ignore la ligne sauf si elle est elle-même une directive conditionnelle. Un <code>.if</code> dans une branche ignorée empile un cadre faux sans évaluer sa condition, et un <code>.elseif</code> n'évalue sa condition que si son cadre est vivant et qu'aucune branche précédente n'a été prise : une branche morte peut donc nommer des symboles qui n'existent pas.</p>
+    <p>Les conditions (<code>.if</code> … <code>.else</code> … <code>.endif</code>) activent ou désactivent des parties de la source. <code>ConditionalState</code> tient une pile de cadres, un par <code>.if</code> ouvert, sur 255 niveaux au plus. Chaque cadre retient quatre choses : si le bloc qui l'entoure est actif (<code>ParentActive</code>), si une branche a déjà été prise (<code>Taken</code>), si la branche courante est active (<code>Active</code>), et si <code>.else</code> a été vu (<code>SeenElse</code>).</p>
+    <p>Pour chaque ligne, <code>ParseLine</code> interroge <code>ShouldAssembleCurrentLine()</code> et saute la ligne, sauf s'il s'agit elle-même d'une directive conditionnelle. Un <code>.if</code> dans une branche sautée empile un cadre « inactif » sans calculer sa condition. Un <code>.elseif</code> ne calcule sa condition que si son bloc est actif et qu'aucune branche précédente n'a été prise. Une branche sautée peut donc utiliser des noms qui n'existent pas, sans aucune erreur.</p>
 
     <h3>Macros</h3>
+    <p>Une macro est un morceau de code nommé que vous pouvez coller à de nombreux endroits avec une seule ligne. Trois étapes :</p>
     <ol>
-      <li><code>.macro name p1, p2</code> crée une <code>MacroDefinition</code> et définit <code>CurrentMacroBeingDefined</code>. Un <code>.macro</code> imbriqué est refusé (<code>NESTED_MACROS</code>), un nom en double aussi (<code>MACRO_EXISTS</code>).</li>
-      <li><code>ProcessFileStack</code> stocke les lignes suivantes, rognées et sans commentaires, dans la définition jusqu'à <code>.endmacro</code>/<code>.endm</code>.</li>
-      <li>Un appel (<code>HandleMacroCall</code>) ouvre une expansion (<code>BeginExpansion</code>), découpe les arguments avec <code>SplitArguments</code>, regroupe les arguments en surnombre dans le dernier paramètre, remplace chaque paramètre en tant que mot entier (<code>(?&lt;![\w@])param(?![\w])</code>, insensible à la casse), et envoie chaque ligne à <code>ParseLine</code>. Appeler sans arguments une macro qui a des paramètres est une erreur.</li>
+      <li><strong>Début de la définition.</strong> <code>.macro name p1, p2</code> crée une <code>MacroDefinition</code> et la retient comme macro en cours de définition (<code>CurrentMacroBeingDefined</code>). Un <code>.macro</code> à l'intérieur d'un autre est refusé (<code>NESTED_MACROS</code>). Un nom déjà utilisé aussi (<code>MACRO_EXISTS</code>).</li>
+      <li><strong>Le corps.</strong> <code>ProcessFileStack</code> range les lignes suivantes, rognées et sans commentaires, jusqu'à <code>.endmacro</code>/<code>.endm</code>.</li>
+      <li><strong>Un appel.</strong> <code>HandleMacroCall</code> ouvre une expansion (<code>BeginExpansion</code>), pour que les étiquettes locales à l'intérieur reçoivent des noms neufs. Il découpe les arguments aux virgules (<code>SplitArguments</code>). Les arguments en trop vont tous dans le dernier paramètre. Chaque paramètre n'est remplacé que comme mot entier (motif <code>(?&lt;![\w@])param(?![\w])</code>, casse ignorée). Puis chaque ligne passe par <code>ParseLine</code>. Appeler sans arguments une macro qui a des paramètres est une erreur.</li>
     </ol>
 
     <h3>Répétition</h3>
-    <p><code>.rep n</code> évalue <code>n</code> immédiatement et définit <code>RepeatState.IsInRepeatBlock</code> ; <code>ParseLine</code> met alors en tampon chaque ligne jusqu'à <code>.endrep</code>/<code>.endr</code>. <code>EndRepDirectiveHandler</code> rejoue le tampon <code>n</code> fois, chaque itération dans sa propre expansion afin que les <code>@labels</code> internes soient distinctes. Les blocs <code>.rep</code> ne s'imbriquent pas (<code>NESTED_REP</code>).</p>
+    <p><code>.rep n</code> répète un bloc <code>n</code> fois. <code>n</code> est calculé tout de suite, et <code>RepeatState.IsInRepeatBlock</code> est activé. <code>ParseLine</code> met alors chaque ligne de côté jusqu'à <code>.endrep</code>/<code>.endr</code>. <code>EndRepDirectiveHandler</code> rejoue ensuite les lignes gardées <code>n</code> fois. Chaque passage est sa propre expansion, donc les <code>@étiquettes</code> à l'intérieur sont différentes à chaque fois. Un <code>.rep</code> ne peut pas contenir un autre <code>.rep</code> (<code>NESTED_REP</code>).</p>
 
     <h2 id="instructions">Instructions</h2>
-    <p><code>HandleInstruction</code> est le gestionnaire le plus chargé. En bref :</p>
+    <p>C'est le code qui transforme <code>lda $10</code> en <code>A5 10</code>. <code>HandleInstruction</code> est la méthode la plus chargée du moteur. Ses étapes :</p>
     <ol>
-      <li>un nom qui est une macro est développé à la place ;</li>
-      <li>l'échange étiquette/mnémonique décrit <a href="#dispatch">plus haut</a> a lieu, et l'étiquette (s'il y en a une) est définie à l'adresse courante ;</li>
-      <li>un mnémonique inconnu donne <code>UNKNOWN_MNEMONIC</code> et n'émet rien ;</li>
-      <li><code>Cpu.ParseOperand</code> choisit le mode d'adressage d'après la forme de l'opérande ; une forme que le processeur ne possède pas se replie sur sa jumelle en page zéro quand il y en a une (<code>STX zp,Y</code>), sinon <code>UNSUPPORTED_ADDRESSING_MODE</code> ;</li>
-      <li>les formes implicites et accumulateur émettent un octet ; <code>BBRn</code>/<code>BBSn</code> vont à <code>EmitBitBranch</code> ;</li>
-      <li>l'opérande est évalué. Résolu : déplacement de branchement, vérifications de plage, réduction en page zéro, émission, relocation. En attente : opcode plus une valeur provisoire nulle dimensionnée selon la forme, et un correctif.</li>
+      <li>Si le nom est une macro, la macro est développée à la place.</li>
+      <li>L'échange étiquette/instruction décrit <a href="#dispatch">plus haut</a> est fait si besoin. Une étiquette devant l'instruction est définie à l'adresse courante.</li>
+      <li>Une instruction inconnue donne <code>UNKNOWN_MNEMONIC</code> et n'écrit rien.</li>
+      <li><code>Cpu.ParseOperand</code> choisit le mode d'adressage d'après la forme de l'opérande (<code>#</code>, parenthèses, <code>,x</code>…). Si le CPU n'a pas cette forme mais possède sa jumelle en page zéro, c'est la jumelle qui est utilisée (<code>STX zp,Y</code>). Sinon, l'erreur est <code>UNSUPPORTED_ADDRESSING_MODE</code>.</li>
+      <li>Les formes implicite et accumulateur écrivent un octet et s'arrêtent. <code>BBRn</code>/<code>BBSn</code> vont à <code>EmitBitBranch</code>.</li>
+      <li>L'opérande est calculé. S'il est connu : distance du branchement, vérifications de plage, réduction en page zéro, écriture, enregistrement de relocation. S'il est en attente : l'opcode, des zéros de la taille de la forme, et un correctif.</li>
     </ol>
-    <p>La façon dont le mode et l'opcode sont choisis, y compris page zéro contre absolu, est détaillée dans <a href="cpus.html#choosing">Processeurs : choisir le mode d'adressage</a>.</p>
+    <p>Le choix du mode et de l'opcode, y compris page zéro contre absolu, est expliqué dans <a href="cpus.html#choosing">CPU : choix du mode d'adressage</a>.</p>
 
     <h2 id="fixups">Références en avant et correctifs</h2>
-    <p>Deux enregistrements dans <code>Symbols/SymbolTypes.cs</code> portent tout ce qui n'a pas pu être terminé :</p>
+    <p>Cette section explique comment les blancs laissés par les références en avant sont remplis. Prenons ce petit programme :</p>
+<pre><code>        .org $8000
+        lda #0          ; $8000: A9 00
+        jmp fwd         ; $8002: fwd is not known yet
+fwd:    rts             ; $8005</code></pre>
+    <p>Quand l'assembleur arrive à <code>jmp fwd</code>, il ne connaît pas <code>fwd</code>. Il écrit <code>4C 00 00</code> (l'opcode de <code>jmp</code> et deux zéros) et garde une note. À la ligne suivante, <code>fwd</code> devient $8005. La note est retrouvée, et les zéros deviennent <code>05 80</code> (l'adresse, octet de poids faible en premier).</p>
+    <p>Dans le code, ces notes sont deux enregistrements, dans <code>Symbols/SymbolTypes.cs</code>. Le tableau dit ce que chacun représente et ce qu'il contient :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Enregistrement</th><th>Un par</th><th>Champs</th></tr></thead>
       <tbody>
-        <tr><td><code>UnresolvedExpr</code></td><td>valeur provisoire dans le tampon</td><td><code>Expr</code> (texte réécrit), <code>NbrUndefinedSymb</code> (noms encore manquants), <code>Position</code> (adresse moins <code>OriginAddress</code> : où compléter), <code>BufferOffset</code>, <code>Type</code> (<code>Byte</code>/<code>Word</code>), <code>AddrMode</code>, <code>Location</code>. Conservé dans <code>ScopeManager.UnsolvedExprList</code>, indexé par <code>Position</code>.</td></tr>
-        <tr><td><code>UnresolvedSymbol</code></td><td>nom manquant</td><td><code>ExprList</code> (positions des valeurs provisoires qui l'attendent), <code>DependingList</code> (constantes qui l'attendent). Pour une constante en attente : son <code>Expr</code> et <code>NbrUndefinedSymb</code>.</td></tr>
+        <tr><td><code>UnresolvedExpr</code></td><td>valeur provisoire dans le tampon</td><td><code>Expr</code> (texte réécrit), <code>NbrUndefinedSymb</code> (noms encore manquants), <code>Position</code> (adresse moins <code>OriginAddress</code> : où corriger), <code>BufferOffset</code>, <code>Type</code> (<code>Byte</code>/<code>Word</code>), <code>AddrMode</code>, <code>Location</code>. Conservé dans <code>ScopeManager.UnsolvedExprList</code>, indexé par <code>Position</code>.</td></tr>
+        <tr><td><code>UnresolvedSymbol</code></td><td>nom manquant</td><td><code>ExprList</code> (positions des valeurs provisoires qui l'attendent), <code>DependingList</code> (constantes qui l'attendent). Pour une constante en attente : son <code>Expr</code> et son <code>NbrUndefinedSymb</code>.</td></tr>
       </tbody>
     </table>
     </div>
@@ -530,60 +625,93 @@ return application.Run(args);</code></pre>
       </svg>
     </div>
 
-    <p><code>ScopeManager.ResolveSymbols</code> s'exécute après chaque définition d'étiquette (nommée ou anonyme) et une dernière fois depuis <code>Complete</code>. Pour chaque nom global non résolu qui a désormais une valeur, il décrémente le compteur de chaque constante et de chaque valeur provisoire en attente ; à zéro, l'expression est réévaluée et, pour une valeur provisoire, la méthode <code>PatchResolvedExpression</code> du moteur écrit les octets :</p>
+    <p>Le schéma suit cet exemple dans le temps, de haut en bas. Les trois colonnes sont la source, le tampon de sortie (<code>BinaryEmitter</code>) et le gestionnaire de symboles (<code>ScopeManager</code>).</p>
+    <p><strong>Quand les blancs sont-ils remplis ?</strong> <code>ScopeManager.ResolveSymbols</code> s'exécute après chaque définition d'étiquette (nommée ou anonyme), et une fois de plus à la fin, depuis <code>Complete</code>. Pour chaque nom attendu qui a maintenant une valeur, il diminue le compteur « noms encore manquants » de chaque constante et de chaque blanc qui l'attendent. Quand un compteur atteint zéro, l'expression est recalculée. Pour un blanc dans la sortie, la méthode <code>PatchResolvedExpression</code> du moteur écrit les octets :</p>
     <ul>
-      <li>les branchements relatifs (<code>Relative</code>, et le second opérande de <code>BBRn</code>) recalculent le déplacement depuis l'adresse de l'instruction et peuvent encore échouer avec « Relative jump is too big » ;</li>
-      <li>les champs octet et mot sont vérifiés en plage, puis écrits avec <code>PatchByte</code>/<code>PatchWord</code>, et l'enregistrement de relocation correspondant est marqué comme résolu.</li>
+      <li>Pour un branchement (<code>Relative</code>, et le second opérande de <code>BBRn</code>), la distance est calculée à partir de l'adresse de l'instruction. Cela peut encore échouer avec « Relative jump is too big ».</li>
+      <li>Pour un octet ou un mot, la valeur est vérifiée par rapport à sa taille, puis écrite avec <code>PatchByte</code>/<code>PatchWord</code>. L'enregistrement de relocation correspondant est marqué comme résolu.</li>
     </ul>
-    <p>Une erreur trouvée à ce moment-là (un branchement hors de portée, une valeur trop large, une division par zéro) est signalée à la <code>Location</code> stockée dans l'expression en attente, pas à la fin du fichier.</p>
+    <p>Une erreur trouvée à ce moment (un branchement trop loin, une valeur trop grande, une division par zéro) est signalée sur la ligne où l'expression a été écrite, grâce à la <code>Location</code> qu'elle a gardée. Elle n'est pas signalée à la fin du fichier.</p>
 
     <h3>Conséquences à connaître</h3>
     <ul>
-      <li><strong>La largeur est fixée lorsque la valeur provisoire est émise.</strong> Une référence en avant vers une adresse en page zéro garde la forme absolue : <code>lda later</code> suivi de <code>later = $10</code> s'assemble en <code>AD 10 00</code>, tandis que la même référence faite après la définition donne <code>A5 10</code>.</li>
-      <li><strong>Les constantes ne déclenchent rien.</strong> Définir une constante avec <code>=</code> n'appelle pas <code>ResolveSymbols</code> ; ce qui l'attend est servi à la prochaine étiquette ou à la fin.</li>
-      <li><strong>Assertions différées.</strong> Un <code>.assert</code> dont l'expression est en attente est stocké avec <code>DeferAssertion</code> et vérifié dans <code>Complete</code>.</li>
+      <li><strong>La taille est décidée quand le blanc est écrit.</strong> Une référence en avant vers une adresse en page zéro garde la forme longue, absolue. <code>lda later</code> suivi plus bas de <code>later = $10</code> donne <code>AD 10 00</code> (3 octets). La même ligne écrite après la définition donne <code>A5 10</code> (2 octets). Définissez vos variables en page zéro en haut du fichier.</li>
+      <li><strong>Les constantes ne déclenchent pas le remplissage.</strong> Définir une constante avec <code>=</code> n'appelle pas <code>ResolveSymbols</code>. Ce qui l'attend est rempli à la prochaine étiquette, ou à la fin.</li>
+      <li><strong>Assertions différées.</strong> Un <code>.assert</code> qui utilise un nom pas encore défini est conservé (<code>DeferAssertion</code>) et vérifié à la fin, dans <code>Complete</code>.</li>
     </ul>
 
     <h3>Ce qui reste à la fin</h3>
-    <p><code>ReportStillUndefinedSymbols</code> s'exécute après la dernière résolution. Un nom généré (local ou anonyme) resté indéfini est toujours une erreur. Tout autre nom donne l'erreur <code>Undefined symbol: NAME. Define it, or declare it with .import when another module provides it.</code>, située à la première relocation qui le lit, sauf si <code>ReportUndefinedSymbols</code> est désactivé ou si le nom a été déclaré avec <code>.import</code>.</p>
+    <p>Après le dernier remplissage, <code>ReportStillUndefinedSymbols</code> regarde ce qui manque encore.</p>
+    <ul>
+      <li>Un nom généré (étiquette locale ou anonyme) encore manquant est toujours une erreur.</li>
+      <li>Tout autre nom donne l'erreur <code>Undefined symbol: NAME. Define it, or declare it with .import when another module provides it.</code> Elle est signalée au premier endroit qui utilise le nom. Deux exceptions : l'option <code>ReportUndefinedSymbols</code> est désactivée, ou le nom a été déclaré avec <code>.import</code>.</li>
+    </ul>
 
     <h3>Entre fichiers</h3>
-    <p>Dans une construction par configuration, chaque unité est assemblée avec <code>ReportUndefinedSymbols = false</code>. Une unité qui a encore du travail en attente l'écrit dans des fichiers annexes à côté de sa source : <code>.Unsolved</code> (le dictionnaire <code>UnsolvedSymbols</code>) et <code>.UnsolvedExpr</code> (la <code>UnsolvedExprList</code>), en JSON. <code>MultiSegmentOrchestrator</code> ensuite, pour chacune de ces unités, crée un moteur neuf, recharge le fichier objet dans son émetteur, recharge les deux fichiers, injecte le <code>.symb</code> de chaque dépendance déclarée dans la portée globale, appelle <code>ResolvePendingSymbols()</code>, échoue avec <code>Undefined symbol</code> s'il reste quelque chose, réécrit le fichier objet et supprime les deux fichiers annexes. Les dépendances sont déclarées dans <code>config.json</code> ; voir <a href="segments.html">Projets et segments</a>.</p>
+    <p>Un projet peut avoir plusieurs fichiers source (unités) qui utilisent les noms les uns des autres. Une unité ne peut pas connaître les noms d'une autre pendant qu'elle est assemblée. Le travail se fait donc en deux temps :</p>
+    <ol>
+      <li>Chaque unité est assemblée avec <code>ReportUndefinedSymbols = false</code>, pour que les noms manquants ne soient pas encore des erreurs.</li>
+      <li>Une unité qui a encore des blancs les écrit dans deux fichiers annexes à côté de sa source, en JSON : <code>.Unsolved</code> (les noms attendus, <code>UnsolvedSymbols</code>) et <code>.UnsolvedExpr</code> (les blancs, <code>UnsolvedExprList</code>).</li>
+      <li>Ensuite, pour chacune de ces unités, <code>MultiSegmentOrchestrator</code> : crée un moteur neuf ; y recharge le fichier objet de l'unité ; charge les deux fichiers annexes ; ajoute à la portée globale les noms de chaque unité dont elle dépend (leurs fichiers <code>.symb</code>) ; appelle <code>ResolvePendingSymbols()</code>.</li>
+      <li>S'il manque encore quelque chose, la construction échoue avec <code>Undefined symbol</code>. Sinon, le fichier objet est réécrit et les deux fichiers annexes sont supprimés.</li>
+    </ol>
+    <p>Quelle unité dépend de laquelle est déclaré dans <code>config.json</code>. Voir <a href="segments.html">Projets et segments</a>.</p>
 
     <h2 id="diagnostics">Diagnostics</h2>
-    <p><code>Core/Diagnostic.cs</code> contient tout le modèle :</p>
+    <p>Un <em>diagnostic</em> est un message à propos de votre source : une erreur, un avertissement, ou une information. Tout le modèle tient dans <code>Core/Diagnostic.cs</code> :</p>
 <pre><code>public class Diagnostic
 {
     public SourceLocation Location { get; }     // FilePath + LineNumber
     public string Message { get; }
     public DiagnosticSeverity Severity { get; } // Info, Warning, Error
 }</code></pre>
-    <p>Il n'y a pas de codes numériques. <code>ErrorCodes</code> est une classe statique de chaînes de messages, dont plusieurs sont des modèles de format (<code>"{0} does not support {1} addressing"</code>). Les gestionnaires signalent via <code>IDiagnosticReporter.ReportError</code>/<code>ReportWarning</code> ; <code>DiagnosticReporter</code> tient une liste, et <code>AssemblyResult.Success</code> vaut <code>!HasErrors</code> : les avertissements (<code>.warning</code>) ne font donc jamais échouer une construction.</p>
+    <p>Chaque message a un emplacement (fichier et ligne), un texte et une gravité.</p>
+    <ul>
+      <li>Il n'y a pas de numéros d'erreur. <code>ErrorCodes</code> est une classe de textes de messages. Certains sont des modèles à trous, comme <code>"{0} does not support {1} addressing"</code>.</li>
+      <li>Le code signale un message avec <code>IDiagnosticReporter.ReportError</code> ou <code>ReportWarning</code>. <code>DiagnosticReporter</code> les garde dans une liste.</li>
+      <li>Une construction réussit quand il n'y a aucune erreur (<code>AssemblyResult.Success</code> vaut <code>!HasErrors</code>). Les avertissements, comme ceux de <code>.warning</code>, ne la font jamais échouer.</li>
+    </ul>
+    <p>Le tableau liste quand les messages sont produits, quel code les signale, et des exemples :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Quand</th><th>Signalé par</th><th>Exemples</th></tr></thead>
       <tbody>
         <tr><td>Pendant le traitement d'une ligne</td><td>le gestionnaire, à <code>CurrentLocation</code></td><td><code>Syntax Error</code>, <code>Unknown directive '.foo'</code>, <code>LDX does not support indirect indexed (zp),Y addressing</code>, <code>Label already declared</code></td></tr>
-        <tr><td>Une expression ne peut pas être évaluée</td><td><code>ResolveExpression</code>, le seul endroit</td><td><code>Malformed expression '(1+'</code>, <code>Division by zero in '1/0'</code></td></tr>
+        <tr><td>Une expression ne peut pas être évaluée</td><td><code>ResolveExpression</code>, l'endroit unique</td><td><code>Malformed expression '(1+'</code>, <code>Division by zero in '1/0'</code></td></tr>
         <tr><td>Un correctif échoue plus tard</td><td><code>PatchResolvedExpression</code> (plage, distance de branchement) ou <code>ScopeManager.LateError</code> (évaluation), à la ligne en attente</td><td><code>Relative jump is too big</code>, valeurs hors plage</td></tr>
         <tr><td>Fin de l'unité</td><td><code>CheckDeferredAssertions</code>, <code>ReportStillUndefinedSymbols</code></td><td><code>Assertion failed: …</code>, <code>Undefined symbol: …</code></td></tr>
-        <tr><td>La source le demande</td><td><code>.error</code>, <code>.warning</code>, <code>.assert</code></td><td>le message tel qu'il est écrit</td></tr>
+        <tr><td>La source le demande</td><td><code>.error</code>, <code>.warning</code>, <code>.assert</code></td><td>le message tel qu'écrit</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Comme les vérifications de fin d'unité s'exécutent après la lecture, les diagnostics ne sont pas triés par ligne : dans l'exécution ci-dessous, le nom indéfini de la ligne 5 est signalé après la ligne 6.</p>
+    <p>Les vérifications de fin ont lieu après la lecture de tout le fichier. Les messages ne sont donc pas toujours dans l'ordre des lignes. Dans l'exécution ci-dessous, le nom indéfini de la ligne 5 est signalé après l'erreur de la ligne 6.</p>
     <figure class="shot">
-      <a href="../img/cli-errors.png"><img src="../img/cli-errors.png" alt="Une console exécutant WinASM65 sur un fichier contenant quatre erreurs : un mode d'adressage non pris en charge, une expression mal formée, une division par zéro et un symbole indéfini"></a>
+      <a href="../img/cli-errors.png"><img src="../img/cli-errors.png" alt="Une console qui exécute WinASM65 sur un fichier contenant quatre erreurs : un mode d'adressage non pris en charge, une expression mal formée, une division par zéro et un symbole indéfini"></a>
       <figcaption>La ligne de commande affiche chaque diagnostic avec <code>Diagnostic.ToString()</code>, <code>Line N - File F - Type message</code>, sur la sortie d'erreur, et se termine avec le code 1.</figcaption>
     </figure>
-    <p>Dans l'éditeur, le serveur de langage publie les mêmes objets : il convertit <code>LineNumber</code> en une ligne comptée à partir de zéro couvrant toute la ligne, associe <code>Error</code> à la sévérité LSP 1 et tout le reste à 2, et fixe la source à <code>winasm65</code>. Pour le texte non enregistré d'une unité de projet, il masque les messages <code>Undefined symbol</code> tant que la dernière construction du projet n'a pas réussi, car le nom peut venir d'une autre unité. Voir <a href="tooling.html">Outillage</a>.</p>
+    <p>Dans VS Code, le serveur de langage affiche les mêmes messages, avec quelques ajustements :</p>
+    <ul>
+      <li>Le numéro de ligne devient une ligne comptée à partir de zéro (l'éditeur compte depuis 0), et toute la ligne est soulignée.</li>
+      <li>Une <code>Error</code> devient la gravité LSP 1 (rouge). Tout le reste devient 2 (jaune).</li>
+      <li>La source du message est fixée à <code>winasm65</code>.</li>
+      <li>Pour un texte non enregistré dans une unité d'un projet, les messages <code>Undefined symbol</code> sont masqués tant que la dernière construction du projet n'a pas réussi, car le nom peut venir d'une autre unité.</li>
+    </ul>
+    <p>Voir <a href="tooling.html">Outillage</a>.</p>
 
     <h2 id="output">Sortie</h2>
+    <p>Cette section explique où vont les octets, et quels fichiers sont écrits à la fin.</p>
     <h3>BinaryEmitter</h3>
-    <p>Une seule <code>List&lt;byte&gt;</code> plate et deux adresses. <code>EmitByte</code>/<code>EmitWord</code>/<code>EmitBytes</code> ajoutent et font avancer <code>CurrentAddress</code> ; les mots sont en petit-boutiste. <code>PatchByte</code>/<code>PatchWord</code>/<code>PatchBytes</code> écrasent à une position du tampon. Définir <code>OriginAddress</code> (ce que fait <code>.org</code>) ajoute aussi un <code>EmitterOrigin(bufferOffset, address)</code> à <code>Origins</code> : il n'y a qu'un tampon, et la liste des origines est ce qui permet ensuite de découper un module en un segment par <code>.org</code>. <code>SaveToFile</code> écrit le tampon brut.</p>
+    <p>L'émetteur est le tampon de sortie : une simple liste d'octets (<code>List&lt;byte&gt;</code>) et deux adresses.</p>
+    <ul>
+      <li><code>EmitByte</code>/<code>EmitWord</code>/<code>EmitBytes</code> ajoutent des octets à la fin et avancent <code>CurrentAddress</code>. Les mots sont écrits octet de poids faible en premier (little-endian), comme l'attend le 6502 : <code>$1234</code> devient <code>34 12</code>.</li>
+      <li><code>PatchByte</code>/<code>PatchWord</code>/<code>PatchBytes</code> réécrivent des octets déjà écrits. C'est ainsi que les blancs sont remplis.</li>
+      <li>Fixer <code>OriginAddress</code> (ce que fait <code>.org</code>) ajoute aussi une entrée <code>EmitterOrigin(bufferOffset, address)</code> à la liste <code>Origins</code>. Il n'y a qu'un seul tampon. Cette liste dit où chaque <code>.org</code> commence dedans, pour qu'un module puisse plus tard être découpé en un segment par <code>.org</code>.</li>
+      <li><code>SaveToFile</code> écrit le tampon tel quel.</li>
+    </ul>
 
     <h3>Enregistrements de relocation</h3>
-    <p>Chaque champ émis dont la valeur dépend d'un symbole, résolu ou non, reçoit un <code>RelocationRecord</code> : segment, décalage dans le tampon, adresse, largeur, type, les symboles lus (le premier est <code>TargetSymbol</code>), fichier et ligne source, texte de l'expression et, une fois connue, la valeur écrite. Un champ qui n'a lu aucun symbole n'enregistre rien. Dans une construction directe, ils sont informatifs ; ils deviennent les relocations d'un module <code>.w65</code> (<a href="modules.html">Modules</a>).</p>
+    <p>Un <em>enregistrement de relocation</em> retient que certains octets de la sortie dépendent d'un nom. C'est utile quand le code est plus tard déplacé à une autre adresse : l'éditeur de liens sait quels octets changer. Chaque champ dont la valeur vient d'un nom, connu ou non, reçoit un <code>RelocationRecord</code>. Il contient : le segment, la position dans le tampon, l'adresse, la taille, le type, les noms lus (le premier est <code>TargetSymbol</code>), le fichier source et la ligne, le texte de l'expression et, une fois connue, la valeur écrite. Un champ qui n'a utilisé aucun nom n'enregistre rien.</p>
+    <p>Dans une construction directe, ces enregistrements ne servent qu'à titre d'information. Dans un module <code>.w65</code>, ils deviennent les relocations du module (<a href="modules.html">Modules</a>). Le tableau liste les types, et quand chacun est choisi :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th><code>RelocationType</code></th><th>Choisi par <code>TypeFor(role, width, selector)</code> quand</th></tr></thead>
@@ -593,13 +721,15 @@ return application.Run(args);</code></pre>
         <tr><td><code>Imm8</code></td><td>rôle <code>Immediate</code></td></tr>
         <tr><td><code>Zp8</code> / <code>Abs16</code></td><td>rôle <code>Address</code>, largeur 1 / 2 (après réduction en page zéro)</td></tr>
         <tr><td><code>Data8</code> / <code>Data16</code></td><td>rôle <code>Data</code>, largeur 1 / 2</td></tr>
-        <tr><td><code>Seg</code></td><td>non produit par <code>TypeFor</code></td></tr>
+        <tr><td><code>Seg</code></td><td>jamais produit par <code>TypeFor</code></td></tr>
       </tbody>
     </table>
     </div>
 
     <h3>Listings</h3>
-    <p>Le moteur ne met jamais en forme un listing. Il transmet des fragments à un <code>IListingService</code> : le texte brut d'une ligne (<code>PrintLine(string)</code>), ce que la ligne a produit (<code>PrintLine(LineType, value)</code>), et <code>EndLine()</code>. Lors de <code>Finish(bytes)</code>, <code>ListingRowBuilder</code> transforme les fragments en lignes en lisant les octets dans le tampon <strong>final</strong>, si bien qu'une référence en avant affiche sa valeur complétée.</p>
+    <p>Un <em>listing</em> est un fichier texte qui montre, à côté de chaque ligne de votre source, son adresse et les octets qu'elle a produits. C'est le meilleur moyen de vérifier ce qu'a fait l'assembleur.</p>
+    <p>Le moteur ne met jamais lui-même un listing en page. Il envoie des éléments d'information à un <code>IListingService</code> : le texte brut d'une ligne (<code>PrintLine(string)</code>), ce que la ligne a produit (<code>PrintLine(LineType, value)</code>), et la fin de la ligne (<code>EndLine()</code>). À la fin, <code>Finish(bytes)</code> lance <code>ListingRowBuilder</code>, qui transforme les éléments en lignes. Il lit les octets dans le tampon <strong>final</strong>, si bien qu'une référence en avant montre sa valeur remplie, pas des zéros.</p>
+    <p>Le tableau liste les genres de ligne, la valeur envoyée pour chacun, et le genre de ligne de listing qu'il devient :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th><code>LineType</code></th><th>Valeur transmise</th><th><code>ListingRowKind</code></th></tr></thead>
@@ -619,43 +749,47 @@ return application.Run(args);</code></pre>
 8000 A5 20         lda e
 8002 4C 05 80      jmp fwd
 8005 60          fwd: rts</code></pre>
+    <p>Comment le lire : la première colonne est l'adresse, en hexadécimal. Viennent ensuite les octets produits, puis votre ligne source. La première ligne n'a pas d'adresse, parce que <code>e = $20</code> est une constante : le <code>20 =</code> montre sa valeur. <code>lda e</code> en $8000 a donné <code>A5 20</code> (la forme page zéro, 2 octets). <code>jmp fwd</code> montre <code>4C 05 80</code> : le blanc a été rempli avec $8005.</p>
+    <p>Il existe trois services de listing. Le tableau dit ce que chacun produit et qui l'utilise :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Service</th><th>Produit</th><th>Utilisé par</th></tr></thead>
       <tbody>
-        <tr><td><code>ListingService</code></td><td>un fichier <code>.lst</code> : les fragments vont dans un fichier <code>.lst.tmp</code>, puis les lignes sont rendues et le fichier temporaire supprimé</td><td>la ligne de commande avec <code>-l</code></td></tr>
-        <tr><td><code>InMemoryListingService</code></td><td><code>Rows</code>, avec le fichier et la ligne source de chaque ligne (il implémente <code>ISourceLineAwareListingService</code>, dont <code>.include</code> a besoin)</td><td><code>SourceListingService</code>, <code>ProjectSession</code>, donc le serveur de langage et le moniteur</td></tr>
+        <tr><td><code>ListingService</code></td><td>un fichier <code>.lst</code> : les fragments vont dans un fichier <code>.lst.tmp</code>, puis les lignes sont rendues et le fichier temporaire supprimé</td><td>la CLI avec <code>-l</code></td></tr>
+        <tr><td><code>InMemoryListingService</code></td><td><code>Rows</code>, avec le fichier source et la ligne de chaque ligne de listing (il implémente <code>ISourceLineAwareListingService</code>, dont <code>.include</code> a besoin)</td><td><code>SourceListingService</code>, <code>ProjectSession</code>, donc le serveur de langage et le moniteur</td></tr>
         <tr><td><code>SourceListingService</code></td><td>un <code>SourceListing</code> : nom, <code>AssemblyResult</code>, lignes</td><td>la source de listing du moniteur ; les tests</td></tr>
       </tbody>
     </table>
     </div>
 
     <h3>Fichiers sur disque</h3>
+    <p>À la fin, l'assembleur peut écrire jusqu'à cinq fichiers. Le tableau liste chacun d'eux, le code qui l'écrit, et quand :</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Fichier</th><th>Écrit par</th><th>Quand</th></tr></thead>
       <tbody>
-        <tr><td><code>.o</code> (ou <code>-o</code>)</td><td><code>BinaryEmitter.SaveToFile</code></td><td>dès qu'un chemin de sortie est donné. Sauf si le format est <code>bin</code> ou <code>w65</code>, la ligne de commande confie ensuite les octets au publieur du format cible (<a href="targets.html">Cibles</a>).</td></tr>
+        <tr><td><code>.o</code> (ou <code>-o</code>)</td><td><code>BinaryEmitter.SaveToFile</code></td><td>chaque fois qu'un chemin de sortie est donné. Sauf si le format est <code>bin</code> ou <code>w65</code>, la CLI confie ensuite les octets au publieur du format de la cible (<a href="targets.html">Cibles</a>).</td></tr>
         <tr><td><code>.lst</code></td><td><code>ListingService.Finish</code></td><td>listing activé. Le nom est le chemin de la source jusqu'à son premier point, plus <code>.lst</code>.</td></tr>
-        <tr><td><code>.symb</code></td><td><code>ExportSymbolFiles</code></td><td>assemblé depuis un fichier et au moins un nom global non généré existe. JSON, nom → valeur.</td></tr>
+        <tr><td><code>.symb</code></td><td><code>ExportSymbolFiles</code></td><td>assemblé depuis un fichier et au moins un nom global, non généré, existe. JSON, nom → valeur.</td></tr>
         <tr><td><code>.Unsolved</code></td><td><code>ExportSymbolFiles</code></td><td>des noms sont encore indéfinis.</td></tr>
         <tr><td><code>.UnsolvedExpr</code></td><td><code>ExportSymbolFiles</code></td><td>des correctifs sont encore en attente.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Les trois fichiers annexes sont nommés par <code>SideFiles.BaseNameOf</code> (le chemin de la source sans son extension) et placés par <code>SideFiles.Locate</code>, à côté de la source ou dans <code>SideFileDirectory</code>. L'écrivain et le lecteur partagent cette classe afin de ne jamais diverger. <code>AssembleSource</code> n'en écrit aucun.</p>
+    <p>Pour <code>game.asm</code>, les trois fichiers annexes sont <code>game.symb</code>, <code>game.Unsolved</code> et <code>game.UnsolvedExpr</code>. Le nom est le chemin de la source sans son extension (<code>SideFiles.BaseNameOf</code>). Le dossier est celui de la source, ou <code>SideFileDirectory</code> s'il est défini (<code>SideFiles.Locate</code>). Le code qui les écrit et celui qui les lit utilisent la même classe, ils ne peuvent donc pas être en désaccord. <code>AssembleSource</code> (texte en mémoire) n'en écrit aucun.</p>
 
     <h2 id="changes">Où faire une modification</h2>
+    <p>Si vous voulez modifier l'assembleur, ce tableau vous dit par où commencer pour les changements les plus courants :</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Pour…</th><th>Modifier</th></tr></thead>
+      <thead><tr><th>Pour…</th><th>Toucher</th></tr></thead>
       <tbody>
-        <tr><td>ajouter une directive</td><td>un nouvel <code>IDirectiveHandler</code> (généralement dans <code>ExtendedDirectives.cs</code>), enregistré dans <code>CreateDefaultDispatcher</code> ; réutilisez <code>DataEmitter</code> ou <code>TryResolveNow</code>.</td></tr>
+        <tr><td>ajouter une directive</td><td>un nouveau <code>IDirectiveHandler</code> (en général dans <code>ExtendedDirectives.cs</code>), enregistré dans <code>CreateDefaultDispatcher</code> ; réutilisez <code>DataEmitter</code> ou <code>TryResolveNow</code>.</td></tr>
         <tr><td>ajouter une autre orthographe d'une directive</td><td><code>dispatcher.RegisterAlias</code> dans <code>CreateDefaultDispatcher</code>.</td></tr>
-        <tr><td>accepter une nouvelle forme de ligne</td><td>une expression régulière dans <code>AssemblerEngine</code> et sa place dans <code>ParseLineBody</code> ; vérifiez quels motifs suivants elle masquerait.</td></tr>
+        <tr><td>accepter une nouvelle forme de ligne</td><td>une regex dans <code>AssemblerEngine</code> et sa place dans <code>ParseLineBody</code> ; vérifiez quels motifs suivants elle masquerait.</td></tr>
         <tr><td>ajouter un opérateur ou un format de nombre</td><td><code>Tokenizer.FullPattern</code> et sa table de groupes, puis <code>ExpressionEvaluator</code> (<code>IsOperator</code>, <code>CanBeUnary</code>, <code>GetOperatorInfo</code>, <code>ApplyTopOperator</code>).</td></tr>
         <tr><td>ajouter un message d'erreur</td><td>une constante dans <code>ErrorCodes</code>, signalée via <code>IDiagnosticReporter</code>.</td></tr>
-        <tr><td>ajouter une instruction ou un processeur</td><td>les tables d'opcodes dans <code>Cpu/</code> ; voir <a href="cpus.html">Processeurs</a>.</td></tr>
+        <tr><td>ajouter une instruction ou un CPU</td><td>les tables d'opcodes de <code>Cpu/</code> ; voir <a href="cpus.html">CPU</a>.</td></tr>
       </tbody>
     </table>
     </div>
