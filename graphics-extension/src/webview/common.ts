@@ -234,7 +234,7 @@ export class LiveToggle {
 }
 
 /** Where the designer's guide lives. */
-export const DOCS_URL = 'https://github.com/CodewinBzn/WinASM65/blob/master/docs/site/graphics.html';
+export const DOCS_URL = 'https://codewinbzn.github.io/WinASM65/graphics.html';
 
 /**
  * A short explanation at the top of an editor, with a link to the guide; once

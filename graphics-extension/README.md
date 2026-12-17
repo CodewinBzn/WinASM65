@@ -128,4 +128,4 @@ space is reported unavailable, e.g. with MesenCE); the editor says so.
 
 *New Palette…*, *New Tile Set…*, *New Screen…*, *New Map…*, *New Metasprites…*, *New Entities…* (Explorer menu on a folder),
 *Export Asset*, *Export All Assets in Folder*, *Import PNG…* — all under **WinASM65 Graphics**.
-Guide: [docs/site/graphics.html](../docs/site/graphics.html), every key: [docs/site/graphics-reference.html](../docs/site/graphics-reference.html).
+Guide: https://codewinbzn.github.io/WinASM65/graphics.html (French: https://codewinbzn.github.io/WinASM65/fr/graphics.html), every key: https://codewinbzn.github.io/WinASM65/graphics-reference.html
